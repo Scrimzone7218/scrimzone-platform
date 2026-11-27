@@ -69,7 +69,19 @@ async function loadLiveTournaments() {
   }
 }
 
-async function saveAppData(joinedMatchId) {
+function captureSlotInputsFromModal() {
+  const inputs = Array.from(document.querySelectorAll('input[type="text"], input:not([type])'))
+    .filter((el) => el.offsetParent !== null && (el.placeholder || '').toLowerCase().includes('in-game name'));
+
+  return inputs.map((el) => {
+    const name = el.value.trim();
+    const labelEl = el.previousElementSibling;
+    const slotText = labelEl ? labelEl.textContent.trim() : '';
+    return { slotText, name };
+  });
+}
+
+async function saveAppData(joinedMatchId, capturedEntries) {
   const payload = {
     user: state.user,
     joinedMatches: state.joinedMatches,
@@ -80,16 +92,29 @@ async function saveAppData(joinedMatchId) {
 
   if (joinedMatchId) {
     const match = state.joinedMatches.find((jm) => jm.id === joinedMatchId);
-    if (match) {
-      const { error } = await sbClient.from('match_entries').insert({
-        in_game_name: match.ign,
-        slot_number: match.slotLabel,
+    if (!match) return;
+
+    let rowsToInsert = [];
+
+    if (capturedEntries && capturedEntries.length > 0) {
+      rowsToInsert = capturedEntries.map((item, idx) => ({
+        in_game_name: item.name || match.ign || state.user.ign || `Player ${idx + 1}`,
+        slot_number: item.slotText || `Slot ${idx + 1}`,
         match_title: match.title,
-        entry_fee: match.entry
-      });
-      if (error) {
-        showToast('DB Error: ' + error.message, 'error');
-      }
+        entry_fee: Number(match.entry) || 0
+      }));
+    } else {
+      rowsToInsert = [{
+        in_game_name: match.ign || state.user.ign || 'Player',
+        slot_number: match.slotLabel || 'Slot 1',
+        match_title: match.title,
+        entry_fee: Number(match.entry) || 0
+      }];
+    }
+
+    const { error } = await sbClient.from('match_entries').insert(rowsToInsert);
+    if (error) {
+      showToast('DB Error: ' + error.message, 'error');
     }
   }
 }
@@ -130,8 +155,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const _origJoin = window.confirmJoinMatch;
   window.confirmJoinMatch = function (gId, mId) {
+    const capturedEntries = captureSlotInputsFromModal();
     _origJoin(gId, mId);
-    saveAppData(mId);
+    saveAppData(mId, capturedEntries);
   };
 
   const _origAdd = window.addCoins;
