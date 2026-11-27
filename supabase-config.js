@@ -1,11 +1,9 @@
-// 1. Tumcha Navin Supabase Connection
 const SUPABASE_URL = 'https://ksxykgrgmbirxnokyekb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5';
 
 const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// 2. Data Save karnyacha function (Refresh kelyavar data janar nahi)
-async function saveAppData() {
+async function saveAppData(joinedMatchId) {
   const payload = {
     user: state.user,
     joinedMatches: state.joinedMatches,
@@ -14,22 +12,22 @@ async function saveAppData() {
   };
   localStorage.setItem('grind_battle_state', JSON.stringify(payload));
 
-  // Supabase 'registrations' table madhe latest match sync kara
-  try {
-    if (state.joinedMatches.length > 0) {
-      const latest = state.joinedMatches[0];
-      await sbClient.from('registrations').upsert({
-        in_game_name: latest.ign,
-        slot_number: latest.slotLabel,
-        match_title: latest.title
+  if (joinedMatchId) {
+    const match = state.joinedMatches.find((jm) => jm.id === joinedMatchId);
+    if (match) {
+      const { error } = await sbClient.from('match_entries').insert({
+        in_game_name: match.ign,
+        slot_number: match.slotLabel,
+        match_title: match.title,
+        entry_fee: match.entry
       });
+      if (error) {
+        showToast('DB Error: ' + error.message, 'error');
+      }
     }
-  } catch (e) {
-    console.log('Supabase sync background error:', e.message);
   }
 }
 
-// 3. Page load hotana saved data parat anaycha function
 function loadAppData() {
   const saved = localStorage.getItem('grind_battle_state');
   if (!saved) return;
@@ -40,7 +38,6 @@ function loadAppData() {
     if (data.transactions) state.transactions = data.transactions;
     if (data.completedTasks) state.completedTasks = data.completedTasks;
 
-    // Booked slots parat mark kara
     state.joinedMatches.forEach((jm) => {
       Object.values(MATCHES_BY_GAME).forEach((list) => {
         const m = list.find((x) => x.id === jm.id);
@@ -61,14 +58,13 @@ function loadAppData() {
   }
 }
 
-// 4. Tumchya index.html madhlya functions la automatic connect kara
 window.addEventListener('DOMContentLoaded', () => {
   loadAppData();
 
   const _origJoin = window.confirmJoinMatch;
   window.confirmJoinMatch = function (gId, mId) {
     _origJoin(gId, mId);
-    saveAppData();
+    saveAppData(mId);
   };
 
   const _origAdd = window.addCoins;
