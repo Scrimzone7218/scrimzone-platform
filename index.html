@@ -505,6 +505,9 @@
       position: relative;
       transition: transform 0.15s ease, border-color 0.15s ease;
     }
+    .contest-card.has-items {
+      border-color: rgba(249, 115, 22, 0.35);
+    }
     .contest-card:active {
       transform: scale(0.95);
       border-color: var(--purple-start);
@@ -512,19 +515,29 @@
 
     .contest-count {
       position: absolute;
-      top: 8px;
-      right: 8px;
-      font-size: 10px;
-      font-weight: 800;
-      background: var(--purple-start);
-      color: #fff;
-      min-width: 19px;
-      height: 19px;
-      padding: 0 5px;
+      top: 7px;
+      right: 7px;
+      font-size: 13px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
+      color: #ffffff;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 3px 10px rgba(249, 115, 22, 0.45);
+      min-width: 25px;
+      height: 25px;
+      padding: 0 7px;
       border-radius: var(--radius-full);
       display: flex;
       align-items: center;
       justify-content: center;
+    }
+    .contest-count.is-zero {
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+      box-shadow: none;
     }
 
     .contest-icon {
@@ -1017,6 +1030,7 @@
       padding: 16px;
       max-height: 75vh;
       overflow-y: auto;
+      overflow-x: hidden;
       font-size: 13px;
       color: #e2e8f0;
     }
@@ -1066,6 +1080,282 @@
     .toast-success { background: #059669; border: 1px solid #34d399; }
     .toast-error { background: #dc2626; border: 1px solid #f87171; }
     .toast-info { background: #5b21b6; border: 1px solid #a78bfa; }
+
+    /* =====================================================================
+       14. CUSTOM ROOM SLOT SELECTION (SIMPLE 2-STEP FLOW)
+       ===================================================================== */
+    .slot-badges-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .badge-bgmi {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #fdba74;
+      background: rgba(249, 115, 22, 0.18);
+      border: 1px solid rgba(249, 115, 22, 0.45);
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    .badge-ff {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #ddd6fe;
+      background: rgba(109, 40, 217, 0.28);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    .badge-mode {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: var(--gold);
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    .slot-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    .slot-legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding: 0 2px;
+    }
+
+    .slot-legend-items {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 600;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .legend-dot.avail {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+    }
+
+    .legend-dot.selected {
+      background: var(--orange-start);
+    }
+
+    .legend-dot.booked {
+      background: #14141d;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .legend-dot.mine {
+      background: var(--green);
+    }
+
+    .slot-scroll-box {
+      max-height: 220px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 8px;
+    }
+
+    .solo-slot-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .team-slot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .team-row {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .team-row.team-active {
+      border-color: rgba(249, 115, 22, 0.7);
+      background: rgba(249, 115, 22, 0.08);
+    }
+
+    .team-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-secondary);
+      width: 48px;
+      flex-shrink: 0;
+    }
+
+    .team-row.team-active .team-label {
+      color: #fdba74;
+    }
+
+    .team-seats-duo {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .team-seats-squad {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .slot-btn {
+      height: 34px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .slot-btn:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+
+    .slot-btn.selected {
+      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
+      border-color: #fdba74;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(249, 115, 22, 0.35);
+    }
+
+    .slot-btn.booked {
+      background: rgba(15, 15, 22, 0.85);
+      border-color: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    .slot-btn.mine {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.55);
+      color: #6ee7b7;
+      cursor: default;
+    }
+
+    .slot-footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .slot-step-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    .ign-inputs-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slot-confirmed-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      padding: 3px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .slot-player-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .slot-player-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 5px 8px;
+    }
+
+    .slot-player-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     /* Utility Helpers */
     .flex-between { display: flex; align-items: center; justify-content: space-between; }
@@ -1199,6 +1489,7 @@
       me: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>`,
       doc: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></svg>`,
       check: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`,
+      lock: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
     };
 
     // =========================================================================
@@ -1211,6 +1502,14 @@
       historyFilter: 'matches',
       leaderboardTab: 'fulltime',
       completedTasks: [],
+      joinSelection: {
+        gameId: null,
+        matchId: null,
+        step: 1,
+        teamNum: null,
+        seats: [],
+        names: {},
+      },
       user: {
         name: 'Kiran Jadhav',
         ign: 'Kiran_OP_MH',
@@ -1224,10 +1523,16 @@
       joinedMatches: [
         {
           id: 'completed-1',
+          gameType: 'BGMI',
           gameName: 'CLASSIC BGMI',
           title: 'ERANGEL DUO #2809',
+          mode: 'DUO',
           status: 'Completed',
           ign: 'Kiran_OP_MH',
+          playerNames: ['Kiran_OP_MH'],
+          slotAssignments: [{ seatId: 'T7-A', slot: 'Slot 7 A', name: 'Kiran_OP_MH' }],
+          slotLabel: 'Slot 7 (A)',
+          bookedSeatIds: ['T7-A'],
           entry: 10,
           won: 24,
           time: 'Yesterday, 08:00 PM',
@@ -1275,28 +1580,67 @@
       },
     ];
 
-    // 9 eSport Game Modes
+    // 9 eSport Game Modes (Tagged with BGMI or FREE FIRE gameType)
     const GAMES = [
-      { id: 'classic-bgmi', name: 'CLASSIC BGMI', tag: 'SQUAD / SOLO', live: 3, grad: 'linear-gradient(135deg, #92400e, #1e1b4b)', icon: SVG.crosshair, color: '#fbbf24' },
-      { id: 'bermuda-ff', name: 'BERMUDA FF MAX', tag: 'FULL MAP', live: 3, grad: 'linear-gradient(135deg, #c2410c, #450a0a)', icon: SVG.flame, color: '#fdba74' },
-      { id: 'clash-cs', name: '4v4 CLASH CS', tag: 'CLASH SQUAD', live: 2, grad: 'linear-gradient(135deg, #1d4ed8, #1e1b4b)', icon: SVG.swords, color: '#93c5fd' },
-      { id: 'bgmi-tdm', name: 'WAREHOUSE BGMI TDM', tag: '4v4 ARENA', live: 3, grad: 'linear-gradient(135deg, #b45309, #27272a)', icon: SVG.bolt, color: '#fde047' },
-      { id: 'purgatory-ff', name: 'PURGATORY FF MAX', tag: 'SURVIVAL', live: 2, grad: 'linear-gradient(135deg, #9d174d, #2e1065)', icon: SVG.flame, color: '#f9a8d4' },
-      { id: 'pro-cs', name: 'PRO ROOM CS', tag: 'HIGH STAKES', live: 2, grad: 'linear-gradient(135deg, #5b21b6, #0f172a)', icon: SVG.swords, color: '#c4b5fd' },
-      { id: 'sniper-tdm', name: 'M24 ONLY SNIPER TDM', tag: 'HEADSHOTS', live: 2, grad: 'linear-gradient(135deg, #a16207, #1c1917)', icon: SVG.crosshair, color: '#fef08a' },
-      { id: 'booyah-ff', name: 'BOOYAH FF SURVIVAL', tag: 'SOLO RUSH', live: 3, grad: 'linear-gradient(135deg, #047857, #0f172a)', icon: SVG.trophy, color: '#6ee7b7' },
-      { id: 'lone-wolf', name: '1v1 / 2v2 LONE WOLF', tag: 'FAST DUEL', live: 3, grad: 'linear-gradient(135deg, #b91c1c, #18181b)', icon: SVG.bolt, color: '#fca5a5' },
+      { id: 'classic-bgmi', gameType: 'BGMI', name: 'CLASSIC BGMI', tag: 'SQUAD / SOLO', live: 3, grad: 'linear-gradient(135deg, #92400e, #1e1b4b)', icon: SVG.crosshair, color: '#fbbf24' },
+      { id: 'bermuda-ff', gameType: 'FREE FIRE', name: 'BERMUDA FF MAX', tag: 'FULL MAP', live: 3, grad: 'linear-gradient(135deg, #c2410c, #450a0a)', icon: SVG.flame, color: '#fdba74' },
+      { id: 'clash-cs', gameType: 'FREE FIRE', name: '4v4 CLASH CS', tag: 'CLASH SQUAD', live: 2, grad: 'linear-gradient(135deg, #1d4ed8, #1e1b4b)', icon: SVG.swords, color: '#93c5fd' },
+      { id: 'bgmi-tdm', gameType: 'BGMI', name: 'WAREHOUSE BGMI TDM', tag: '4v4 ARENA', live: 3, grad: 'linear-gradient(135deg, #b45309, #27272a)', icon: SVG.bolt, color: '#fde047' },
+      { id: 'purgatory-ff', gameType: 'FREE FIRE', name: 'PURGATORY FF MAX', tag: 'SURVIVAL', live: 2, grad: 'linear-gradient(135deg, #9d174d, #2e1065)', icon: SVG.flame, color: '#f9a8d4' },
+      { id: 'pro-cs', gameType: 'FREE FIRE', name: 'PRO ROOM CS', tag: 'HIGH STAKES', live: 2, grad: 'linear-gradient(135deg, #5b21b6, #0f172a)', icon: SVG.swords, color: '#c4b5fd' },
+      { id: 'sniper-tdm', gameType: 'BGMI', name: 'M24 ONLY SNIPER TDM', tag: 'HEADSHOTS', live: 2, grad: 'linear-gradient(135deg, #a16207, #1c1917)', icon: SVG.crosshair, color: '#fef08a' },
+      { id: 'booyah-ff', gameType: 'FREE FIRE', name: 'BOOYAH FF SURVIVAL', tag: 'SOLO RUSH', live: 3, grad: 'linear-gradient(135deg, #047857, #0f172a)', icon: SVG.trophy, color: '#6ee7b7' },
+      { id: 'lone-wolf', gameType: 'FREE FIRE', name: '1v1 / 2v2 LONE WOLF', tag: 'FAST DUEL', live: 3, grad: 'linear-gradient(135deg, #b91c1c, #18181b)', icon: SVG.bolt, color: '#fca5a5' },
     ];
 
-    // Match Generator per Game Mode
+    // Deterministic Pre-Booked Seat Generator matching exact filled/total counts
+    function generateBookedSeats(mode, total, filled, seed) {
+      const booked = [];
+      if (mode === 'SOLO') {
+        const available = Array.from({ length: total }, (_, i) => i + 1);
+        let idx = (seed * 7) % available.length;
+        while (booked.length < filled && available.length > 0) {
+          idx = (idx + 3 + (seed % 5)) % available.length;
+          booked.push(String(available.splice(idx, 1)[0]));
+        }
+        return booked;
+      }
+
+      const teamSize = mode === 'DUO' ? 2 : 4;
+      const letters = teamSize === 2 ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
+      const totalTeams = Math.floor(total / teamSize);
+      const reservableTeams = Math.max(1, totalTeams - 3);
+      let remaining = filled;
+
+      for (let t = 1; t <= reservableTeams && remaining > 0; t++) {
+        const teamNum = ((t - 1 + seed) % reservableTeams) + 1;
+        const take = remaining >= teamSize ? teamSize : remaining;
+        for (let s = 0; s < take; s++) {
+          booked.push(`T${teamNum}-${letters[s]}`);
+          remaining--;
+        }
+      }
+
+      for (let t = reservableTeams + 1; t <= totalTeams && remaining > 0; t++) {
+        for (let s = 0; s < teamSize && remaining > 0; s++) {
+          booked.push(`T${t}-${letters[s]}`);
+          remaining--;
+        }
+      }
+      return booked;
+    }
+
+    // Match Generator per Game Mode (Explicit BGMI/FREE FIRE + SOLO/DUO/SQUAD + Booked Slots)
     const MATCHES_BY_GAME = {};
     GAMES.forEach((g, idx) => {
-      const maps = g.id.includes('bgmi') || g.id.includes('sniper') ? ['Erangel', 'Livik', 'Warehouse'] : ['Bermuda', 'Purgatory', 'Iron Cage'];
+      const maps = g.gameType === 'BGMI' ? ['Erangel', 'Livik', 'Warehouse'] : ['Bermuda', 'Purgatory', 'Iron Cage'];
       MATCHES_BY_GAME[g.id] = [
         {
           id: `${g.id}-1`,
+          gameType: g.gameType,
           gameName: g.name,
           title: `EVENING RUSH #${3100 + idx * 10 + 1}`,
+          mode: 'SOLO',
           entry: 15,
           perKill: 10,
           prizePool: 1200,
@@ -1305,11 +1649,14 @@
           time: 'Today, 07:30 PM',
           filled: 34,
           total: 48,
+          bookedSeats: generateBookedSeats('SOLO', 48, 34, idx + 1),
         },
         {
           id: `${g.id}-2`,
+          gameType: g.gameType,
           gameName: g.name,
           title: `PRO DUO SHOWDOWN #${3100 + idx * 10 + 2}`,
+          mode: 'DUO',
           entry: 25,
           perKill: 18,
           prizePool: 2000,
@@ -1318,11 +1665,14 @@
           time: 'Today, 09:00 PM',
           filled: 41,
           total: 50,
+          bookedSeats: generateBookedSeats('DUO', 50, 41, idx + 2),
         },
         {
           id: `${g.id}-3`,
+          gameType: g.gameType,
           gameName: g.name,
           title: `MIDNIGHT WAR #${3100 + idx * 10 + 3}`,
+          mode: 'SQUAD',
           entry: 10,
           perKill: 7,
           prizePool: 750,
@@ -1331,6 +1681,7 @@
           time: 'Tonight, 10:30 PM',
           filled: 18,
           total: 40,
+          bookedSeats: generateBookedSeats('SQUAD', 40, 18, idx + 3),
         },
       ].slice(0, g.live);
     });
@@ -1415,6 +1766,24 @@
       const o = document.getElementById('overlayCoins');
       if (h) h.textContent = total;
       if (o) o.textContent = total;
+    }
+
+    function syncContestCountsUI() {
+      const counts = [
+        ['contestCountUpcoming', 'Upcoming'],
+        ['contestCountOngoing', 'Ongoing'],
+        ['contestCountCompleted', 'Completed'],
+      ];
+      counts.forEach(([id, status]) => {
+        const badge = document.getElementById(id);
+        if (!badge) return;
+        const count = state.joinedMatches.filter((m) => m.status === status).length;
+        badge.textContent = count;
+        badge.classList.toggle('is-zero', count === 0);
+        if (badge.parentElement) {
+          badge.parentElement.classList.toggle('has-items', count > 0);
+        }
+      });
     }
 
     function deductCoins(amount) {
@@ -1503,6 +1872,7 @@
 
     function closeOverlay() {
       document.getElementById('overlayScreen').classList.remove('open');
+      syncContestCountsUI();
     }
 
     // =========================================================================
@@ -1595,18 +1965,18 @@
             <h2 class="section-title">My Contest</h2>
           </div>
           <div class="contest-grid">
-            <button class="contest-card" onclick="openContestModal('Upcoming')">
-              <span class="contest-count">${upcomingCount}</span>
+            <button class="contest-card ${upcomingCount > 0 ? 'has-items' : ''}" onclick="openContestModal('Upcoming')">
+              <span class="contest-count ${upcomingCount === 0 ? 'is-zero' : ''}" id="contestCountUpcoming">${upcomingCount}</span>
               <div class="contest-icon">${SVG.trophy}</div>
               <span class="contest-label">Upcoming</span>
             </button>
-            <button class="contest-card" onclick="openContestModal('Ongoing')">
-              <span class="contest-count">${ongoingCount}</span>
+            <button class="contest-card ${ongoingCount > 0 ? 'has-items' : ''}" onclick="openContestModal('Ongoing')">
+              <span class="contest-count ${ongoingCount === 0 ? 'is-zero' : ''}" id="contestCountOngoing">${ongoingCount}</span>
               <div class="contest-icon">${SVG.bolt}</div>
               <span class="contest-label">Ongoing</span>
             </button>
-            <button class="contest-card" onclick="openContestModal('Completed')">
-              <span class="contest-count">${completedCount}</span>
+            <button class="contest-card ${completedCount > 0 ? 'has-items' : ''}" onclick="openContestModal('Completed')">
+              <span class="contest-count ${completedCount === 0 ? 'is-zero' : ''}" id="contestCountCompleted">${completedCount}</span>
               <div class="contest-icon">${SVG.check}</div>
               <span class="contest-label">Completed</span>
             </button>
@@ -1664,7 +2034,15 @@
       });
     }
 
-    // -------------------- 4.2 GAME MATCH LIST & JOIN FLOW --------------------
+    // -------------------- 4.2 GAME MATCH LIST & SLOT SELECTION JOIN FLOW --------------------
+    function escapeAttr(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
     function openGameMatches(gameId) {
       const game = GAMES.find((g) => g.id === gameId);
       const matches = MATCHES_BY_GAME[gameId] || [];
@@ -1673,7 +2051,7 @@
         <div class="card" style="background:${game.grad};border-color:rgba(255,255,255,0.16);">
           <div class="flex-between">
             <div>
-              <span class="game-tag">${game.tag}</span>
+              <span class="game-tag">${game.gameType} &bull; ${game.tag}</span>
               <div style="font-size:16px;font-weight:900;margin-top:6px;">${game.name}</div>
               <div class="text-xs" style="color:rgba(255,255,255,0.85);margin-top:2px;">Room ID &amp; Pass shared 15 mins before start</div>
             </div>
@@ -1682,8 +2060,9 @@
         </div>
 
         ${matches.map((m) => {
-          const joined = state.joinedMatches.some((jm) => jm.id === m.id);
-          const spotsFilled = joined ? Math.min(m.total, m.filled + 1) : m.filled;
+          const joinedMatch = state.joinedMatches.find((jm) => jm.id === m.id);
+          const spotsFilled = m.bookedSeats.length;
+          const spotsLeft = Math.max(0, m.total - spotsFilled);
           const pct = Math.round((spotsFilled / m.total) * 100);
           return `
             <div class="match-card">
@@ -1717,9 +2096,10 @@
               </div>
 
               <div class="match-meta-chips">
+                <span class="chip">${m.gameType}</span>
                 <span class="chip">Map: ${m.map}</span>
                 <span class="chip">Slots: ${spotsFilled}/${m.total}</span>
-                <span class="chip">${m.total - spotsFilled} Left</span>
+                <span class="chip">${spotsLeft} Left</span>
               </div>
 
               <div>
@@ -1728,9 +2108,28 @@
                 </div>
               </div>
 
-              <button class="${joined ? 'btn-purple' : 'btn-primary'} w-full" onclick="${joined ? "showToast('Already joined! Room ID arrives 15m early.', 'info')" : `openJoinModal('${gameId}', '${m.id}')`}">
-                ${joined ? 'Joined — Slot Confirmed' : `Join Match (${m.entry} PlayCoins)`}
-              </button>
+              ${joinedMatch
+                ? `<div style="display:flex;flex-direction:column;gap:8px;">
+                     <div style="padding:9px 10px;background:rgba(16,185,129,0.10);border:1px solid rgba(16,185,129,0.32);border-radius:10px;">
+                       <div class="flex-between">
+                         <span class="text-xs font-bold" style="color:#6ee7b7;">Your Booked Slots</span>
+                         <span class="text-xs font-bold text-muted">${(joinedMatch.bookedSeatIds || []).length} slot${(joinedMatch.bookedSeatIds || []).length === 1 ? '' : 's'}</span>
+                       </div>
+                       ${renderSlotAssignmentsHtml(joinedMatch)}
+                     </div>
+                     ${spotsLeft > 0
+                       ? `<button class="btn-primary w-full" onclick="openJoinModal('${gameId}', '${m.id}')">
+                            + Book More Slots (${m.entry} PlayCoins / slot)
+                          </button>`
+                       : `<button class="btn-purple w-full" onclick="showToast('Booked: ${escapeAttr(joinedMatch.slotLabel)}. Room ID arrives 15m early.', 'info')">
+                            Match Full — Slots Confirmed
+                          </button>`
+                     }
+                   </div>`
+                : `<button class="btn-primary w-full" ${spotsLeft === 0 ? 'disabled' : ''} onclick="openJoinModal('${gameId}', '${m.id}')">
+                     ${spotsLeft === 0 ? 'Match Full' : `Join Match (${m.entry} PlayCoins)`}
+                   </button>`
+              }
             </div>
           `;
         }).join('')}
@@ -1743,54 +2142,399 @@
       const m = (MATCHES_BY_GAME[gameId] || []).find((x) => x.id === matchId);
       if (!m) return;
 
-      openModal('Join Tournament Match', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="card" style="background:var(--bg-app);padding:12px;">
-            <div class="font-bold">${m.gameName} — ${m.title}</div>
-            <div class="text-xs text-muted mt-6">
-              Entry Fee: <strong class="text-gold">${m.entry} PlayCoins</strong> &bull;
-              Your Balance: <strong class="text-green">${getTotalCoins()} PlayCoins</strong>
+      const existingJoin = state.joinedMatches.find((jm) => jm.id === m.id);
+
+      // Reset slot selection state to Step 1
+      state.joinSelection = {
+        gameId,
+        matchId,
+        step: 1,
+        teamNum: null,
+        seats: [],
+        names: {},
+      };
+
+      openModal(
+        existingJoin ? `Book More Slots (${m.mode})` : `Select Slot (${m.mode})`,
+        `<div id="joinSlotModalContainer"></div>`
+      );
+      renderJoinSlotModalBody();
+    }
+
+    function setJoinStep(step) {
+      const sel = state.joinSelection;
+      const m = (MATCHES_BY_GAME[sel.gameId] || []).find((x) => x.id === sel.matchId);
+      if (!m) return;
+      if (step === 2 && sel.seats.length === 0) {
+        showToast('Please tap at least 1 open slot first!', 'error');
+        return;
+      }
+      const existingJoin = state.joinedMatches.find((jm) => jm.id === m.id);
+      sel.step = step;
+      document.getElementById('modalTitle').textContent =
+        step === 1
+          ? (existingJoin ? `Book More Slots (${m.mode})` : `Select Slot (${m.mode})`)
+          : `Enter In-Game Name`;
+      renderJoinSlotModalBody();
+    }
+
+    function sortSeatIds(mode, seats) {
+      if (mode === 'SOLO') {
+        return [...seats].sort((a, b) => Number(a) - Number(b));
+      }
+      return [...seats].sort((a, b) => {
+        const [ta, la] = a.split('-');
+        const [tb, lb] = b.split('-');
+        const diff = Number(ta.replace('T', '')) - Number(tb.replace('T', ''));
+        return diff !== 0 ? diff : la.localeCompare(lb);
+      });
+    }
+
+    function formatSeatDisplay(mode, seatId) {
+      if (mode === 'SOLO') return `Slot ${seatId}`;
+      const parts = seatId.split('-');
+      const teamNum = parts[0].replace('T', '');
+      const letter = parts[1];
+      return `Slot ${teamNum} ${letter}`;
+    }
+
+    function formatSlotLabel(mode, seats) {
+      if (!seats || seats.length === 0) return '';
+      if (mode === 'SOLO') {
+        const nums = sortSeatIds('SOLO', seats);
+        return nums.length === 1 ? `Slot ${nums[0]}` : `Slots ${nums.join(', ')}`;
+      }
+      const byTeam = {};
+      sortSeatIds(mode, seats).forEach((s) => {
+        const [tPart, letter] = s.split('-');
+        const tNum = Number(tPart.replace('T', ''));
+        if (!byTeam[tNum]) byTeam[tNum] = [];
+        byTeam[tNum].push(letter);
+      });
+      return Object.keys(byTeam)
+        .map(Number)
+        .sort((a, b) => a - b)
+        .map((tNum) => `Slot ${tNum} (${byTeam[tNum].join(', ')})`)
+        .join(' • ');
+    }
+
+    function sortSlotAssignments(mode, assignments) {
+      return [...assignments].sort((a, b) => {
+        if (mode === 'SOLO') {
+          return Number(a.seatId) - Number(b.seatId);
+        }
+        const [ta, la] = String(a.seatId).split('-');
+        const [tb, lb] = String(b.seatId).split('-');
+        const diff = Number(ta.replace('T', '')) - Number(tb.replace('T', ''));
+        return diff !== 0 ? diff : (la || '').localeCompare(lb || '');
+      });
+    }
+
+    function renderSlotAssignmentsHtml(match) {
+      const list = match.slotAssignments && match.slotAssignments.length > 0
+        ? match.slotAssignments
+        : [{ slot: match.slotLabel || 'Slot', name: match.ign }];
+      return `
+        <div class="slot-player-list">
+          ${list.map((item) => `
+            <div class="slot-player-row">
+              <span class="slot-confirmed-pill">${item.slot}</span>
+              <span class="slot-player-name">${escapeAttr(item.name)}</span>
             </div>
-          </div>
-
-          <div>
-            <label class="text-xs font-bold text-muted">IN-GAME NAME</label>
-            <input id="joinIgnInput" class="form-input" type="text" value="${state.user.ign}" placeholder="Enter exact In-Game Name" />
-          </div>
-
-          <button class="btn-primary w-full" onclick="confirmJoinMatch('${gameId}', '${matchId}')">
-            Pay ${m.entry} PlayCoins &amp; Join
-          </button>
+          `).join('')}
         </div>
-      `);
+      `;
+    }
+
+    function toggleSlotSelection(seatId, teamNum = null) {
+      const sel = state.joinSelection;
+      const m = (MATCHES_BY_GAME[sel.gameId] || []).find((x) => x.id === sel.matchId);
+      if (!m || m.bookedSeats.includes(seatId)) return;
+
+      const existingJoin = state.joinedMatches.find((jm) => jm.id === m.id);
+      const existingIdx = sel.seats.indexOf(seatId);
+
+      if (existingIdx !== -1) {
+        sel.seats.splice(existingIdx, 1);
+      } else {
+        sel.seats.push(seatId);
+        sel.seats = sortSeatIds(m.mode, sel.seats);
+        // Only auto-fill user's own IGN on first join for this match
+        if (!existingJoin && sel.seats.length === 1 && !sel.names[seatId]) {
+          sel.names[seatId] = state.user.ign;
+        }
+      }
+
+      // Preserve scroll position of slot grid while re-rendering
+      const scrollBox = document.getElementById('slotScrollBox');
+      const prevScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+      renderJoinSlotModalBody();
+      const newScrollBox = document.getElementById('slotScrollBox');
+      if (newScrollBox) newScrollBox.scrollTop = prevScrollTop;
+    }
+
+    function updateJoinPlayerName(seatId, value) {
+      state.joinSelection.names[seatId] = value;
+    }
+
+    function renderJoinSlotModalBody() {
+      const container = document.getElementById('joinSlotModalContainer');
+      const sel = state.joinSelection;
+      const m = (MATCHES_BY_GAME[sel.gameId] || []).find((x) => x.id === sel.matchId);
+      if (!container || !m) return;
+
+      const existingJoin = state.joinedMatches.find((jm) => jm.id === m.id);
+      const mySeats = existingJoin && existingJoin.bookedSeatIds ? existingJoin.bookedSeatIds : [];
+      const selectedCount = sel.seats.length;
+      const totalFee = m.entry * selectedCount;
+      const gameBadgeClass = m.gameType === 'BGMI' ? 'badge-bgmi' : 'badge-ff';
+
+      // -------------------- STEP 2: ENTER IN-GAME NAME & PAY --------------------
+      if (sel.step === 2) {
+        container.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="slot-step-summary">
+              <div>
+                <div class="font-bold" style="font-size:13px;color:#ffffff;">${formatSlotLabel(m.mode, sel.seats)}</div>
+                <div class="text-xs text-muted mt-6">
+                  Total: <strong class="text-gold">${totalFee} PlayCoins</strong>
+                </div>
+              </div>
+              <button type="button" class="btn-ghost" style="padding:6px 10px;font-size:11px;" onclick="setJoinStep(1)">
+                Change
+              </button>
+            </div>
+
+            <div class="ign-inputs-wrap">
+              ${sel.seats.map((seatId, index) => {
+                if (!existingJoin && index === 0 && sel.names[seatId] === undefined) {
+                  sel.names[seatId] = state.user.ign;
+                }
+                const val = sel.names[seatId] !== undefined ? sel.names[seatId] : '';
+                return `
+                  <div>
+                    <label class="text-xs font-bold text-muted">${formatSeatDisplay(m.mode, seatId)}</label>
+                    <input
+                      id="joinIgnInput-${seatId}"
+                      class="form-input"
+                      type="text"
+                      value="${escapeAttr(val)}"
+                      oninput="updateJoinPlayerName('${seatId}', this.value)"
+                      placeholder="${existingJoin ? "Enter friend's In-Game Name" : 'Enter In-Game Name'}"
+                    />
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <button
+              type="button"
+              class="btn-primary w-full"
+              onclick="confirmJoinMatch('${sel.gameId}', '${sel.matchId}')"
+            >
+              Pay ${totalFee} PlayCoins &amp; ${existingJoin ? 'Book' : 'Join'}
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // -------------------- STEP 1: PICK SLOT(S) --------------------
+      const hintText = mySeats.length > 0 ? 'Tap open slot(s) for friends' : 'Tap open slot(s)';
+
+      let slotGridHtml = '';
+      if (m.mode === 'SOLO') {
+        const items = [];
+        for (let i = 1; i <= m.total; i++) {
+          const seatId = String(i);
+          const isMine = mySeats.includes(seatId);
+          const isBooked = m.bookedSeats.includes(seatId);
+          const isSelected = sel.seats.includes(seatId);
+          items.push(`
+            <button
+              type="button"
+              class="slot-btn ${isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : ''}"
+              ${isMine || isBooked ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
+              aria-label="Slot ${i}"
+            >
+              ${isMine ? SVG.check : isBooked ? SVG.lock : i}
+            </button>
+          `);
+        }
+        slotGridHtml = `<div class="solo-slot-grid">${items.join('')}</div>`;
+      } else {
+        const teamSize = m.mode === 'DUO' ? 2 : 4;
+        const letters = teamSize === 2 ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
+        const totalTeams = Math.floor(m.total / teamSize);
+        const rows = [];
+
+        for (let t = 1; t <= totalTeams; t++) {
+          const isTeamActive = sel.seats.some((s) => s.startsWith(`T${t}-`));
+          const seatButtons = letters.map((letter) => {
+            const seatId = `T${t}-${letter}`;
+            const isMine = mySeats.includes(seatId);
+            const isBooked = m.bookedSeats.includes(seatId);
+            const isSelected = sel.seats.includes(seatId);
+            return `
+              <button
+                type="button"
+                class="slot-btn ${isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : ''}"
+                ${isMine || isBooked ? 'disabled' : `onclick="toggleSlotSelection('${seatId}', ${t})"`}
+                aria-label="Slot ${t} ${letter}"
+              >
+                ${isMine ? SVG.check : isBooked ? SVG.lock : letter}
+              </button>
+            `;
+          }).join('');
+
+          rows.push(`
+            <div class="team-row ${isTeamActive ? 'team-active' : ''}">
+              <span class="team-label">Slot ${t}</span>
+              <div class="${m.mode === 'DUO' ? 'team-seats-duo' : 'team-seats-squad'}">
+                ${seatButtons}
+              </div>
+            </div>
+          `);
+        }
+        slotGridHtml = `<div class="team-slot-list">${rows.join('')}</div>`;
+      }
+
+      container.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <!-- Compact Match Info Bar -->
+          <div class="slot-top-bar">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="${gameBadgeClass}">${m.gameType}</span>
+              <span class="badge-mode">${m.mode}</span>
+              <span class="text-xs font-bold text-gold">${m.entry} C / slot</span>
+            </div>
+            <span class="text-xs font-bold text-green">Bal: ${getTotalCoins()} C</span>
+          </div>
+
+          <!-- Minimal Inline Legend + Short Hint -->
+          <div class="slot-legend-row">
+            <div class="slot-legend-items">
+              <span class="legend-item"><span class="legend-dot avail"></span>Open</span>
+              <span class="legend-item"><span class="legend-dot selected"></span>Selected</span>
+              ${mySeats.length > 0 ? `<span class="legend-item"><span class="legend-dot mine"></span>Yours</span>` : ''}
+              <span class="legend-item"><span class="legend-dot booked"></span>Full</span>
+            </div>
+            <span class="text-xs font-bold" style="color:#c4b5fd;">${hintText}</span>
+          </div>
+
+          <!-- Single Clean Scrollable Slot List -->
+          <div class="slot-scroll-box" id="slotScrollBox">
+            ${slotGridHtml}
+          </div>
+
+          <!-- Always-Visible Bottom Action Bar -->
+          <div class="slot-footer-bar">
+            <div style="min-width:0;">
+              ${selectedCount > 0
+                ? `<div class="font-bold text-xs" style="color:#ffffff;">${formatSlotLabel(m.mode, sel.seats)}</div>
+                   <div class="text-xs text-gold font-bold">Total: ${totalFee} PlayCoins</div>`
+                : `<div class="text-xs text-muted">${mySeats.length > 0 ? `Booked: ${formatSlotLabel(m.mode, mySeats)}` : 'No slot selected'}</div>`
+              }
+            </div>
+            <button
+              type="button"
+              class="btn-primary"
+              style="padding:10px 18px;flex-shrink:0;"
+              ${selectedCount === 0 ? 'disabled' : ''}
+              onclick="setJoinStep(2)"
+            >
+              Next ${SVG.arrowRight}
+            </button>
+          </div>
+        </div>
+      `;
     }
 
     function confirmJoinMatch(gameId, matchId) {
+      const sel = state.joinSelection;
       const m = (MATCHES_BY_GAME[gameId] || []).find((x) => x.id === matchId);
-      const ign = document.getElementById('joinIgnInput').value.trim();
-      if (!ign) {
-        showToast('Please enter your In-Game Name!', 'error');
-        return;
-      }
-      if (!deductCoins(m.entry)) {
-        showToast('Insufficient PlayCoins! Add coins from Wallet.', 'error');
+      if (!m) return;
+
+      if (!sel.seats || sel.seats.length === 0) {
+        showToast('Please select at least 1 available slot!', 'error');
         return;
       }
 
-      state.user.ign = ign;
-      state.joinedMatches.unshift({
-        id: m.id,
-        gameName: m.gameName,
-        title: m.title,
-        status: 'Upcoming',
-        ign,
-        entry: m.entry,
-        won: 0,
-        time: m.time,
+      const playerNames = [];
+      const newAssignments = [];
+      for (const seatId of sel.seats) {
+        const inputEl = document.getElementById(`joinIgnInput-${seatId}`);
+        const name = (inputEl ? inputEl.value : sel.names[seatId] || '').trim();
+        if (!name) {
+          showToast(`Please enter In-Game Name for ${formatSeatDisplay(m.mode, seatId)}!`, 'error');
+          if (inputEl) inputEl.focus();
+          return;
+        }
+        playerNames.push(name);
+        newAssignments.push({
+          seatId,
+          slot: formatSeatDisplay(m.mode, seatId),
+          name,
+        });
+      }
+
+      const totalFee = m.entry * sel.seats.length;
+      if (!deductCoins(totalFee)) {
+        showToast(`Insufficient PlayCoins! Need ${totalFee} PlayCoins.`, 'error');
+        return;
+      }
+
+      const newSlotLabel = formatSlotLabel(m.mode, sel.seats);
+      sel.seats.forEach((seatId) => {
+        if (!m.bookedSeats.includes(seatId)) {
+          m.bookedSeats.push(seatId);
+        }
       });
-      logTransaction(`Match Entry — ${m.gameName}`, m.entry, 'debit');
-      closeModal();
-      showToast(`Joined ${m.title} successfully!`, 'success');
+      m.filled = m.bookedSeats.length;
+
+      const existingJoin = state.joinedMatches.find((jm) => jm.id === m.id);
+      if (existingJoin) {
+        existingJoin.bookedSeatIds = sortSeatIds(m.mode, [
+          ...(existingJoin.bookedSeatIds || []),
+          ...sel.seats,
+        ]);
+        existingJoin.slotAssignments = sortSlotAssignments(m.mode, [
+          ...(existingJoin.slotAssignments || []),
+          ...newAssignments,
+        ]);
+        existingJoin.playerNames = existingJoin.slotAssignments.map((a) => a.name);
+        existingJoin.entry += totalFee;
+        existingJoin.slotLabel = formatSlotLabel(m.mode, existingJoin.bookedSeatIds);
+
+        logTransaction(`Added Slot — ${m.gameName} (${newSlotLabel})`, totalFee, 'debit');
+        closeModal();
+        showToast(`Booked ${newSlotLabel} in ${m.title}!`, 'success');
+      } else {
+        const sortedAssignments = sortSlotAssignments(m.mode, newAssignments);
+        state.user.ign = sortedAssignments[0].name;
+        state.joinedMatches.unshift({
+          id: m.id,
+          gameType: m.gameType,
+          gameName: m.gameName,
+          title: m.title,
+          mode: m.mode,
+          status: 'Upcoming',
+          ign: sortedAssignments[0].name,
+          playerNames: sortedAssignments.map((a) => a.name),
+          slotAssignments: sortedAssignments,
+          slotLabel: newSlotLabel,
+          bookedSeatIds: [...sel.seats],
+          entry: totalFee,
+          won: 0,
+          time: m.time,
+        });
+
+        logTransaction(`Match Entry — ${m.gameName} (${newSlotLabel})`, totalFee, 'debit');
+        closeModal();
+        showToast(`Confirmed ${newSlotLabel} in ${m.title}!`, 'success');
+      }
+
+      syncContestCountsUI();
       openGameMatches(gameId);
     }
 
@@ -1869,16 +2613,19 @@
             state.joinedMatches.length === 0
               ? `<div class="card text-muted" style="text-align:center;padding:30px;">No joined matches yet.</div>`
               : state.joinedMatches.map((m) => `
-                  <div class="card flex-between gap-10">
-                    <div>
-                      <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${m.status}</span>
-                      <div class="font-bold mt-6" style="font-size:13px;">${m.gameName} — ${m.title}</div>
-                      <div class="text-xs text-muted mt-6">In-Game Name: ${m.ign} &bull; ${m.time}</div>
+                  <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+                    <div class="flex-between gap-10">
+                      <div>
+                        <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${m.status}</span>
+                        <div class="font-bold mt-6" style="font-size:13px;">${m.gameName} — ${m.title}</div>
+                        <div class="text-xs text-muted mt-6">${m.time}</div>
+                      </div>
+                      <div style="text-align:right;flex-shrink:0;">
+                        <div class="text-xs text-muted">Entry: ${m.entry} C</div>
+                        ${m.won > 0 ? `<div class="font-bold text-green mt-6">+${m.won} C Won</div>` : ''}
+                      </div>
                     </div>
-                    <div style="text-align:right;flex-shrink:0;">
-                      <div class="text-xs text-muted">Entry: ${m.entry} C</div>
-                      ${m.won > 0 ? `<div class="font-bold text-green mt-6">+${m.won} C Won</div>` : ''}
-                    </div>
+                    ${renderSlotAssignmentsHtml(m)}
                   </div>
                 `).join('')
           ) : (
@@ -2010,7 +2757,10 @@
                   <span class="live-pill">${m.status}</span>
                 </div>
                 <div class="text-xs text-muted mt-6">${m.title} &bull; ${m.time}</div>
-                <div class="text-xs mt-6">In-Game Name: <strong>${m.ign}</strong> &bull; Entry: <strong class="text-gold">${m.entry} C</strong></div>
+                ${renderSlotAssignmentsHtml(m)}
+                <div class="text-xs text-muted mt-6">
+                  Entry: <strong class="text-gold">${m.entry} C</strong>
+                </div>
               </div>
             `).join('')}
           </div>`;
