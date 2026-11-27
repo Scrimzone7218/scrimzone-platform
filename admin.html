@@ -738,8 +738,35 @@
     }
 
     // =========================================================================
-    // AUTHENTICATION
+    // AUTHENTICATION & REALTIME
     // =========================================================================
+    let adminRealtimeStarted = false;
+    let realtimeSyncTimer = null;
+
+    function setupAdminRealtime() {
+      if (adminRealtimeStarted) return;
+      adminRealtimeStarted = true;
+
+      sb.channel("admin-panel-realtime")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "match_entries" },
+          () => {
+            clearTimeout(realtimeSyncTimer);
+            realtimeSyncTimer = setTimeout(() => syncSupabaseData(false), 300);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "admin_tournaments" },
+          () => {
+            clearTimeout(realtimeSyncTimer);
+            realtimeSyncTimer = setTimeout(() => syncSupabaseData(false), 300);
+          }
+        )
+        .subscribe();
+    }
+
     function handleLogin() {
       const val = document.getElementById("adminPassInput").value;
       if (val === ADMIN_PASSWORD) {
@@ -760,6 +787,7 @@
       document.getElementById("adminShell").classList.remove("hidden");
       renderSidebar();
       syncSupabaseData(false);
+      setupAdminRealtime();
     }
 
     function toggleSidebar(open) {
