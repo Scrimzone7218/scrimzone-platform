@@ -3,6 +3,72 @@ const SUPABASE_KEY = 'sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5';
 
 const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+function resolveGameId(t) {
+  const title = (t.title || '').toLowerCase();
+  const map = (t.map || '').toLowerCase();
+  if ((t.game_type || 'BGMI').toUpperCase() === 'BGMI') {
+    if (title.includes('sniper') || title.includes('m24')) return 'sniper-tdm';
+    if (title.includes('tdm') || map.includes('warehouse')) return 'bgmi-tdm';
+    return 'classic-bgmi';
+  } else {
+    if (title.includes('lone wolf') || title.includes('1v1') || title.includes('2v2')) return 'lone-wolf';
+    if (title.includes('clash') || title.includes('cs') || title.includes('4v4')) return 'clash-cs';
+    if (map.includes('purgatory') || title.includes('purgatory')) return 'purgatory-ff';
+    return 'bermuda-ff';
+  }
+}
+
+async function loadLiveTournaments() {
+  try {
+    const { data, error } = await sbClient
+      .from('admin_tournaments')
+      .select('*')
+      .neq('status', 'Completed')
+      .order('created_at', { ascending: true });
+
+    if (error || !data || data.length === 0) return;
+
+    data.forEach((t) => {
+      const targetGameId = resolveGameId(t);
+      const gameObj = GAMES.find((g) => g.id === targetGameId);
+      const list = MATCHES_BY_GAME[targetGameId];
+      if (!gameObj || !list) return;
+
+      const matchId = 'sb-' + t.id;
+      if (list.some((m) => m.id === matchId)) return;
+
+      const joined = state.joinedMatches.find((jm) => jm.id === matchId);
+      const booked = joined && joined.bookedSeatIds ? [...joined.bookedSeatIds] : [];
+      const mode = (t.mode || 'SQUAD').toUpperCase();
+
+      list.unshift({
+        id: matchId,
+        gameType: (t.game_type || 'BGMI').toUpperCase(),
+        gameName: gameObj.name,
+        title: t.title,
+        mode: mode,
+        entry: Number(t.entry_fee) || 0,
+        perKill: Number(t.per_kill) || 0,
+        prizePool: Number(t.prize_pool) || 0,
+        map: t.map || 'Erangel',
+        perspective: `TPP • ${mode}`,
+        time: t.match_time || 'Today',
+        filled: booked.length,
+        total: Number(t.total_slots) || 48,
+        bookedSeats: booked,
+        roomId: t.room_id || '',
+        roomPassword: t.room_password || ''
+      });
+
+      gameObj.live = list.length;
+    });
+
+    if (state.activeTab === 'home') renderHome();
+  } catch (e) {
+    console.log('Tournament fetch error:', e.message);
+  }
+}
+
 async function saveAppData(joinedMatchId) {
   const payload = {
     user: state.user,
@@ -60,6 +126,7 @@ function loadAppData() {
 
 window.addEventListener('DOMContentLoaded', () => {
   loadAppData();
+  loadLiveTournaments();
 
   const _origJoin = window.confirmJoinMatch;
   window.confirmJoinMatch = function (gId, mId) {
