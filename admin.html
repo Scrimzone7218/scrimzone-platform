@@ -64,36 +64,52 @@
     }
     .login-card h2 { font-size: 20px; font-weight: 800; color: var(--text-dark); }
     .login-card p { font-size: 12px; color: var(--text-muted); margin: 6px 0 20px; }
-    .input-field {
+
+    /* ==================== INPUTS & BUTTONS ==================== */
+    .input-field, .select-field {
       width: 100%;
-      padding: 12px 14px;
+      padding: 10px 12px;
       border: 1.5px solid var(--border);
-      border-radius: 12px;
-      font-size: 14px;
+      border-radius: 10px;
+      font-size: 13px;
       outline: none;
-      margin-bottom: 14px;
+      background: #fff;
+      color: var(--text-dark);
       transition: border-color 0.2s;
     }
-    .input-field:focus { border-color: var(--purple-1); }
+    .input-field:focus, .select-field:focus { border-color: var(--purple-1); }
+    .field-label { display: block; font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 5px; text-transform: uppercase; }
+
     .btn-purple {
       width: 100%;
-      padding: 12px 16px;
+      padding: 11px 16px;
       border: none;
-      border-radius: 12px;
+      border-radius: 11px;
       background: linear-gradient(135deg, var(--purple-1), var(--purple-2));
       color: #fff;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
       cursor: pointer;
-      box-shadow: 0 6px 18px rgba(124, 58, 237, 0.3);
-      transition: transform 0.15s;
+      box-shadow: 0 5px 15px rgba(124, 58, 237, 0.28);
+      transition: transform 0.14s, opacity 0.14s;
     }
     .btn-purple:active { transform: scale(0.98); }
-    .btn-sm { width: auto; padding: 8px 14px; font-size: 12px; border-radius: 9px; }
+    .btn-sm { width: auto; padding: 7px 13px; font-size: 12px; border-radius: 9px; }
+    .btn-xs { width: auto; padding: 5px 10px; font-size: 11px; border-radius: 7px; }
     .btn-outline {
       background: #fff;
       color: var(--purple-2);
       border: 1.5px solid #ddd6fe;
+      box-shadow: none;
+    }
+    .btn-green {
+      background: linear-gradient(135deg, #10b981, #059669);
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+    }
+    .btn-red {
+      background: #fee2e2;
+      color: #dc2626;
+      border: 1px solid #fecaca;
       box-shadow: none;
     }
 
@@ -139,10 +155,10 @@
     .sidebar-nav {
       flex: 1;
       overflow-y: auto;
-      padding: 12px 10px;
+      padding: 10px 10px;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 2px;
     }
     .sidebar-nav::-webkit-scrollbar { width: 4px; }
     .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
@@ -155,7 +171,7 @@
       display: flex;
       align-items: center;
       gap: 11px;
-      padding: 10px 13px;
+      padding: 9px 13px;
       border-radius: 10px;
       font-size: 12.5px;
       font-weight: 600;
@@ -238,9 +254,9 @@
     .page-title { font-size: 16px; font-weight: 800; letter-spacing: 0.4px; }
     .page-sub { font-size: 10.5px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.5px; }
 
-    .content-body { padding: 22px 24px 40px; }
+    .content-body { padding: 22px 24px 46px; }
 
-    /* ==================== KPI METRIC GRID (RUSHIFY DITTO) ==================== */
+    /* ==================== KPI METRIC GRID ==================== */
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -273,6 +289,8 @@
       border-radius: 999px;
       letter-spacing: 0.4px;
       text-transform: uppercase;
+      display: inline-block;
+      white-space: nowrap;
     }
     .b-purple { background: #f3e8ff; color: #7c3aed; }
     .b-blue { background: var(--blue-bg); color: #2563eb; }
@@ -284,10 +302,10 @@
     .kpi-label { font-size: 10px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.4px; text-transform: uppercase; }
     .kpi-value { font-size: 24px; font-weight: 900; color: var(--text-dark); margin-top: 3px; }
 
-    /* ==================== LOWER DASHBOARD PANELS ==================== */
+    /* ==================== LOWER DASHBOARD PANELS & CHART ==================== */
     .dash-bottom {
       display: grid;
-      grid-template-columns: 1.7fr 1fr;
+      grid-template-columns: 1.65fr 1fr;
       gap: 16px;
     }
     .panel-card {
@@ -301,9 +319,29 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
       margin-bottom: 14px;
+      flex-wrap: wrap;
     }
     .panel-title { font-size: 13px; font-weight: 800; letter-spacing: 0.3px; display: flex; align-items: center; gap: 8px; }
+
+    .chart-wrap { position: relative; width: 100%; }
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: #ffffff;
+      border: 1px solid #ddd6fe;
+      box-shadow: 0 8px 24px rgba(109, 40, 217, 0.16);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 11.5px;
+      z-index: 10;
+      transform: translate(-50%, -115%);
+      transition: left 0.12s ease, top 0.12s ease;
+      white-space: nowrap;
+    }
+    .chart-tooltip strong { display: block; color: var(--text-dark); font-size: 12px; }
+    .chart-tooltip span { color: var(--purple-1); font-weight: 700; }
 
     /* Recent Users List */
     .user-row {
@@ -318,7 +356,7 @@
     .user-avatar {
       width: 34px;
       height: 34px;
-      border-radius: 50%;
+      border-radius: 10px;
       background: linear-gradient(135deg, #8b5cf6, #6366f1);
       color: #fff;
       font-weight: 800;
@@ -328,8 +366,23 @@
       justify-content: center;
       flex-shrink: 0;
     }
+    .date-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #4f46e5;
+      background: #eef2ff;
+      padding: 4px 9px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
 
-    /* ==================== TABLES & BATTLIN GROUPING ==================== */
+    /* ==================== FORMS, TABLES & CARDS ==================== */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
     .sub-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
     .sub-tab {
       padding: 8px 16px;
@@ -344,17 +397,58 @@
     .sub-tab.active { background: var(--purple-1); color: #fff; border-color: var(--purple-1); }
 
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th {
       text-align: left;
-      font-size: 11px;
+      font-size: 10.5px;
       text-transform: uppercase;
       color: var(--text-muted);
-      padding: 10px 12px;
+      padding: 10px 10px;
       background: #f8f9fc;
       border-bottom: 1px solid var(--border);
+      white-space: nowrap;
     }
-    td { padding: 12px; border-bottom: 1px solid #f1f5f9; font-weight: 600; }
+    td { padding: 10px; border-bottom: 1px solid #f1f5f9; font-weight: 600; vertical-align: middle; }
+    .mini-input {
+      width: 78px;
+      padding: 6px 8px;
+      border: 1.5px solid #ddd6fe;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-dark);
+      outline: none;
+    }
+    .mini-input:focus { border-color: var(--purple-1); }
+
+    /* Tournaments Grid */
+    .t-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .t-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .t-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--text-muted); }
+    .t-chip { background: #f8fafc; border: 1px solid var(--border); padding: 3px 8px; border-radius: 6px; font-weight: 700; }
+    .room-box {
+      background: #f8f7ff;
+      border: 1px dashed #c4b5fd;
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
 
     /* Battlin Grouping Grid */
     .group-controls {
@@ -368,16 +462,9 @@
       border-radius: 12px;
       border: 1px solid #e9d5ff;
     }
-    .group-controls select, .group-controls input {
-      padding: 8px 10px;
-      border-radius: 8px;
-      border: 1px solid #d8b4fe;
-      font-size: 12.5px;
-      background: #fff;
-    }
     .groups-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
       gap: 14px;
     }
     .group-box {
@@ -385,6 +472,8 @@
       border-radius: 14px;
       background: #fff;
       overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
     .group-box-head {
       background: linear-gradient(90deg, #7c3aed, #6366f1);
@@ -393,22 +482,105 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 800;
+    }
+    .group-room-bar {
+      background: #f8f7ff;
+      padding: 8px 10px;
+      border-bottom: 1px solid #ede9fe;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .group-room-bar input {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid #d8b4fe;
+      font-size: 11.5px;
     }
     .group-member {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 9px 14px;
+      padding: 8px 12px;
       border-bottom: 1px solid #f1f5f9;
-      font-size: 12.5px;
+      font-size: 12px;
     }
     .group-member:last-child { border-bottom: none; }
 
+    /* Results Banner */
+    .res-header-bar {
+      background: #f8f7ff;
+      border: 1px solid #e9d5ff;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Modal & Toast */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: #fff;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+    }
+    .modal-head {
+      background: linear-gradient(90deg, #7c3aed, #6366f1);
+      color: #fff;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      z-index: 95;
+      background: #1e1b4b;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.25);
+      display: none;
+    }
+    .toast.show { display: block; }
+    .toast.ok { background: #059669; }
+    .toast.err { background: #dc2626; }
+
     /* Responsive */
     .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 40; }
-    @media (max-width: 1180px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 1180px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (max-width: 860px) {
       .sidebar { transform: translateX(-100%); }
       .sidebar.open { transform: translateX(0); }
@@ -417,6 +589,7 @@
       .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .dash-bottom { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
       .content-body { padding: 14px; }
     }
   </style>
@@ -429,7 +602,7 @@
       <div class="login-logo">🏆</div>
       <h2>Grind Battle Admin</h2>
       <p>Enter admin password to access control panel</p>
-      <input type="password" id="adminPassInput" class="input-field" placeholder="Admin Password" onkeydown="if(event.key==='Enter') handleLogin()" />
+      <input type="password" id="adminPassInput" class="input-field" style="margin-bottom:14px;" placeholder="Admin Password" onkeydown="if(event.key==='Enter') handleLogin()" />
       <button class="btn-purple" onclick="handleLogin()">Unlock Dashboard</button>
     </div>
   </div>
@@ -438,7 +611,6 @@
   <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
 
   <div id="adminShell" class="admin-layout hidden">
-    <!-- Sidebar -->
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-brand">
         <div class="sidebar-brand-icon">GB</div>
@@ -459,7 +631,6 @@
       </div>
     </aside>
 
-    <!-- Main Area -->
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
@@ -470,44 +641,101 @@
             <div class="page-sub" id="topSub">OVERVIEW &amp; ANALYTICS</div>
           </div>
         </div>
-        <button class="btn-purple btn-sm" onclick="syncSupabaseData()">↻ Sync Live Data</button>
+        <button class="btn-purple btn-sm" onclick="syncSupabaseData(true)">↻ Sync Live Data</button>
       </header>
 
       <main class="content-body" id="pageContent"></main>
     </div>
   </div>
 
+  <!-- Room ID / Password Modal -->
+  <div id="roomModal" class="modal-bg" onclick="if(event.target.id==='roomModal') closeRoomModal()">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="roomModalTitle">Update Room ID &amp; Password</span>
+        <button style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;" onclick="closeRoomModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="roomMatchId" />
+        <div>
+          <label class="field-label">Room ID</label>
+          <input type="text" id="roomIdInput" class="input-field" placeholder="e.g. 4829103" />
+        </div>
+        <div>
+          <label class="field-label">Room Password</label>
+          <input type="text" id="roomPassInput" class="input-field" placeholder="e.g. GB99" />
+        </div>
+        <button class="btn-purple" onclick="saveTournamentRoom()">Save Room Credentials</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastBox" class="toast"></div>
+
   <script>
     // =========================================================================
-    // CONFIGURATION (Your Live Supabase Credentials)
+    // CONFIGURATION
     // =========================================================================
-    const ADMIN_PASSWORD = "admin123"; // Change anytime
+    const ADMIN_PASSWORD = "admin123";
     const SUPABASE_URL = "https://ksxykgrgmbirxnokyekb.supabase.co";
     const SUPABASE_KEY = "sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    // Exact Rushify Sidebar Menu (including My Match Cards + App Settings)
     const MENU_ITEMS = [
       { id: "dashboard", label: "Dashboard", icon: "📊", sub: "OVERVIEW & ANALYTICS" },
       { id: "banners", label: "Banners", icon: "🖼️", sub: "PROMO SLIDERS" },
       { id: "game-cards", label: "Game Cards", icon: "🎮", sub: "ESPORT GAMES GRID" },
       { id: "game-modes", label: "Game Modes", icon: "⚔️", sub: "SOLO / DUO / SQUAD" },
+      { id: "my-match-cards", label: "My Match Cards", icon: "🃏", sub: "MATCH CARD TEMPLATES" },
       { id: "rewards", label: "Rewards", icon: "🎁", sub: "BONUS & REFERRALS" },
-      { id: "tournaments", label: "Tournaments", icon: "🏆", sub: "CREATE & SCHEDULE" },
-      { id: "tournament-mgmt", label: "Tournament Management", icon: "🧩", sub: "REGISTRATIONS & BATTLIN GROUPING" },
+      { id: "tournaments", label: "Tournaments", icon: "🏆", sub: "CREATE, EDIT & ROOM ID" },
+      { id: "tournament-mgmt", label: "Tournament Management", icon: "🧩", sub: "REGISTRATIONS, BATTLIN GROUPS & RESULTS" },
       { id: "leaderboard", label: "Leaderboard Management", icon: "🥇", sub: "TOP PLAYERS" },
       { id: "users", label: "Users", icon: "👥", sub: "PLAYER ACCOUNTS" },
       { id: "community", label: "Live Community", icon: "💬", sub: "ANNOUNCEMENTS" },
       { id: "notifications", label: "Notifications", icon: "🔔", sub: "PUSH ALERTS" },
       { id: "deposits", label: "Deposits", icon: "💰", sub: "UPI COIN REQUESTS" },
-      { id: "withdrawals", label: "Withdrawals", icon: "💸", sub: "PAYOUT REQUESTS" }
+      { id: "withdrawals", label: "Withdrawals", icon: "💸", sub: "PAYOUT REQUESTS" },
+      { id: "settings", label: "App Settings", icon: "⚙️", sub: "GLOBAL CONTROLS" }
     ];
 
     const appState = {
       activePage: "dashboard",
-      tmTab: "registrations", // 'registrations' | 'grouping'
-      groupSize: 4,           // Players/teams per Battlin group
-      entries: []             // Live rows from Supabase match_entries
+      tmTab: "registrations",     // 'registrations' | 'grouping' | 'results'
+      selectedMatchFilter: "ALL", // For Battlin Grouping
+      selectedResultMatch: "",    // For Results Calculator
+      groupSize: 4,
+      editingTournamentId: null,
+      entries: [],
+      tournaments: []
     };
+
+    // =========================================================================
+    // UTILITIES
+    // =========================================================================
+    function esc(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg, type = "ok") {
+      const box = document.getElementById("toastBox");
+      box.textContent = msg;
+      box.className = `toast show ${type}`;
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => box.classList.remove("show"), 2600);
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return "Today";
+      const d = new Date(iso);
+      return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+    }
 
     // =========================================================================
     // AUTHENTICATION
@@ -518,7 +746,7 @@
         sessionStorage.setItem("gb_admin_auth", "1");
         showAdminShell();
       } else {
-        alert("Incorrect Admin Password!");
+        showToast("Incorrect Admin Password!", "err");
       }
     }
 
@@ -531,7 +759,7 @@
       document.getElementById("loginScreen").classList.add("hidden");
       document.getElementById("adminShell").classList.remove("hidden");
       renderSidebar();
-      syncSupabaseData();
+      syncSupabaseData(false);
     }
 
     function toggleSidebar(open) {
@@ -542,20 +770,25 @@
     // =========================================================================
     // SUPABASE LIVE DATA SYNC
     // =========================================================================
-    async function syncSupabaseData() {
-      const { data, error } = await sb
-        .from("match_entries")
-        .select("*")
-        .order("created_at", { ascending: false });
+    async function syncSupabaseData(notify = false) {
+      const [entriesRes, tourRes] = await Promise.all([
+        sb.from("match_entries").select("*").order("created_at", { ascending: false }),
+        sb.from("admin_tournaments").select("*").order("created_at", { ascending: false })
+      ]);
 
-      if (!error && data) {
-        appState.entries = data;
+      if (!entriesRes.error && entriesRes.data) {
+        appState.entries = entriesRes.data;
       }
+      if (!tourRes.error && tourRes.data) {
+        appState.tournaments = tourRes.data;
+      }
+
+      if (notify) showToast("Synced live data from Supabase!");
       renderPage();
     }
 
     // =========================================================================
-    // NAVIGATION & RENDERERS
+    // NAVIGATION
     // =========================================================================
     function renderSidebar() {
       document.getElementById("sidebarNav").innerHTML = MENU_ITEMS.map(item => `
@@ -582,6 +815,8 @@
       const container = document.getElementById("pageContent");
       if (appState.activePage === "dashboard") {
         renderDashboard(container);
+      } else if (appState.activePage === "tournaments") {
+        renderTournamentsPage(container);
       } else if (appState.activePage === "tournament-mgmt") {
         renderTournamentManagement(container);
       } else {
@@ -590,27 +825,53 @@
             <div style="font-size:38px;margin-bottom:10px;">${meta.icon}</div>
             <h3 style="font-size:17px;font-weight:800;">${meta.label}</h3>
             <p style="font-size:13px;color:var(--text-muted);margin-top:6px;">
-              Ready to be connected in Step 2 &amp; Step 3 once you confirm this Dashboard layout.
+              This section will be connected in Step 3.
             </p>
           </div>
         `;
       }
     }
 
-    // -------------------- DASHBOARD (RUSHIFY DITTO 14 CARDS + GRAPH + RECENT) --------------------
+    // =========================================================================
+    // 1. DASHBOARD (EXACT RUSHIFY 14 KPI CARDS + INTERACTIVE CHART + RECENT USERS)
+    // =========================================================================
+    function buildLast7DaysStats() {
+      const days = [];
+      const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const now = new Date();
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        const count = appState.entries.filter(e => (e.created_at || "").slice(0, 10) === key).length;
+        days.push({ label: dayNames[d.getDay()], key, count });
+      }
+      return days;
+    }
+
     function renderDashboard(container) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const yest = new Date();
+      yest.setDate(yest.getDate() - 1);
+      const yestKey = yest.toISOString().slice(0, 10);
+
       const uniquePlayers = [...new Set(appState.entries.map(e => e.in_game_name).filter(Boolean))];
-      const uniqueMatches = [...new Set(appState.entries.map(e => e.match_title).filter(Boolean))];
+      const todayCount = appState.entries.filter(e => (e.created_at || "").slice(0, 10) === todayKey).length;
+      const yestCount = appState.entries.filter(e => (e.created_at || "").slice(0, 10) === yestKey).length;
+
+      const activeT = appState.tournaments.filter(t => t.status === "Ongoing").length;
+      const upcomingT = appState.tournaments.filter(t => t.status === "Upcoming").length;
+      const finishedT = appState.tournaments.filter(t => t.status === "Completed").length;
 
       const kpis = [
         { label: "Total Users", val: uniquePlayers.length, badge: "TOTAL", bClass: "b-purple", ico: "👥", iBg: "#f3e8ff" },
-        { label: "Today's Entries", val: appState.entries.length, badge: "TODAY", bClass: "b-blue", ico: "⚡", iBg: "#dbeafe" },
-        { label: "Yesterday's Users", val: 0, badge: "YESTERDAY", bClass: "b-slate", ico: "📅", iBg: "#f1f5f9" },
+        { label: "Today's Users", val: todayCount, badge: "TODAY", bClass: "b-blue", ico: "⚡", iBg: "#dbeafe" },
+        { label: "Yesterday's Users", val: yestCount, badge: "YESTERDAY", bClass: "b-slate", ico: "📅", iBg: "#f1f5f9" },
         { label: "This Week Users", val: uniquePlayers.length, badge: "THIS WEEK", bClass: "b-purple", ico: "📈", iBg: "#ede9fe" },
-        { label: "Active Tournaments", val: uniqueMatches.length || 9, badge: "ACTIVE", bClass: "b-green", ico: "🏆", iBg: "#d1fae5" },
+        { label: "Active Tournaments", val: activeT, badge: "ACTIVE", bClass: "b-green", ico: "🏆", iBg: "#d1fae5" },
 
-        { label: "Upcoming Tournaments", val: 9, badge: "UPCOMING", bClass: "b-blue", ico: "🕒", iBg: "#dbeafe" },
-        { label: "Finished Tournaments", val: 1, badge: "DONE", bClass: "b-slate", ico: "✅", iBg: "#f1f5f9" },
+        { label: "Upcoming Tournaments", val: upcomingT, badge: "UPCOMING", bClass: "b-blue", ico: "🕒", iBg: "#dbeafe" },
+        { label: "Finished Tournaments", val: finishedT, badge: "DONE", bClass: "b-slate", ico: "✅", iBg: "#f1f5f9" },
         { label: "Pending Withdrawals", val: 0, badge: "PENDING", bClass: "b-amber", ico: "⏳", iBg: "#fef3c7" },
         { label: "Complete Withdrawals", val: 0, badge: "SUCCESS", bClass: "b-green", ico: "💸", iBg: "#d1fae5" },
         { label: "Reject Withdrawals", val: 0, badge: "REJECTED", bClass: "b-red", ico: "✖️", iBg: "#fee2e2" },
@@ -621,18 +882,42 @@
         { label: "Total Promotions", val: 4, badge: "ACTIVE", bClass: "b-green", ico: "📣", iBg: "#d1fae5" }
       ];
 
+      // Build Interactive 7-Day Chart Geometry
+      const days = buildLast7DaysStats();
+      const maxVal = Math.max(5, ...days.map(d => d.count));
+      const xStart = 42, xEnd = 480, yTop = 20, yBottom = 140;
+      const stepX = (xEnd - xStart) / (days.length - 1);
+
+      const pts = days.map((d, i) => {
+        const x = Math.round(xStart + i * stepX);
+        const y = Math.round(yBottom - (d.count / maxVal) * (yBottom - yTop));
+        return { ...d, x, y };
+      });
+
+      const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+      const areaPath = `${linePath} L ${pts[pts.length - 1].x} ${yBottom} L ${pts[0].x} ${yBottom} Z`;
+
+      const yTicks = [0, Math.round(maxVal * 0.25), Math.round(maxVal * 0.5), Math.round(maxVal * 0.75), maxVal];
+      const yGridSvg = [...new Set(yTicks)].map(val => {
+        const y = Math.round(yBottom - (val / maxVal) * (yBottom - yTop));
+        return `
+          <line x1="${xStart}" y1="${y}" x2="${xEnd}" y2="${y}" stroke="#eef0f6" stroke-dasharray="3"/>
+          <text x="14" y="${y + 4}" font-size="10" fill="#94a3b8">${val}</text>
+        `;
+      }).join("");
+
       const recentHtml = appState.entries.length === 0
-        ? `<div style="font-size:12.5px;color:var(--text-muted);padding:20px 0;text-align:center;">No live entries yet. Join a match in the app to see it here!</div>`
+        ? `<div style="font-size:12.5px;color:var(--text-muted);padding:20px 0;text-align:center;">No live registrations yet.</div>`
         : appState.entries.slice(0, 5).map(r => `
             <div class="user-row">
               <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                <div class="user-avatar">${(r.in_game_name || "P")[0].toUpperCase()}</div>
+                <div class="user-avatar">${esc((r.in_game_name || "P")[0].toUpperCase())}</div>
                 <div style="min-width:0;">
-                  <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.in_game_name || "Unknown"}</div>
-                  <div style="font-size:11px;color:var(--text-muted);">${r.match_title || "Tournament"} • ${r.slot_number || "-"}</div>
+                  <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.in_game_name || "Unknown")}</div>
+                  <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.match_title || "Tournament")} • ${esc(r.slot_number || "-")}</div>
                 </div>
               </div>
-              <span class="kpi-badge b-green">${r.entry_fee || 0} C</span>
+              <span class="date-pill">${formatShortDate(r.created_at)}</span>
             </div>
           `).join("");
 
@@ -651,42 +936,41 @@
         </div>
 
         <div class="dash-bottom">
-          <!-- Signups / Entries Chart -->
+          <!-- Interactive New User Signups Chart -->
           <div class="panel-card">
             <div class="panel-head">
-              <div class="panel-title">📈 NEW USER SIGNUPS &amp; ENTRIES</div>
-              <span class="kpi-badge b-purple">Last 7 Days</span>
+              <div class="panel-title">📈 NEW USER SIGNUPS</div>
+              <span class="kpi-badge b-slate">Last 7 days</span>
             </div>
-            <svg viewBox="0 0 500 175" style="width:100%;height:auto;display:block;">
-              <defs>
-                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.32"/>
-                  <stop offset="100%" stop-color="#7c3aed" stop-opacity="0.02"/>
-                </linearGradient>
-              </defs>
-              <line x1="20" y1="35" x2="480" y2="35" stroke="#eef0f6" stroke-dasharray="4"/>
-              <line x1="20" y1="85" x2="480" y2="85" stroke="#eef0f6" stroke-dasharray="4"/>
-              <line x1="20" y1="135" x2="480" y2="135" stroke="#eef0f6"/>
-              <path d="M 30 135 Q 110 120, 175 95 T 325 65 T 470 35 L 470 135 Z" fill="url(#areaGrad)"/>
-              <path d="M 30 135 Q 110 120, 175 95 T 325 65 T 470 35" fill="none" stroke="#7c3aed" stroke-width="3" stroke-linecap="round"/>
-              <circle cx="175" cy="95" r="4.5" fill="#7c3aed"/>
-              <circle cx="325" cy="65" r="4.5" fill="#7c3aed"/>
-              <circle cx="470" cy="35" r="5" fill="#7c3aed" stroke="#fff" stroke-width="2"/>
-              <text x="30" y="158" font-size="10" fill="#94a3b8">Mon</text>
-              <text x="105" y="158" font-size="10" fill="#94a3b8">Tue</text>
-              <text x="180" y="158" font-size="10" fill="#94a3b8">Wed</text>
-              <text x="255" y="158" font-size="10" fill="#94a3b8">Thu</text>
-              <text x="330" y="158" font-size="10" fill="#94a3b8">Fri</text>
-              <text x="405" y="158" font-size="10" fill="#94a3b8">Sat</text>
-              <text x="458" y="158" font-size="10" fill="#7c3aed" font-weight="700">Today</text>
-            </svg>
+            <div class="chart-wrap" id="signupChartWrap">
+              <div class="chart-tooltip hidden" id="chartTooltip"></div>
+              <svg viewBox="0 0 500 168" style="width:100%;height:auto;display:block;">
+                <defs>
+                  <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.28"/>
+                    <stop offset="100%" stop-color="#7c3aed" stop-opacity="0.02"/>
+                  </linearGradient>
+                </defs>
+                ${yGridSvg}
+                <path d="${areaPath}" fill="url(#areaGrad)"/>
+                <path d="${linePath}" fill="none" stroke="#7c3aed" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                ${pts.map(p => `
+                  <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#7c3aed" stroke="#fff" stroke-width="2"/>
+                  <circle cx="${p.x}" cy="${p.y}" r="16" fill="transparent" style="cursor:pointer;"
+                    onmouseenter="showChartTip(event, '${p.label}', ${p.count}, ${p.x}, ${p.y})"
+                    onclick="showChartTip(event, '${p.label}', ${p.count}, ${p.x}, ${p.y})"
+                    onmouseleave="hideChartTip()"/>
+                  <text x="${p.x}" y="158" text-anchor="middle" font-size="10" fill="#64748b">${p.label}</text>
+                `).join("")}
+              </svg>
+            </div>
           </div>
 
-          <!-- Recent Users / Live Registrations -->
+          <!-- Recent Users (Rushify style with Date Badge) -->
           <div class="panel-card">
             <div class="panel-head">
-              <div class="panel-title">👤 Recent Players</div>
-              <span class="kpi-badge b-blue">LATEST 5</span>
+              <div class="panel-title">👤 Recent Users</div>
+              <span class="kpi-badge b-slate">LATEST 5</span>
             </div>
             ${recentHtml}
           </div>
@@ -694,12 +978,251 @@
       `;
     }
 
-    // -------------------- TOURNAMENT MANAGEMENT + BATTLIN GROUPING --------------------
-    function renderTournamentManagement(container) {
-      const isReg = appState.tmTab === "registrations";
+    function showChartTip(evt, label, count, svgX, svgY) {
+      const tip = document.getElementById("chartTooltip");
+      if (!tip) return;
+      tip.innerHTML = `<strong>${label}</strong><span>${count} signup${count === 1 ? "" : "s"}</span>`;
+      tip.style.left = `${(svgX / 500) * 100}%`;
+      tip.style.top = `${(svgY / 168) * 100}%`;
+      tip.classList.remove("hidden");
+    }
 
+    function hideChartTip() {
+      const tip = document.getElementById("chartTooltip");
+      if (tip) tip.classList.add("hidden");
+    }
+
+    // =========================================================================
+    // 2. TOURNAMENTS (CREATE, EDIT, STATUS & ROOM ID/PASSWORD)
+    // =========================================================================
+    function renderTournamentsPage(container) {
+      const editing = appState.editingTournamentId
+        ? appState.tournaments.find(t => t.id === appState.editingTournamentId)
+        : null;
+
+      container.innerHTML = `
+        <div class="panel-card" style="margin-bottom:18px;">
+          <div class="panel-head">
+            <div class="panel-title">${editing ? "✏️ Edit Tournament" : "➕ Create New Tournament"}</div>
+            ${editing ? `<button class="btn-purple btn-xs btn-outline" onclick="cancelEditTournament()">Cancel Edit</button>` : ""}
+          </div>
+          <div class="form-grid">
+            <div>
+              <label class="field-label">Match Title</label>
+              <input id="tTitle" class="input-field" placeholder="e.g. PRO DUO SHOWDOWN #3102" value="${esc(editing?.title || "")}" />
+            </div>
+            <div>
+              <label class="field-label">Game</label>
+              <select id="tGame" class="select-field">
+                <option value="BGMI" ${editing?.game_type === "BGMI" ? "selected" : ""}>BGMI</option>
+                <option value="FREE FIRE" ${editing?.game_type === "FREE FIRE" ? "selected" : ""}>FREE FIRE</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Mode</label>
+              <select id="tMode" class="select-field">
+                <option value="SOLO" ${editing?.mode === "SOLO" ? "selected" : ""}>SOLO</option>
+                <option value="DUO" ${editing?.mode === "DUO" ? "selected" : ""}>DUO</option>
+                <option value="SQUAD" ${editing?.mode === "SQUAD" ? "selected" : ""}>SQUAD</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Map</label>
+              <input id="tMap" class="input-field" placeholder="Erangel / Bermuda" value="${esc(editing?.map || "Erangel")}" />
+            </div>
+            <div>
+              <label class="field-label">Entry Fee (Coins)</label>
+              <input id="tEntry" type="number" class="input-field" value="${editing?.entry_fee ?? 15}" />
+            </div>
+            <div>
+              <label class="field-label">Per Kill (Coins)</label>
+              <input id="tKill" type="number" class="input-field" value="${editing?.per_kill ?? 10}" />
+            </div>
+            <div>
+              <label class="field-label">Prize Pool (Coins)</label>
+              <input id="tPrize" type="number" class="input-field" value="${editing?.prize_pool ?? 1000}" />
+            </div>
+            <div>
+              <label class="field-label">Total Slots</label>
+              <input id="tSlots" type="number" class="input-field" value="${editing?.total_slots ?? 48}" />
+            </div>
+            <div>
+              <label class="field-label">Schedule Time</label>
+              <input id="tTime" class="input-field" placeholder="Today, 09:00 PM" value="${esc(editing?.match_time || "Today, 09:00 PM")}" />
+            </div>
+            <div>
+              <label class="field-label">Status</label>
+              <select id="tStatus" class="select-field">
+                <option value="Upcoming" ${editing?.status === "Upcoming" ? "selected" : ""}>Upcoming</option>
+                <option value="Ongoing" ${editing?.status === "Ongoing" ? "selected" : ""}>Ongoing</option>
+                <option value="Completed" ${editing?.status === "Completed" ? "selected" : ""}>Completed</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Room ID (Optional)</label>
+              <input id="tRoomId" class="input-field" placeholder="Set later or now" value="${esc(editing?.room_id || "")}" />
+            </div>
+            <div>
+              <label class="field-label">Room Password</label>
+              <input id="tRoomPass" class="input-field" placeholder="Set later or now" value="${esc(editing?.room_password || "")}" />
+            </div>
+          </div>
+          <button class="btn-purple btn-sm" onclick="saveTournamentForm()">
+            ${editing ? "💾 Update Tournament" : "🚀 Publish Tournament"}
+          </button>
+        </div>
+
+        <div class="panel-head">
+          <div class="panel-title">🏆 All Tournaments (${appState.tournaments.length})</div>
+        </div>
+
+        ${appState.tournaments.length === 0
+          ? `<div class="panel-card" style="text-align:center;color:var(--text-muted);padding:32px;">No tournaments created in Supabase yet. Use the form above to publish your first tournament!</div>`
+          : `<div class="t-grid">
+              ${appState.tournaments.map(t => {
+                const badgeCls = t.status === "Ongoing" ? "b-green" : t.status === "Completed" ? "b-slate" : "b-blue";
+                return `
+                  <div class="t-card">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+                      <div>
+                        <span class="kpi-badge b-purple">${esc(t.game_type)} • ${esc(t.mode)}</span>
+                        <h3 style="font-size:14.5px;font-weight:800;margin-top:6px;">${esc(t.title)}</h3>
+                        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">🕒 ${esc(t.match_time)} • Map: ${esc(t.map)}</div>
+                      </div>
+                      <span class="kpi-badge ${badgeCls}">${esc(t.status)}</span>
+                    </div>
+
+                    <div class="t-meta">
+                      <span class="t-chip">Entry: ${t.entry_fee} C</span>
+                      <span class="t-chip">Per Kill: ${t.per_kill} C</span>
+                      <span class="t-chip">Prize: ${t.prize_pool} C</span>
+                      <span class="t-chip">Slots: ${t.total_slots}</span>
+                    </div>
+
+                    <div class="room-box">
+                      <div>
+                        <strong>Room ID:</strong> ${esc(t.room_id || "Not Set")}<br/>
+                        <strong>Pass:</strong> ${esc(t.room_password || "Not Set")}
+                      </div>
+                      <button class="btn-purple btn-xs" onclick="openRoomModal(${t.id})">🔑 Set Room</button>
+                    </div>
+
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">
+                      <button class="btn-purple btn-xs btn-outline" onclick="startEditTournament(${t.id})">Edit</button>
+                      <button class="btn-purple btn-xs btn-green" onclick="openResultsForTitle('${esc(t.title)}')">Results</button>
+                      <button class="btn-purple btn-xs btn-red" style="margin-left:auto;" onclick="deleteTournament(${t.id})">Delete</button>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>`
+        }
+      `;
+    }
+
+    async function saveTournamentForm() {
+      const payload = {
+        title: document.getElementById("tTitle").value.trim(),
+        game_type: document.getElementById("tGame").value,
+        mode: document.getElementById("tMode").value,
+        map: document.getElementById("tMap").value.trim() || "Erangel",
+        entry_fee: parseInt(document.getElementById("tEntry").value, 10) || 0,
+        per_kill: parseInt(document.getElementById("tKill").value, 10) || 0,
+        prize_pool: parseInt(document.getElementById("tPrize").value, 10) || 0,
+        total_slots: parseInt(document.getElementById("tSlots").value, 10) || 48,
+        match_time: document.getElementById("tTime").value.trim() || "Today, 09:00 PM",
+        status: document.getElementById("tStatus").value,
+        room_id: document.getElementById("tRoomId").value.trim(),
+        room_password: document.getElementById("tRoomPass").value.trim()
+      };
+
+      if (!payload.title) {
+        showToast("Please enter a Match Title!", "err");
+        return;
+      }
+
+      let error;
+      if (appState.editingTournamentId) {
+        ({ error } = await sb.from("admin_tournaments").update(payload).eq("id", appState.editingTournamentId));
+      } else {
+        ({ error } = await sb.from("admin_tournaments").insert(payload));
+      }
+
+      if (error) {
+        showToast("Error: " + error.message, "err");
+        return;
+      }
+
+      appState.editingTournamentId = null;
+      showToast("Tournament saved to Supabase!");
+      syncSupabaseData(false);
+    }
+
+    function startEditTournament(id) {
+      appState.editingTournamentId = id;
+      renderPage();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function cancelEditTournament() {
+      appState.editingTournamentId = null;
+      renderPage();
+    }
+
+    async function deleteTournament(id) {
+      if (!confirm("Delete this tournament?")) return;
+      const { error } = await sb.from("admin_tournaments").delete().eq("id", id);
+      if (error) return showToast("Error: " + error.message, "err");
+      showToast("Tournament deleted.");
+      syncSupabaseData(false);
+    }
+
+    function openRoomModal(id) {
+      const t = appState.tournaments.find(x => x.id === id);
+      if (!t) return;
+      document.getElementById("roomMatchId").value = t.id;
+      document.getElementById("roomModalTitle").textContent = `Room ID — ${t.title}`;
+      document.getElementById("roomIdInput").value = t.room_id || "";
+      document.getElementById("roomPassInput").value = t.room_password || "";
+      document.getElementById("roomModal").classList.add("open");
+    }
+
+    function closeRoomModal() {
+      document.getElementById("roomModal").classList.remove("open");
+    }
+
+    async function saveTournamentRoom() {
+      const id = Number(document.getElementById("roomMatchId").value);
+      const room_id = document.getElementById("roomIdInput").value.trim();
+      const room_password = document.getElementById("roomPassInput").value.trim();
+      const { error } = await sb.from("admin_tournaments").update({ room_id, room_password }).eq("id", id);
+      if (error) return showToast("Error: " + error.message, "err");
+      closeRoomModal();
+      showToast("Room ID & Password updated!");
+      syncSupabaseData(false);
+    }
+
+    function openResultsForTitle(title) {
+      appState.selectedResultMatch = title;
+      appState.tmTab = "results";
+      navigate("tournament-mgmt");
+    }
+
+    // =========================================================================
+    // 3. TOURNAMENT MANAGEMENT (REGISTRATIONS + BATTLIN GROUPS + RESULTS)
+    // =========================================================================
+    function getAllMatchTitles() {
+      const set = new Set();
+      appState.entries.forEach(e => { if (e.match_title) set.add(e.match_title); });
+      appState.tournaments.forEach(t => { if (t.title) set.add(t.title); });
+      return [...set];
+    }
+
+    function renderTournamentManagement(container) {
+      const tab = appState.tmTab;
       let bodyHtml = "";
-      if (isReg) {
+
+      if (tab === "registrations") {
         bodyHtml = `
           <div class="table-wrap">
             <table>
@@ -710,20 +1233,24 @@
                   <th>Slot</th>
                   <th>Match Title</th>
                   <th>Entry Fee</th>
+                  <th>Group</th>
                   <th>Joined At</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 ${appState.entries.length === 0
-                  ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px;">No registrations found in Supabase yet.</td></tr>`
+                  ? `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:26px;">No registrations found in Supabase yet.</td></tr>`
                   : appState.entries.map((r, i) => `
                     <tr>
                       <td>${i + 1}</td>
-                      <td style="color:var(--purple-2);">${r.in_game_name || "-"}</td>
-                      <td><span class="kpi-badge b-purple">${r.slot_number || "-"}</span></td>
-                      <td>${r.match_title || "-"}</td>
+                      <td style="color:var(--purple-2);">${esc(r.in_game_name || "-")}</td>
+                      <td><span class="kpi-badge b-purple">${esc(r.slot_number || "-")}</span></td>
+                      <td>${esc(r.match_title || "-")}</td>
                       <td>${r.entry_fee || 0} C</td>
+                      <td>${r.group_name ? `<span class="kpi-badge b-blue">${esc(r.group_name)}</span>` : "-"}</td>
                       <td style="color:var(--text-muted);font-size:11.5px;">${r.created_at ? new Date(r.created_at).toLocaleString() : "-"}</td>
+                      <td><button class="btn-purple btn-xs btn-red" onclick="deleteEntry(${r.id})">Remove</button></td>
                     </tr>
                   `).join("")
                 }
@@ -731,51 +1258,137 @@
             </table>
           </div>
         `;
-      } else {
-        // Battlin-style Auto Grouping Engine
+      } else if (tab === "grouping") {
+        // Upgraded Battlin Group Manager with Match Filter + Per-Group Room ID & Copy
+        const titles = getAllMatchTitles();
+        const filtered = appState.selectedMatchFilter === "ALL"
+          ? appState.entries
+          : appState.entries.filter(e => e.match_title === appState.selectedMatchFilter);
+
         const size = Math.max(1, Number(appState.groupSize) || 4);
         const groups = [];
-        for (let i = 0; i < appState.entries.length; i += size) {
-          groups.push(appState.entries.slice(i, i + size));
+        for (let i = 0; i < filtered.length; i += size) {
+          groups.push(filtered.slice(i, i + size));
         }
 
         bodyHtml = `
           <div class="group-controls">
-            <strong style="font-size:12.5px;">Battlin Auto-Grouping:</strong>
-            <label style="font-size:12px;color:var(--text-muted);">Players per Group / Lobby:</label>
-            <input type="number" min="1" max="100" value="${size}" style="width:74px;" onchange="updateGroupSize(this.value)" />
-            <button class="btn-purple btn-sm" onclick="shuffleGroups()">🔀 Shuffle Groups</button>
+            <strong style="font-size:12.5px;">🧩 Battlin Grouping:</strong>
+            <select class="select-field" style="width:auto;min-width:190px;" onchange="setGroupMatchFilter(this.value)">
+              <option value="ALL" ${appState.selectedMatchFilter === "ALL" ? "selected" : ""}>All Matches (${appState.entries.length})</option>
+              ${titles.map(t => `<option value="${esc(t)}" ${appState.selectedMatchFilter === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+            </select>
+            <label style="font-size:12px;color:var(--text-muted);">Lobby Size:</label>
+            <input type="number" class="input-field" min="1" max="100" value="${size}" style="width:74px;" onchange="updateGroupSize(this.value)" />
+            <button class="btn-purple btn-sm" onclick="shuffleGroups()">🔀 Shuffle</button>
             <span style="font-size:11.5px;color:var(--text-muted);margin-left:auto;">
-              Total: <strong>${appState.entries.length}</strong> entries → <strong>${groups.length}</strong> Group(s)
+              <strong>${filtered.length}</strong> players → <strong>${groups.length}</strong> Group(s)
             </span>
           </div>
 
           ${groups.length === 0
-            ? `<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:13px;">No registered players to group yet.</div>`
+            ? `<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:13px;">No players found for this match filter.</div>`
             : `<div class="groups-grid">
-                ${groups.map((grp, gIdx) => `
-                  <div class="group-box">
-                    <div class="group-box-head">
-                      <span>GROUP ${String.fromCharCode(65 + gIdx)} (Lobby #${gIdx + 1})</span>
-                      <span style="font-size:11px;opacity:0.9;">${grp.length}/${size}</span>
-                    </div>
-                    ${grp.map((p, pIdx) => `
-                      <div class="group-member">
-                        <span><strong>#${pIdx + 1}</strong> ${p.in_game_name || "-"}</span>
-                        <span class="kpi-badge b-purple">${p.slot_number || "-"}</span>
+                ${groups.map((grp, gIdx) => {
+                  const gName = `GROUP ${String.fromCharCode(65 + (gIdx % 26))}`;
+                  const ids = grp.map(p => p.id).join(",");
+                  const curRoomId = grp[0]?.group_room_id || "";
+                  const curRoomPass = grp[0]?.group_room_pass || "";
+                  return `
+                    <div class="group-box">
+                      <div class="group-box-head">
+                        <span>${gName} (Lobby #${gIdx + 1})</span>
+                        <span style="font-size:11px;">${grp.length}/${size}</span>
                       </div>
-                    `).join("")}
-                  </div>
-                `).join("")}
+                      <div class="group-room-bar">
+                        <input id="grp-rid-${gIdx}" placeholder="Room ID" value="${esc(curRoomId)}" />
+                        <input id="grp-rpass-${gIdx}" placeholder="Pass" value="${esc(curRoomPass)}" />
+                        <button class="btn-purple btn-xs" onclick="saveGroupRoom(${gIdx}, '${gName}', '${ids}')">Save</button>
+                        <button class="btn-purple btn-xs btn-outline" onclick="copyGroupShare(${gIdx}, '${gName}', '${ids}')">Copy</button>
+                      </div>
+                      ${grp.map((p, pIdx) => `
+                        <div class="group-member">
+                          <span><strong>#${pIdx + 1}</strong> ${esc(p.in_game_name || "-")}</span>
+                          <span class="kpi-badge b-purple">${esc(p.slot_number || "-")}</span>
+                        </div>
+                      `).join("")}
+                    </div>
+                  `;
+                }).join("")}
               </div>`
           }
+        `;
+      } else {
+        // TOURNAMENT RESULTS & PRIZE UPDATE (Rushify Video Ditto Table)
+        const titles = getAllMatchTitles();
+        if (!appState.selectedResultMatch && titles.length > 0) {
+          appState.selectedResultMatch = titles[0];
+        }
+        const matchObj = appState.tournaments.find(t => t.title === appState.selectedResultMatch);
+        const perKill = matchObj ? (matchObj.per_kill || 10) : 10;
+        const rows = appState.entries.filter(e => e.match_title === appState.selectedResultMatch);
+
+        bodyHtml = `
+          <div class="res-header-bar">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <strong style="font-size:12.5px;">🏆 Select Match:</strong>
+              <select class="select-field" style="width:auto;min-width:220px;" onchange="setResultMatch(this.value)">
+                ${titles.length === 0
+                  ? `<option value="">No matches available</option>`
+                  : titles.map(t => `<option value="${esc(t)}" ${appState.selectedResultMatch === t ? "selected" : ""}>${esc(t)}</option>`).join("")
+                }
+              </select>
+              <span class="kpi-badge b-purple">Kill Prize: ${perKill} C</span>
+              ${matchObj ? `<span class="kpi-badge b-green">Prize Pool: ${matchObj.prize_pool} C</span>` : ""}
+            </div>
+            <button class="btn-purple btn-sm btn-green" onclick="saveAllResults(${perKill})">💾 Save Results</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Player Name</th>
+                  <th>Slot</th>
+                  <th>Kill Prize</th>
+                  <th>Kills</th>
+                  <th>Extra Amount</th>
+                  <th>Rank</th>
+                  <th>Total Prize</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.length === 0
+                  ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:26px;">No registered players for this match.</td></tr>`
+                  : rows.map(r => {
+                      const kills = r.kills || 0;
+                      const extra = r.extra_amount || 0;
+                      const rank = r.rank_pos || 0;
+                      const total = r.total_prize || (kills * perKill + extra);
+                      return `
+                        <tr data-res-id="${r.id}">
+                          <td style="color:var(--purple-2);">${esc(r.in_game_name || "-")}</td>
+                          <td><span class="kpi-badge b-purple">${esc(r.slot_number || "-")}</span></td>
+                          <td>${perKill} C</td>
+                          <td><input id="res-kills-${r.id}" type="number" min="0" class="mini-input" value="${kills}" oninput="recalcResultRow(${r.id}, ${perKill})" /></td>
+                          <td><input id="res-extra-${r.id}" type="number" min="0" class="mini-input" value="${extra}" oninput="recalcResultRow(${r.id}, ${perKill})" /></td>
+                          <td><input id="res-rank-${r.id}" type="number" min="0" class="mini-input" value="${rank}" /></td>
+                          <td><span id="res-total-${r.id}" class="kpi-badge b-green" style="font-size:12px;">${total} C</span></td>
+                        </tr>
+                      `;
+                    }).join("")
+                }
+              </tbody>
+            </table>
+          </div>
         `;
       }
 
       container.innerHTML = `
         <div class="sub-tabs">
-          <button class="sub-tab ${isReg ? "active" : ""}" onclick="setTmTab('registrations')">📋 All Registrations (${appState.entries.length})</button>
-          <button class="sub-tab ${!isReg ? "active" : ""}" onclick="setTmTab('grouping')">🧩 Battlin Group Manager</button>
+          <button class="sub-tab ${tab === "registrations" ? "active" : ""}" onclick="setTmTab('registrations')">📋 All Registrations (${appState.entries.length})</button>
+          <button class="sub-tab ${tab === "grouping" ? "active" : ""}" onclick="setTmTab('grouping')">🧩 Battlin Group Manager</button>
+          <button class="sub-tab ${tab === "results" ? "active" : ""}" onclick="setTmTab('results')">🏅 Tournament Results</button>
         </div>
         <div class="panel-card">${bodyHtml}</div>
       `;
@@ -783,6 +1396,16 @@
 
     function setTmTab(tab) {
       appState.tmTab = tab;
+      renderPage();
+    }
+
+    function setGroupMatchFilter(val) {
+      appState.selectedMatchFilter = val;
+      renderPage();
+    }
+
+    function setResultMatch(val) {
+      appState.selectedResultMatch = val;
       renderPage();
     }
 
@@ -799,7 +1422,79 @@
       renderPage();
     }
 
-    // Auto-unlock if already logged in this session
+    async function deleteEntry(id) {
+      if (!confirm("Remove this player registration?")) return;
+      const { error } = await sb.from("match_entries").delete().eq("id", id);
+      if (error) return showToast("Error: " + error.message, "err");
+      showToast("Registration removed.");
+      syncSupabaseData(false);
+    }
+
+    async function saveGroupRoom(gIdx, gName, idsStr) {
+      const ids = idsStr.split(",").map(Number).filter(Boolean);
+      const roomId = document.getElementById(`grp-rid-${gIdx}`).value.trim();
+      const roomPass = document.getElementById(`grp-rpass-${gIdx}`).value.trim();
+
+      const { error } = await sb
+        .from("match_entries")
+        .update({ group_name: gName, group_room_id: roomId, group_room_pass: roomPass })
+        .in("id", ids);
+
+      if (error) return showToast("Error: " + error.message, "err");
+      showToast(`${gName} Room ID saved to Supabase!`);
+      syncSupabaseData(false);
+    }
+
+    function copyGroupShare(gIdx, gName, idsStr) {
+      const ids = idsStr.split(",").map(Number);
+      const roomId = document.getElementById(`grp-rid-${gIdx}`).value.trim() || "TBA";
+      const roomPass = document.getElementById(`grp-rpass-${gIdx}`).value.trim() || "TBA";
+      const members = appState.entries.filter(e => ids.includes(e.id));
+
+      const text = [
+        `🏆 GRIND BATTLE — ${gName}`,
+        `🔑 Room ID: ${roomId} | Pass: ${roomPass}`,
+        `-------------------------`,
+        ...members.map((m, i) => `${i + 1}. ${m.in_game_name} (${m.slot_number || "Slot"})`)
+      ].join("\n");
+
+      navigator.clipboard.writeText(text)
+        .then(() => showToast(`${gName} list copied for WhatsApp/Telegram!`))
+        .catch(() => showToast("Copy failed — please copy manually.", "err"));
+    }
+
+    function recalcResultRow(id, perKill) {
+      const kills = parseInt(document.getElementById(`res-kills-${id}`).value, 10) || 0;
+      const extra = parseInt(document.getElementById(`res-extra-${id}`).value, 10) || 0;
+      const total = kills * perKill + extra;
+      const badge = document.getElementById(`res-total-${id}`);
+      if (badge) badge.textContent = `${total} C`;
+    }
+
+    async function saveAllResults(perKill) {
+      const rows = document.querySelectorAll("tr[data-res-id]");
+      if (rows.length === 0) return showToast("No players to save.", "err");
+
+      for (const row of rows) {
+        const id = Number(row.getAttribute("data-res-id"));
+        const kills = parseInt(document.getElementById(`res-kills-${id}`).value, 10) || 0;
+        const extra_amount = parseInt(document.getElementById(`res-extra-${id}`).value, 10) || 0;
+        const rank_pos = parseInt(document.getElementById(`res-rank-${id}`).value, 10) || 0;
+        const total_prize = kills * perKill + extra_amount;
+
+        const { error } = await sb
+          .from("match_entries")
+          .update({ kills, extra_amount, rank_pos, total_prize })
+          .eq("id", id);
+
+        if (error) return showToast("Save Error: " + error.message, "err");
+      }
+
+      showToast("All match results & prizes saved!");
+      syncSupabaseData(false);
+    }
+
+    // Auto-unlock session
     if (sessionStorage.getItem("gb_admin_auth") === "1") {
       showAdminShell();
     }
