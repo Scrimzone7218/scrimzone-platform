@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grind Battle - eSports Tournament</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkBg: '#181820',
+                        darkCard: '#22222e',
+                        brandPurple: '#5b21b6',
+                        brandOrange: '#ea580c'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-darkBg text-white font-sans min-h-screen flex flex-col items-center justify-center">
+    <div class="text-center p-6 bg-darkCard rounded-xl shadow-xl max-w-sm w-full border border-brandPurple">
+        <h1 class="text-3xl font-bold text-brandOrange mb-2">Grind Battle</h1>
+        <p class="text-gray-400 mb-4">Setting up your eSports platform...</p>
+        <div class="w-12 h-12 border-4 border-brandOrange border-t-transparent rounded-full animate-spin mx-auto"></div>
+    </div>
+</body>
+</html>
