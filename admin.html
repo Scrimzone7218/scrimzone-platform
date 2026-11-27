@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grind Battle — Admin Panel</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #09090d; color: #f8fafc; margin: 0; padding: 20px; }
+    .box { max-width: 500px; margin: 40px auto; background: #1e1e2a; padding: 24px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); }
+    h2 { margin-top: 0; color: #f97316; }
+    input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #333; background: #121218; color: #fff; margin: 10px 0; box-sizing: border-box; }
+    button { width: 100%; padding: 12px; border-radius: 10px; border: none; background: #f97316; color: #fff; font-weight: 800; cursor: pointer; }
+    .card { background: #121218; padding: 12px; border-radius: 10px; margin-top: 10px; border: 1px solid rgba(255,255,255,0.08); font-size: 13px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <!-- Password Login -->
+  <div id="loginBox" class="box">
+    <h2>Admin Login</h2>
+    <input type="password" id="adminPass" placeholder="Enter Admin Password" />
+    <button onclick="checkLogin()">Unlock Admin Panel</button>
+  </div>
+
+  <!-- Admin Dashboard -->
+  <div id="adminPanel" class="box hidden">
+    <h2>Grind Battle Admin</h2>
+    <button onclick="loadRegistrations()" style="background:#6d28d9;margin-bottom:12px;">Refresh Registrations</button>
+    <div id="regList">Loading...</div>
+  </div>
+
+  <script>
+    const ADMIN_PASSWORD = "admin123"; // Tumcha password ithe badla
+    const sb = window.supabase.createClient(
+      'https://ksxykgrgmbirxnokyekb.supabase.co',
+      'sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5'
+    );
+
+    function checkLogin() {
+      if (document.getElementById('adminPass').value === ADMIN_PASSWORD) {
+        document.getElementById('loginBox').classList.add('hidden');
+        document.getElementById('adminPanel').classList.remove('hidden');
+        loadRegistrations();
+      } else {
+        alert('Chukicha Password!');
+      }
+    }
+
+    async function loadRegistrations() {
+      const list = document.getElementById('regList');
+      list.innerHTML = 'Loading...';
+      const { data, error } = await sb.from('registrations').select('*');
+      if (error) {
+        list.innerHTML = `<div class="card" style="color:#ef4444;">Error: ${error.message}</div>`;
+        return;
+      }
+      if (!data || data.length === 0) {
+        list.innerHTML = `<div class="card">Ajun ekahi registration nahi.</div>`;
+        return;
+      }
+      list.innerHTML = data.map(r => `
+        <div class="card">
+          <strong>IGN:</strong> ${r.in_game_name || '-'}<br/>
+          <strong>Slot:</strong> ${r.slot_number || '-'}<br/>
+          <strong>Match:</strong> ${r.match_title || '-'}
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
