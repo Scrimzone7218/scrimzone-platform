@@ -2,30 +2,514 @@
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Grind Battle - eSports Tournament</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script>
         tailwind.config = {
             darkMode: 'class',
             theme: {
                 extend: {
                     colors: {
-                        darkBg: '#181820',
-                        darkCard: '#22222e',
-                        brandPurple: '#5b21b6',
+                        darkBg: '#12121a',
+                        darkCard: '#1c1c28',
+                        darkBorder: '#2a2a3c',
+                        brandPurple: '#6d28d9',
                         brandOrange: '#ea580c'
                     }
                 }
             }
         }
     </script>
+    <style>
+        body { -webkit-tap-highlight-color: transparent; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
 </head>
-<body class="bg-darkBg text-white font-sans min-h-screen flex flex-col items-center justify-center">
-    <div class="text-center p-6 bg-darkCard rounded-xl shadow-xl max-w-sm w-full border border-brandPurple">
-        <h1 class="text-3xl font-bold text-brandOrange mb-2">Grind Battle</h1>
-        <p class="text-gray-400 mb-4">Setting up your eSports platform...</p>
-        <div class="w-12 h-12 border-4 border-brandOrange border-t-transparent rounded-full animate-spin mx-auto"></div>
+<body class="bg-darkBg text-white font-sans min-h-screen pb-20">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg transition-all"></div>
+
+    <!-- AUTH SCREEN (Login / Signup) -->
+    <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-darkCard border border-darkBorder rounded-2xl p-6 shadow-2xl">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-gradient-to-br from-brandPurple to-brandOrange rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg">
+                    <i class="fa-solid fa-trophy text-2xl text-white"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold tracking-wide text-white">GRIND <span class="text-brandOrange">BATTLE</span></h1>
+                <p class="text-xs text-gray-400 mt-1">BGMI & eSports Tournament Arena</p>
+            </div>
+
+            <!-- Auth Tabs -->
+            <div class="grid grid-cols-2 gap-2 bg-darkBg p-1 rounded-xl mb-5">
+                <button id="tab-login" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-sm font-semibold bg-brandPurple text-white transition">Login</button>
+                <button id="tab-signup" onclick="switchAuthTab('signup')" class="py-2 rounded-lg text-sm font-semibold text-gray-400 hover:text-white transition">Sign Up</button>
+            </div>
+
+            <!-- Auth Form -->
+            <form id="auth-form" onsubmit="handleAuth(event)" class="space-y-4">
+                <div id="ign-field" class="hidden">
+                    <label class="block text-xs text-gray-400 mb-1">In-Game Name (BGMI IGN)</label>
+                    <input type="text" id="auth-ign" placeholder="e.g. SoulMortal" class="w-full bg-darkBg border border-darkBorder rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brandOrange">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-400 mb-1">Email Address</label>
+                    <input type="email" id="auth-email" required placeholder="player@example.com" class="w-full bg-darkBg border border-darkBorder rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brandOrange">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-400 mb-1">Password</label>
+                    <input type="password" id="auth-password" required minlength="6" placeholder="••••••••" class="w-full bg-darkBg border border-darkBorder rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brandOrange">
+                </div>
+                <button type="submit" id="auth-submit-btn" class="w-full bg-gradient-to-r from-brandOrange to-orange-500 hover:opacity-95 text-white font-bold py-3 rounded-xl shadow-lg transition">
+                    Login to Arena
+                </button>
+            </form>
+
+            <!-- Demo Mode Button (if Supabase keys not added yet) -->
+            <div id="demo-banner" class="mt-5 pt-4 border-t border-darkBorder text-center hidden">
+                <p class="text-xs text-amber-400 mb-2"><i class="fa-solid fa-circle-info mr-1"></i>Supabase keys ajun add kelelya nahit.</p>
+                <button onclick="enterDemoMode()" class="w-full py-2.5 rounded-xl bg-darkBg border border-brandPurple text-purple-300 text-xs font-semibold hover:bg-brandPurple/20 transition">
+                    Preview App (Demo Mode)
+                </button>
+            </div>
+        </div>
     </div>
+
+    <!-- MAIN APP SCREEN -->
+    <div id="app-screen" class="hidden max-w-md mx-auto min-h-screen">
+        
+        <!-- Top Header -->
+        <header class="sticky top-0 z-30 bg-darkBg/95 backdrop-blur border-b border-darkBorder px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 bg-gradient-to-br from-brandPurple to-brandOrange rounded-xl flex items-center justify-center">
+                    <i class="fa-solid fa-trophy text-sm text-white"></i>
+                </div>
+                <div>
+                    <h2 class="text-base font-extrabold leading-none">GRIND <span class="text-brandOrange">BATTLE</span></h2>
+                    <span id="header-ign" class="text-[11px] text-gray-400">Player</span>
+                </div>
+            </div>
+            <button onclick="switchMainTab('wallet')" class="flex items-center gap-2 bg-darkCard border border-brandOrange/40 px-3 py-1.5 rounded-full">
+                <i class="fa-solid fa-coins text-amber-400 text-sm"></i>
+                <span id="wallet-balance-header" class="text-sm font-bold text-white">0</span>
+            </button>
+        </header>
+
+        <!-- TAB 1: HOME / TOURNAMENTS -->
+        <section id="view-home" class="p-4 space-y-4">
+            <!-- Hero Banner -->
+            <div class="bg-gradient-to-r from-brandPurple via-purple-800 to-brandOrange rounded-2xl p-4 shadow-lg relative overflow-hidden">
+                <span class="text-[10px] uppercase font-bold bg-black/30 px-2 py-0.5 rounded-full">Daily Scrims & Customs</span>
+                <h3 class="text-lg font-extrabold mt-1">Play BGMI & Win Coins</h3>
+                <p class="text-xs text-purple-100 mt-0.5">Instant Room ID & Password 15 mins before match.</p>
+            </div>
+
+            <!-- Mode Filters -->
+            <div class="flex gap-2 overflow-x-auto hide-scrollbar">
+                <button onclick="filterMatches('ALL')" class="filter-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-brandOrange text-white" data-filter="ALL">All</button>
+                <button onclick="filterMatches('SOLO')" class="filter-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-darkCard text-gray-400 border border-darkBorder" data-filter="SOLO">Solo</button>
+                <button onclick="filterMatches('DUO')" class="filter-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-darkCard text-gray-400 border border-darkBorder" data-filter="DUO">Duo</button>
+                <button onclick="filterMatches('SQUAD')" class="filter-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-darkCard text-gray-400 border border-darkBorder" data-filter="SQUAD">Squad</button>
+            </div>
+
+            <!-- Matches List -->
+            <div id="matches-container" class="space-y-3">
+                <div class="text-center py-10 text-gray-500 text-sm">Loading matches...</div>
+            </div>
+        </section>
+
+        <!-- TAB 2: MY MATCHES -->
+        <section id="view-mymatches" class="p-4 space-y-4 hidden">
+            <h3 class="text-lg font-bold">My Joined Matches</h3>
+            <div id="joined-matches-container" class="space-y-3">
+                <div class="bg-darkCard border border-darkBorder rounded-2xl p-6 text-center text-gray-400 text-sm">
+                    <i class="fa-solid fa-gamepad text-3xl text-gray-600 mb-2"></i>
+                    <p>You haven't joined any matches yet.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: WALLET -->
+        <section id="view-wallet" class="p-4 space-y-4 hidden">
+            <div class="bg-gradient-to-br from-darkCard to-purple-950/40 border border-brandPurple/50 rounded-2xl p-5 text-center">
+                <p class="text-xs text-gray-400 uppercase tracking-wider">Available Balance</p>
+                <div class="flex items-center justify-center gap-2 mt-2">
+                    <i class="fa-solid fa-coins text-amber-400 text-2xl"></i>
+                    <span id="wallet-balance-main" class="text-4xl font-extrabold">0</span>
+                </div>
+                <p class="text-[11px] text-gray-400 mt-1">1 Coin = ₹1</p>
+
+                <div class="grid grid-cols-2 gap-3 mt-5">
+                    <button onclick="showToast('Deposit UPI request system coming in next step!', 'info')" class="bg-brandOrange hover:opacity-90 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus"></i> Add Coins
+                    </button>
+                    <button onclick="showToast('Minimum withdrawal is 100 Coins.', 'info')" class="bg-darkBg border border-darkBorder hover:border-brandPurple py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> Withdraw
+                    </button>
+                </div>
+            </div>
+
+            <div>
+                <h4 class="text-sm font-bold text-gray-300 mb-2">Recent Transactions</h4>
+                <div id="transactions-list" class="space-y-2 text-xs text-gray-400">
+                    <div class="bg-darkCard border border-darkBorder rounded-xl p-3.5 flex justify-between items-center">
+                        <div>
+                            <p class="font-semibold text-white">Welcome Bonus</p>
+                            <p class="text-[11px] text-gray-500">Account Created</p>
+                        </div>
+                        <span class="text-emerald-400 font-bold">+0 Coins</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: PROFILE -->
+        <section id="view-profile" class="p-4 space-y-4 hidden">
+            <div class="bg-darkCard border border-darkBorder rounded-2xl p-5 flex items-center gap-4">
+                <div class="w-14 h-14 rounded-full bg-brandPurple/30 border border-brandPurple flex items-center justify-center text-xl font-bold text-purple-300">
+                    <i class="fa-solid fa-user-astronaut"></i>
+                </div>
+                <div>
+                    <h3 id="profile-ign" class="text-lg font-bold">Player</h3>
+                    <p id="profile-email" class="text-xs text-gray-400">player@example.com</p>
+                </div>
+            </div>
+
+            <div class="bg-darkCard border border-darkBorder rounded-2xl divide-y divide-darkBorder text-sm">
+                <div class="p-4 flex justify-between items-center">
+                    <span class="text-gray-300"><i class="fa-solid fa-shield-halved w-6 text-brandOrange"></i> Fair Play Policy</span>
+                    <i class="fa-solid fa-chevron-right text-xs text-gray-500"></i>
+                </div>
+                <div class="p-4 flex justify-between items-center">
+                    <span class="text-gray-300"><i class="fa-brands fa-whatsapp w-6 text-emerald-400"></i> Support & Help</span>
+                    <i class="fa-solid fa-chevron-right text-xs text-gray-500"></i>
+                </div>
+            </div>
+
+            <button onclick="handleLogout()" class="w-full py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 font-bold text-sm hover:bg-red-500/20 transition">
+                <i class="fa-solid fa-right-from-bracket mr-2"></i> Logout
+            </button>
+        </section>
+
+        <!-- Bottom Navigation -->
+        <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-darkCard/95 backdrop-blur border-t border-darkBorder grid grid-cols-4 py-2 z-40">
+            <button onclick="switchMainTab('home')" class="nav-btn flex flex-col items-center gap-1 text-brandOrange" data-tab="home">
+                <i class="fa-solid fa-house text-lg"></i>
+                <span class="text-[10px] font-semibold">Home</span>
+            </button>
+            <button onclick="switchMainTab('mymatches')" class="nav-btn flex flex-col items-center gap-1 text-gray-400" data-tab="mymatches">
+                <i class="fa-solid fa-crosshairs text-lg"></i>
+                <span class="text-[10px] font-semibold">My Matches</span>
+            </button>
+            <button onclick="switchMainTab('wallet')" class="nav-btn flex flex-col items-center gap-1 text-gray-400" data-tab="wallet">
+                <i class="fa-solid fa-wallet text-lg"></i>
+                <span class="text-[10px] font-semibold">Wallet</span>
+            </button>
+            <button onclick="switchMainTab('profile')" class="nav-btn flex flex-col items-center gap-1 text-gray-400" data-tab="profile">
+                <i class="fa-solid fa-user text-lg"></i>
+                <span class="text-[10px] font-semibold">Profile</span>
+            </button>
+        </nav>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. SUPABASE CONFIGURATION (Paste your keys here)
+        // ==========================================
+        const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
+        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+
+        const isConfigured = SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_KEY';
+        const supabaseClient = isConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+        // App State
+        let authMode = 'login';
+        let currentUser = null;
+        let userBalance = 0;
+        let allMatches = [];
+        let joinedMatchIds = [];
+        let currentFilter = 'ALL';
+
+        // Sample matches (fallback if DB is empty or in Demo Mode)
+        const DEMO_MATCHES = [
+            { id: '1', game: 'BGMI', title: 'Legends Cup Solo #1', mode: 'SOLO', map: 'Erangel', entry_fee: 20, prize_pool: 1500, per_kill: 15, total_slots: 100, filled_slots: 64, match_time: 'Today, 8:00 PM', status: 'UPCOMING', room_id: '8849201', room_pass: 'GRIND26' },
+            { id: '2', game: 'BGMI', title: 'Midnight Livik Rush', mode: 'SOLO', map: 'Livik', entry_fee: 10, prize_pool: 500, per_kill: 8, total_slots: 52, filled_slots: 41, match_time: 'Today, 10:30 PM', status: 'UPCOMING', room_id: 'TBA', room_pass: 'TBA' },
+            { id: '3', game: 'BGMI', title: 'Pro Squad Scrims', mode: 'SQUAD', map: 'Miramar', entry_fee: 80, prize_pool: 4000, per_kill: 20, total_slots: 100, filled_slots: 48, match_time: 'Tomorrow, 7:00 PM', status: 'UPCOMING', room_id: 'TBA', room_pass: 'TBA' }
+        ];
+
+        // ==========================================
+        // 2. INITIALIZATION
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (!isConfigured) {
+                document.getElementById('demo-banner').classList.remove('hidden');
+                return;
+            }
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (session) {
+                initApp(session.user);
+            }
+        });
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg ${
+                type === 'error' ? 'bg-red-600 text-white' : type === 'info' ? 'bg-brandPurple text-white' : 'bg-emerald-600 text-white'
+            }`;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // ==========================================
+        // 3. AUTHENTICATION
+        // ==========================================
+        function switchAuthTab(mode) {
+            authMode = mode;
+            const loginBtn = document.getElementById('tab-login');
+            const signupBtn = document.getElementById('tab-signup');
+            const ignField = document.getElementById('ign-field');
+            const submitBtn = document.getElementById('auth-submit-btn');
+
+            if (mode === 'login') {
+                loginBtn.className = 'py-2 rounded-lg text-sm font-semibold bg-brandPurple text-white transition';
+                signupBtn.className = 'py-2 rounded-lg text-sm font-semibold text-gray-400 hover:text-white transition';
+                ignField.classList.add('hidden');
+                submitBtn.textContent = 'Login to Arena';
+            } else {
+                signupBtn.className = 'py-2 rounded-lg text-sm font-semibold bg-brandPurple text-white transition';
+                loginBtn.className = 'py-2 rounded-lg text-sm font-semibold text-gray-400 hover:text-white transition';
+                ignField.classList.remove('hidden');
+                submitBtn.textContent = 'Create Account';
+            }
+        }
+
+        async function handleAuth(e) {
+            e.preventDefault();
+            if (!isConfigured) {
+                showToast('Please add Supabase URL & Anon Key in index.html or use Demo Mode.', 'error');
+                return;
+            }
+
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const ign = document.getElementById('auth-ign').value.trim() || 'Player';
+            const btn = document.getElementById('auth-submit-btn');
+            btn.disabled = true;
+            btn.textContent = 'Please wait...';
+
+            try {
+                if (authMode === 'signup') {
+                    const { data, error } = await supabaseClient.auth.signUp({
+                        email,
+                        password,
+                        options: { data: { ign } }
+                    });
+                    if (error) throw error;
+                    showToast('Account created! Logging in...');
+                    if (data.user) initApp(data.user);
+                } else {
+                    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                    if (error) throw error;
+                    showToast('Welcome back!');
+                    initApp(data.user);
+                }
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = authMode === 'login' ? 'Login to Arena' : 'Create Account';
+            }
+        }
+
+        function enterDemoMode() {
+            currentUser = { email: 'demo@grindbattle.in', user_metadata: { ign: 'DemoPlayer' }, isDemo: true };
+            userBalance = 150;
+            initApp(currentUser);
+            showToast('Demo Mode Active (150 Free Demo Coins)', 'info');
+        }
+
+        async function handleLogout() {
+            if (supabaseClient && !currentUser?.isDemo) {
+                await supabaseClient.auth.signOut();
+            }
+            currentUser = null;
+            document.getElementById('app-screen').classList.add('hidden');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            showToast('Logged out successfully');
+        }
+
+        // ==========================================
+        // 4. APP LOGIC & DATA LOADING
+        // ==========================================
+        async function initApp(user) {
+            currentUser = user;
+            const ign = user.user_metadata?.ign || user.email.split('@')[0];
+
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('app-screen').classList.remove('hidden');
+            document.getElementById('header-ign').textContent = ign;
+            document.getElementById('profile-ign').textContent = ign;
+            document.getElementById('profile-email').textContent = user.email;
+
+            updateBalanceUI();
+            await loadMatches();
+        }
+
+        function updateBalanceUI() {
+            document.getElementById('wallet-balance-header').textContent = userBalance;
+            document.getElementById('wallet-balance-main').textContent = userBalance;
+        }
+
+        async function loadMatches() {
+            if (supabaseClient && !currentUser?.isDemo) {
+                const { data, error } = await supabaseClient.from('matches').select('*').order('created_at', { ascending: false });
+                if (!error && data && data.length > 0) {
+                    allMatches = data;
+                } else {
+                    allMatches = DEMO_MATCHES;
+                }
+            } else {
+                allMatches = DEMO_MATCHES;
+            }
+            renderMatches();
+        }
+
+        function filterMatches(mode) {
+            currentFilter = mode;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if (btn.dataset.filter === mode) {
+                    btn.className = 'filter-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-brandOrange text-white';
+                } else {
+                    btn.className = 'filter-btn px-4 py-1.5 rounded-full text-xs font-semibold bg-darkCard text-gray-400 border border-darkBorder';
+                }
+            });
+            renderMatches();
+        }
+
+        function renderMatches() {
+            const container = document.getElementById('matches-container');
+            const filtered = currentFilter === 'ALL' ? allMatches : allMatches.filter(m => (m.mode || '').toUpperCase() === currentFilter);
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-gray-500 text-sm">No ${currentFilter} matches available right now.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(m => {
+                const filled = m.filled_slots || 0;
+                const total = m.total_slots || 100;
+                const pct = Math.min(100, Math.round((filled / total) * 100));
+                const isJoined = joinedMatchIds.includes(m.id);
+
+                return `
+                <div class="bg-darkCard border border-darkBorder rounded-2xl p-4 space-y-3 shadow-md">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-brandPurple/30 text-purple-300 border border-brandPurple/40">${m.mode || 'SOLO'} • ${m.map || 'Erangel'}</span>
+                            <h4 class="text-base font-bold mt-1.5">${m.title}</h4>
+                            <p class="text-xs text-gray-400 mt-0.5"><i class="fa-regular fa-clock mr-1 text-brandOrange"></i>${m.match_time || 'Upcoming'}</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] text-gray-400 block">Entry Fee</span>
+                            <span class="text-sm font-extrabold text-amber-400"><i class="fa-solid fa-coins mr-1"></i>${m.entry_fee}</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 bg-darkBg rounded-xl p-2.5 text-center border border-darkBorder/60">
+                        <div>
+                            <span class="text-[10px] text-gray-400 block">Prize Pool</span>
+                            <span class="text-xs font-bold text-emerald-400">${m.prize_pool} Coins</span>
+                        </div>
+                        <div class="border-x border-darkBorder">
+                            <span class="text-[10px] text-gray-400 block">Per Kill</span>
+                            <span class="text-xs font-bold text-white">${m.per_kill} Coins</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-gray-400 block">Slots</span>
+                            <span class="text-xs font-bold text-white">${filled}/${total}</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <div class="w-full bg-darkBg h-2 rounded-full overflow-hidden">
+                            <div class="bg-gradient-to-r from-brandPurple to-brandOrange h-full rounded-full" style="width: ${pct}%"></div>
+                        </div>
+                        <div class="flex justify-between items-center pt-1">
+                            <span class="text-[11px] text-gray-400">${total - filled} spots left</span>
+                            <button onclick="joinMatch('${m.id}')" ${isJoined ? 'disabled' : ''} class="px-5 py-2 rounded-xl text-xs font-bold transition ${
+                                isJoined ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/40' : 'bg-brandOrange hover:opacity-90 text-white'
+                            }">
+                                ${isJoined ? '<i class="fa-solid fa-check mr-1"></i>Joined' : 'Join Match'}
+                            </button>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function joinMatch(matchId) {
+            const match = allMatches.find(m => m.id == matchId);
+            if (!match) return;
+
+            if (userBalance < match.entry_fee) {
+                showToast('Insufficient Coins! Please add coins to your wallet.', 'error');
+                return;
+            }
+
+            userBalance -= match.entry_fee;
+            match.filled_slots = (match.filled_slots || 0) + 1;
+            joinedMatchIds.push(match.id);
+            updateBalanceUI();
+            renderMatches();
+            renderJoinedMatches();
+            showToast(`Joined "${match.title}" successfully!`);
+        }
+
+        function renderJoinedMatches() {
+            const container = document.getElementById('joined-matches-container');
+            const joined = allMatches.filter(m => joinedMatchIds.includes(m.id));
+            if (joined.length === 0) return;
+
+            container.innerHTML = joined.map(m => `
+                <div class="bg-darkCard border border-brandPurple/60 rounded-2xl p-4 space-y-2.5">
+                    <div class="flex justify-between items-center">
+                        <h4 class="font-bold text-sm">${m.title}</h4>
+                        <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">JOINED</span>
+                    </div>
+                    <p class="text-xs text-gray-400">${m.map} • ${m.mode} • ${m.match_time}</p>
+                    <div class="bg-darkBg border border-darkBorder rounded-xl p-3 flex justify-between items-center text-xs">
+                        <div>
+                            <span class="text-gray-400">Room ID:</span> <strong class="text-amber-400 ml-1">${m.room_id || '15 mins before match'}</strong>
+                        </div>
+                        <div>
+                            <span class="text-gray-400">Pass:</span> <strong class="text-amber-400 ml-1">${m.room_pass || 'TBA'}</strong>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // 5. NAVIGATION
+        // ==========================================
+        function switchMainTab(tab) {
+            ['home', 'mymatches', 'wallet', 'profile'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+            });
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.className = btn.dataset.tab === tab
+                    ? 'nav-btn flex flex-col items-center gap-1 text-brandOrange'
+                    : 'nav-btn flex flex-col items-center gap-1 text-gray-400';
+            });
+        }
+    </script>
 </body>
 </html>
