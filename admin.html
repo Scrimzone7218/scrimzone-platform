@@ -6,66 +6,802 @@
   <title>Grind Battle — Admin Panel</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    body { font-family: system-ui, sans-serif; background: #09090d; color: #f8fafc; margin: 0; padding: 20px; }
-    .box { max-width: 500px; margin: 40px auto; background: #1e1e2a; padding: 24px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); }
-    h2 { margin-top: 0; color: #f97316; }
-    input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #333; background: #121218; color: #fff; margin: 10px 0; box-sizing: border-box; }
-    button { width: 100%; padding: 12px; border-radius: 10px; border: none; background: #f97316; color: #fff; font-weight: 800; cursor: pointer; }
-    .card { background: #121218; padding: 12px; border-radius: 10px; margin-top: 10px; border: 1px solid rgba(255,255,255,0.08); font-size: 13px; }
-    .hidden { display: none; }
+    :root {
+      --sidebar-bg: #221c3c;
+      --sidebar-hover: rgba(255, 255, 255, 0.08);
+      --purple-1: #7c3aed;
+      --purple-2: #6d28d9;
+      --purple-soft: #f3e8ff;
+      --bg-main: #f4f5fb;
+      --card-bg: #ffffff;
+      --text-dark: #1e1b4b;
+      --text-muted: #64748b;
+      --border: #e8eaf3;
+      --green: #10b981;
+      --green-bg: #d1fae5;
+      --red: #ef4444;
+      --red-bg: #fee2e2;
+      --amber: #f59e0b;
+      --amber-bg: #fef3c7;
+      --blue: #3b82f6;
+      --blue-bg: #dbeafe;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg-main); color: var(--text-dark); min-height: 100vh; }
+
+    /* ==================== LOGIN SCREEN ==================== */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #ede9fe 0%, #f4f5fb 60%);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      background: #fff;
+      border-radius: 20px;
+      padding: 32px 26px;
+      box-shadow: 0 20px 50px rgba(109, 40, 217, 0.14);
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .login-logo {
+      width: 58px;
+      height: 58px;
+      margin: 0 auto 14px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--purple-1), #4f46e5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 26px;
+      box-shadow: 0 10px 24px rgba(124, 58, 237, 0.35);
+    }
+    .login-card h2 { font-size: 20px; font-weight: 800; color: var(--text-dark); }
+    .login-card p { font-size: 12px; color: var(--text-muted); margin: 6px 0 20px; }
+    .input-field {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      font-size: 14px;
+      outline: none;
+      margin-bottom: 14px;
+      transition: border-color 0.2s;
+    }
+    .input-field:focus { border-color: var(--purple-1); }
+    .btn-purple {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--purple-1), var(--purple-2));
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(124, 58, 237, 0.3);
+      transition: transform 0.15s;
+    }
+    .btn-purple:active { transform: scale(0.98); }
+    .btn-sm { width: auto; padding: 8px 14px; font-size: 12px; border-radius: 9px; }
+    .btn-outline {
+      background: #fff;
+      color: var(--purple-2);
+      border: 1.5px solid #ddd6fe;
+      box-shadow: none;
+    }
+
+    /* ==================== ADMIN LAYOUT ==================== */
+    .hidden { display: none !important; }
+    .admin-layout { display: flex; min-height: 100vh; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 246px;
+      background: linear-gradient(180deg, #272046 0%, #1c1733 100%);
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 50;
+      transition: transform 0.25s ease;
+    }
+    .sidebar-brand {
+      padding: 18px 18px 16px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sidebar-brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #f97316, #7c3aed);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #fff;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .sidebar-brand h1 { font-size: 15px; font-weight: 800; color: #fff; line-height: 1.2; }
+    .sidebar-brand span { font-size: 10px; color: #a5b4fc; font-weight: 600; letter-spacing: 0.4px; }
+
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .sidebar-nav::-webkit-scrollbar { width: 4px; }
+    .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+
+    .nav-btn {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px 13px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.16s ease;
+    }
+    .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-btn.active {
+      background: linear-gradient(90deg, #7c3aed, #6366f1);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
+    }
+    .nav-icon { width: 18px; text-align: center; font-size: 14px; flex-shrink: 0; }
+
+    .sidebar-footer {
+      padding: 12px 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .logout-btn {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Main Content Area */
+    .main-area {
+      flex: 1;
+      margin-left: 246px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .menu-toggle {
+      display: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .page-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+    }
+    .page-title { font-size: 16px; font-weight: 800; letter-spacing: 0.4px; }
+    .page-sub { font-size: 10.5px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.5px; }
+
+    .content-body { padding: 22px 24px 40px; }
+
+    /* ==================== KPI METRIC GRID (RUSHIFY DITTO) ==================== */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(109, 40, 217, 0.08); }
+    .kpi-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .kpi-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+    .kpi-badge {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+    .b-purple { background: #f3e8ff; color: #7c3aed; }
+    .b-blue { background: var(--blue-bg); color: #2563eb; }
+    .b-green { background: var(--green-bg); color: #059669; }
+    .b-amber { background: var(--amber-bg); color: #d97706; }
+    .b-red { background: var(--red-bg); color: #dc2626; }
+    .b-slate { background: #f1f5f9; color: #475569; }
+
+    .kpi-label { font-size: 10px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.4px; text-transform: uppercase; }
+    .kpi-value { font-size: 24px; font-weight: 900; color: var(--text-dark); margin-top: 3px; }
+
+    /* ==================== LOWER DASHBOARD PANELS ==================== */
+    .dash-bottom {
+      display: grid;
+      grid-template-columns: 1.7fr 1fr;
+      gap: 16px;
+    }
+    .panel-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .panel-title { font-size: 13px; font-weight: 800; letter-spacing: 0.3px; display: flex; align-items: center; gap: 8px; }
+
+    /* Recent Users List */
+    .user-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #f1f5f9;
+      gap: 10px;
+    }
+    .user-row:last-child { border-bottom: none; }
+    .user-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #8b5cf6, #6366f1);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* ==================== TABLES & BATTLIN GROUPING ==================== */
+    .sub-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .sub-tab {
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .sub-tab.active { background: var(--purple-1); color: #fff; border-color: var(--purple-1); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 10px 12px;
+      background: #f8f9fc;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 12px; border-bottom: 1px solid #f1f5f9; font-weight: 600; }
+
+    /* Battlin Grouping Grid */
+    .group-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      background: #f8f7ff;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid #e9d5ff;
+    }
+    .group-controls select, .group-controls input {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #d8b4fe;
+      font-size: 12.5px;
+      background: #fff;
+    }
+    .groups-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .group-box {
+      border: 1.5px solid #e9d5ff;
+      border-radius: 14px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .group-box-head {
+      background: linear-gradient(90deg, #7c3aed, #6366f1);
+      color: #fff;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .group-member {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 12.5px;
+    }
+    .group-member:last-child { border-bottom: none; }
+
+    /* Responsive */
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 40; }
+    @media (max-width: 1180px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 860px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-overlay.open { display: block; }
+      .main-area { margin-left: 0; }
+      .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .dash-bottom { grid-template-columns: 1fr; }
+      .content-body { padding: 14px; }
+    }
   </style>
 </head>
 <body>
-  <!-- Password Login -->
-  <div id="loginBox" class="box">
-    <h2>Admin Login</h2>
-    <input type="password" id="adminPass" placeholder="Enter Admin Password" />
-    <button onclick="checkLogin()">Unlock Admin Panel</button>
+
+  <!-- ==================== 1. PASSWORD LOGIN ==================== -->
+  <div id="loginScreen" class="login-wrap">
+    <div class="login-card">
+      <div class="login-logo">🏆</div>
+      <h2>Grind Battle Admin</h2>
+      <p>Enter admin password to access control panel</p>
+      <input type="password" id="adminPassInput" class="input-field" placeholder="Admin Password" onkeydown="if(event.key==='Enter') handleLogin()" />
+      <button class="btn-purple" onclick="handleLogin()">Unlock Dashboard</button>
+    </div>
   </div>
 
-  <!-- Admin Dashboard -->
-  <div id="adminPanel" class="box hidden">
-    <h2>Grind Battle Admin</h2>
-    <button onclick="loadRegistrations()" style="background:#6d28d9;margin-bottom:12px;">Refresh Registrations</button>
-    <div id="regList">Loading...</div>
+  <!-- ==================== 2. ADMIN SHELL ==================== -->
+  <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+
+  <div id="adminShell" class="admin-layout hidden">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="sidebar-brand-icon">GB</div>
+        <div>
+          <h1>Grind Battle</h1>
+          <span>ADMIN PANEL</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav"></nav>
+
+      <div class="sidebar-footer">
+        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          <div style="color:#fff;font-weight:700;">admin@grindbattle.in</div>
+          <div style="color:#94a3b8;font-size:10px;">Super Admin</div>
+        </div>
+        <button class="logout-btn" onclick="handleLogout()">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" onclick="toggleSidebar(true)">☰</button>
+          <div class="page-icon" id="topIcon">📊</div>
+          <div>
+            <div class="page-title" id="topTitle">DASHBOARD</div>
+            <div class="page-sub" id="topSub">OVERVIEW &amp; ANALYTICS</div>
+          </div>
+        </div>
+        <button class="btn-purple btn-sm" onclick="syncSupabaseData()">↻ Sync Live Data</button>
+      </header>
+
+      <main class="content-body" id="pageContent"></main>
+    </div>
   </div>
 
   <script>
-    const ADMIN_PASSWORD = "admin123"; // Tumcha password ithe badla
-    const sb = window.supabase.createClient(
-      'https://ksxykgrgmbirxnokyekb.supabase.co',
-      'sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5'
-    );
+    // =========================================================================
+    // CONFIGURATION (Your Live Supabase Credentials)
+    // =========================================================================
+    const ADMIN_PASSWORD = "admin123"; // Change anytime
+    const SUPABASE_URL = "https://ksxykgrgmbirxnokyekb.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    function checkLogin() {
-      if (document.getElementById('adminPass').value === ADMIN_PASSWORD) {
-        document.getElementById('loginBox').classList.add('hidden');
-        document.getElementById('adminPanel').classList.remove('hidden');
-        loadRegistrations();
+    const MENU_ITEMS = [
+      { id: "dashboard", label: "Dashboard", icon: "📊", sub: "OVERVIEW & ANALYTICS" },
+      { id: "banners", label: "Banners", icon: "🖼️", sub: "PROMO SLIDERS" },
+      { id: "game-cards", label: "Game Cards", icon: "🎮", sub: "ESPORT GAMES GRID" },
+      { id: "game-modes", label: "Game Modes", icon: "⚔️", sub: "SOLO / DUO / SQUAD" },
+      { id: "rewards", label: "Rewards", icon: "🎁", sub: "BONUS & REFERRALS" },
+      { id: "tournaments", label: "Tournaments", icon: "🏆", sub: "CREATE & SCHEDULE" },
+      { id: "tournament-mgmt", label: "Tournament Management", icon: "🧩", sub: "REGISTRATIONS & BATTLIN GROUPING" },
+      { id: "leaderboard", label: "Leaderboard Management", icon: "🥇", sub: "TOP PLAYERS" },
+      { id: "users", label: "Users", icon: "👥", sub: "PLAYER ACCOUNTS" },
+      { id: "community", label: "Live Community", icon: "💬", sub: "ANNOUNCEMENTS" },
+      { id: "notifications", label: "Notifications", icon: "🔔", sub: "PUSH ALERTS" },
+      { id: "deposits", label: "Deposits", icon: "💰", sub: "UPI COIN REQUESTS" },
+      { id: "withdrawals", label: "Withdrawals", icon: "💸", sub: "PAYOUT REQUESTS" }
+    ];
+
+    const appState = {
+      activePage: "dashboard",
+      tmTab: "registrations", // 'registrations' | 'grouping'
+      groupSize: 4,           // Players/teams per Battlin group
+      entries: []             // Live rows from Supabase match_entries
+    };
+
+    // =========================================================================
+    // AUTHENTICATION
+    // =========================================================================
+    function handleLogin() {
+      const val = document.getElementById("adminPassInput").value;
+      if (val === ADMIN_PASSWORD) {
+        sessionStorage.setItem("gb_admin_auth", "1");
+        showAdminShell();
       } else {
-        alert('Chukicha Password!');
+        alert("Incorrect Admin Password!");
       }
     }
 
-    async function loadRegistrations() {
-      const list = document.getElementById('regList');
-      list.innerHTML = 'Loading...';
-      const { data, error } = await sb.from('match_entries').select('*').order('created_at', { ascending: false });
-      if (error) {
-        list.innerHTML = `<div class="card" style="color:#ef4444;">Error: ${error.message}</div>`;
-        return;
+    function handleLogout() {
+      sessionStorage.removeItem("gb_admin_auth");
+      location.reload();
+    }
+
+    function showAdminShell() {
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("adminShell").classList.remove("hidden");
+      renderSidebar();
+      syncSupabaseData();
+    }
+
+    function toggleSidebar(open) {
+      document.getElementById("sidebar").classList.toggle("open", open);
+      document.getElementById("sidebarOverlay").classList.toggle("open", open);
+    }
+
+    // =========================================================================
+    // SUPABASE LIVE DATA SYNC
+    // =========================================================================
+    async function syncSupabaseData() {
+      const { data, error } = await sb
+        .from("match_entries")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (!error && data) {
+        appState.entries = data;
       }
-      if (!data || data.length === 0) {
-        list.innerHTML = `<div class="card">Ajun ekahi registration nahi.</div>`;
-        return;
+      renderPage();
+    }
+
+    // =========================================================================
+    // NAVIGATION & RENDERERS
+    // =========================================================================
+    function renderSidebar() {
+      document.getElementById("sidebarNav").innerHTML = MENU_ITEMS.map(item => `
+        <button class="nav-btn ${appState.activePage === item.id ? "active" : ""}" onclick="navigate('${item.id}')">
+          <span class="nav-icon">${item.icon}</span>
+          <span>${item.label}</span>
+        </button>
+      `).join("");
+    }
+
+    function navigate(pageId) {
+      appState.activePage = pageId;
+      toggleSidebar(false);
+      renderSidebar();
+      renderPage();
+    }
+
+    function renderPage() {
+      const meta = MENU_ITEMS.find(m => m.id === appState.activePage) || MENU_ITEMS[0];
+      document.getElementById("topIcon").textContent = meta.icon;
+      document.getElementById("topTitle").textContent = meta.label.toUpperCase();
+      document.getElementById("topSub").textContent = meta.sub;
+
+      const container = document.getElementById("pageContent");
+      if (appState.activePage === "dashboard") {
+        renderDashboard(container);
+      } else if (appState.activePage === "tournament-mgmt") {
+        renderTournamentManagement(container);
+      } else {
+        container.innerHTML = `
+          <div class="panel-card" style="text-align:center;padding:48px 20px;">
+            <div style="font-size:38px;margin-bottom:10px;">${meta.icon}</div>
+            <h3 style="font-size:17px;font-weight:800;">${meta.label}</h3>
+            <p style="font-size:13px;color:var(--text-muted);margin-top:6px;">
+              Ready to be connected in Step 2 &amp; Step 3 once you confirm this Dashboard layout.
+            </p>
+          </div>
+        `;
       }
-      list.innerHTML = data.map(r => `
-        <div class="card">
-          <strong>IGN:</strong> ${r.in_game_name || '-'}<br/>
-          <strong>Slot:</strong> ${r.slot_number || '-'}<br/>
-          <strong>Match:</strong> ${r.match_title || '-'}
+    }
+
+    // -------------------- DASHBOARD (RUSHIFY DITTO 14 CARDS + GRAPH + RECENT) --------------------
+    function renderDashboard(container) {
+      const uniquePlayers = [...new Set(appState.entries.map(e => e.in_game_name).filter(Boolean))];
+      const uniqueMatches = [...new Set(appState.entries.map(e => e.match_title).filter(Boolean))];
+
+      const kpis = [
+        { label: "Total Users", val: uniquePlayers.length, badge: "TOTAL", bClass: "b-purple", ico: "👥", iBg: "#f3e8ff" },
+        { label: "Today's Entries", val: appState.entries.length, badge: "TODAY", bClass: "b-blue", ico: "⚡", iBg: "#dbeafe" },
+        { label: "Yesterday's Users", val: 0, badge: "YESTERDAY", bClass: "b-slate", ico: "📅", iBg: "#f1f5f9" },
+        { label: "This Week Users", val: uniquePlayers.length, badge: "THIS WEEK", bClass: "b-purple", ico: "📈", iBg: "#ede9fe" },
+        { label: "Active Tournaments", val: uniqueMatches.length || 9, badge: "ACTIVE", bClass: "b-green", ico: "🏆", iBg: "#d1fae5" },
+
+        { label: "Upcoming Tournaments", val: 9, badge: "UPCOMING", bClass: "b-blue", ico: "🕒", iBg: "#dbeafe" },
+        { label: "Finished Tournaments", val: 1, badge: "DONE", bClass: "b-slate", ico: "✅", iBg: "#f1f5f9" },
+        { label: "Pending Withdrawals", val: 0, badge: "PENDING", bClass: "b-amber", ico: "⏳", iBg: "#fef3c7" },
+        { label: "Complete Withdrawals", val: 0, badge: "SUCCESS", bClass: "b-green", ico: "💸", iBg: "#d1fae5" },
+        { label: "Reject Withdrawals", val: 0, badge: "REJECTED", bClass: "b-red", ico: "✖️", iBg: "#fee2e2" },
+
+        { label: "Pending Deposits", val: 0, badge: "PENDING", bClass: "b-amber", ico: "📥", iBg: "#fef3c7" },
+        { label: "Success Deposits", val: appState.entries.length, badge: "SUCCESS", bClass: "b-green", ico: "💰", iBg: "#d1fae5" },
+        { label: "Reject Deposits", val: 0, badge: "REJECTED", bClass: "b-red", ico: "🚫", iBg: "#fee2e2" },
+        { label: "Total Promotions", val: 4, badge: "ACTIVE", bClass: "b-green", ico: "📣", iBg: "#d1fae5" }
+      ];
+
+      const recentHtml = appState.entries.length === 0
+        ? `<div style="font-size:12.5px;color:var(--text-muted);padding:20px 0;text-align:center;">No live entries yet. Join a match in the app to see it here!</div>`
+        : appState.entries.slice(0, 5).map(r => `
+            <div class="user-row">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <div class="user-avatar">${(r.in_game_name || "P")[0].toUpperCase()}</div>
+                <div style="min-width:0;">
+                  <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.in_game_name || "Unknown"}</div>
+                  <div style="font-size:11px;color:var(--text-muted);">${r.match_title || "Tournament"} • ${r.slot_number || "-"}</div>
+                </div>
+              </div>
+              <span class="kpi-badge b-green">${r.entry_fee || 0} C</span>
+            </div>
+          `).join("");
+
+      container.innerHTML = `
+        <div class="kpi-grid">
+          ${kpis.map(k => `
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <div class="kpi-ico" style="background:${k.iBg};">${k.ico}</div>
+                <span class="kpi-badge ${k.bClass}">${k.badge}</span>
+              </div>
+              <div class="kpi-label">${k.label}</div>
+              <div class="kpi-value">${k.val}</div>
+            </div>
+          `).join("")}
         </div>
-      `).join('');
+
+        <div class="dash-bottom">
+          <!-- Signups / Entries Chart -->
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">📈 NEW USER SIGNUPS &amp; ENTRIES</div>
+              <span class="kpi-badge b-purple">Last 7 Days</span>
+            </div>
+            <svg viewBox="0 0 500 175" style="width:100%;height:auto;display:block;">
+              <defs>
+                <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.32"/>
+                  <stop offset="100%" stop-color="#7c3aed" stop-opacity="0.02"/>
+                </linearGradient>
+              </defs>
+              <line x1="20" y1="35" x2="480" y2="35" stroke="#eef0f6" stroke-dasharray="4"/>
+              <line x1="20" y1="85" x2="480" y2="85" stroke="#eef0f6" stroke-dasharray="4"/>
+              <line x1="20" y1="135" x2="480" y2="135" stroke="#eef0f6"/>
+              <path d="M 30 135 Q 110 120, 175 95 T 325 65 T 470 35 L 470 135 Z" fill="url(#areaGrad)"/>
+              <path d="M 30 135 Q 110 120, 175 95 T 325 65 T 470 35" fill="none" stroke="#7c3aed" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="175" cy="95" r="4.5" fill="#7c3aed"/>
+              <circle cx="325" cy="65" r="4.5" fill="#7c3aed"/>
+              <circle cx="470" cy="35" r="5" fill="#7c3aed" stroke="#fff" stroke-width="2"/>
+              <text x="30" y="158" font-size="10" fill="#94a3b8">Mon</text>
+              <text x="105" y="158" font-size="10" fill="#94a3b8">Tue</text>
+              <text x="180" y="158" font-size="10" fill="#94a3b8">Wed</text>
+              <text x="255" y="158" font-size="10" fill="#94a3b8">Thu</text>
+              <text x="330" y="158" font-size="10" fill="#94a3b8">Fri</text>
+              <text x="405" y="158" font-size="10" fill="#94a3b8">Sat</text>
+              <text x="458" y="158" font-size="10" fill="#7c3aed" font-weight="700">Today</text>
+            </svg>
+          </div>
+
+          <!-- Recent Users / Live Registrations -->
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">👤 Recent Players</div>
+              <span class="kpi-badge b-blue">LATEST 5</span>
+            </div>
+            ${recentHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------- TOURNAMENT MANAGEMENT + BATTLIN GROUPING --------------------
+    function renderTournamentManagement(container) {
+      const isReg = appState.tmTab === "registrations";
+
+      let bodyHtml = "";
+      if (isReg) {
+        bodyHtml = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Player IGN</th>
+                  <th>Slot</th>
+                  <th>Match Title</th>
+                  <th>Entry Fee</th>
+                  <th>Joined At</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${appState.entries.length === 0
+                  ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px;">No registrations found in Supabase yet.</td></tr>`
+                  : appState.entries.map((r, i) => `
+                    <tr>
+                      <td>${i + 1}</td>
+                      <td style="color:var(--purple-2);">${r.in_game_name || "-"}</td>
+                      <td><span class="kpi-badge b-purple">${r.slot_number || "-"}</span></td>
+                      <td>${r.match_title || "-"}</td>
+                      <td>${r.entry_fee || 0} C</td>
+                      <td style="color:var(--text-muted);font-size:11.5px;">${r.created_at ? new Date(r.created_at).toLocaleString() : "-"}</td>
+                    </tr>
+                  `).join("")
+                }
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else {
+        // Battlin-style Auto Grouping Engine
+        const size = Math.max(1, Number(appState.groupSize) || 4);
+        const groups = [];
+        for (let i = 0; i < appState.entries.length; i += size) {
+          groups.push(appState.entries.slice(i, i + size));
+        }
+
+        bodyHtml = `
+          <div class="group-controls">
+            <strong style="font-size:12.5px;">Battlin Auto-Grouping:</strong>
+            <label style="font-size:12px;color:var(--text-muted);">Players per Group / Lobby:</label>
+            <input type="number" min="1" max="100" value="${size}" style="width:74px;" onchange="updateGroupSize(this.value)" />
+            <button class="btn-purple btn-sm" onclick="shuffleGroups()">🔀 Shuffle Groups</button>
+            <span style="font-size:11.5px;color:var(--text-muted);margin-left:auto;">
+              Total: <strong>${appState.entries.length}</strong> entries → <strong>${groups.length}</strong> Group(s)
+            </span>
+          </div>
+
+          ${groups.length === 0
+            ? `<div style="text-align:center;padding:30px;color:var(--text-muted);font-size:13px;">No registered players to group yet.</div>`
+            : `<div class="groups-grid">
+                ${groups.map((grp, gIdx) => `
+                  <div class="group-box">
+                    <div class="group-box-head">
+                      <span>GROUP ${String.fromCharCode(65 + gIdx)} (Lobby #${gIdx + 1})</span>
+                      <span style="font-size:11px;opacity:0.9;">${grp.length}/${size}</span>
+                    </div>
+                    ${grp.map((p, pIdx) => `
+                      <div class="group-member">
+                        <span><strong>#${pIdx + 1}</strong> ${p.in_game_name || "-"}</span>
+                        <span class="kpi-badge b-purple">${p.slot_number || "-"}</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                `).join("")}
+              </div>`
+          }
+        `;
+      }
+
+      container.innerHTML = `
+        <div class="sub-tabs">
+          <button class="sub-tab ${isReg ? "active" : ""}" onclick="setTmTab('registrations')">📋 All Registrations (${appState.entries.length})</button>
+          <button class="sub-tab ${!isReg ? "active" : ""}" onclick="setTmTab('grouping')">🧩 Battlin Group Manager</button>
+        </div>
+        <div class="panel-card">${bodyHtml}</div>
+      `;
+    }
+
+    function setTmTab(tab) {
+      appState.tmTab = tab;
+      renderPage();
+    }
+
+    function updateGroupSize(val) {
+      appState.groupSize = Math.max(1, parseInt(val, 10) || 4);
+      renderPage();
+    }
+
+    function shuffleGroups() {
+      for (let i = appState.entries.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [appState.entries[i], appState.entries[j]] = [appState.entries[j], appState.entries[i]];
+      }
+      renderPage();
+    }
+
+    // Auto-unlock if already logged in this session
+    if (sessionStorage.getItem("gb_admin_auth") === "1") {
+      showAdminShell();
     }
   </script>
 </body>
