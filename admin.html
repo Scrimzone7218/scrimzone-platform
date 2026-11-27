@@ -50,7 +50,7 @@
     async function loadRegistrations() {
       const list = document.getElementById('regList');
       list.innerHTML = 'Loading...';
-      const { data, error } = await sb.from('registrations').select('*');
+      const { data, error } = await sb.from('match_entries').select('*').order('created_at', { ascending: false });
       if (error) {
         list.innerHTML = `<div class="card" style="color:#ef4444;">Error: ${error.message}</div>`;
         return;
