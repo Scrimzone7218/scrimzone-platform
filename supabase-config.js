@@ -20,50 +20,87 @@ function resolveGameId(t) {
 
 async function loadLiveTournaments() {
   try {
-    const { data, error } = await sbClient
-      .from('admin_tournaments')
-      .select('*')
-      .neq('status', 'Completed')
-      .order('created_at', { ascending: true });
+    const [tourRes, entriesRes] = await Promise.all([
+      sbClient
+        .from('admin_tournaments')
+        .select('*')
+        .neq('status', 'Completed')
+        .order('created_at', { ascending: true }),
+      sbClient
+        .from('match_entries')
+        .select('match_title, slot_number')
+    ]);
 
-    if (error) return;
+    if (tourRes.error) return;
+    const data = tourRes.data || [];
+    const allEntries = entriesRes.error ? [] : (entriesRes.data || []);
 
-    // जुने टूर्नामेंट्स क्लिअर करून नवीन अपडेटेड लिस्ट लोड करा
     Object.keys(MATCHES_BY_GAME).forEach((gId) => {
       MATCHES_BY_GAME[gId] = MATCHES_BY_GAME[gId].filter((m) => !String(m.id).startsWith('sb-'));
     });
 
-    if (data && data.length > 0) {
-      data.forEach((t) => {
-        const targetGameId = resolveGameId(t);
-        const gameObj = GAMES.find((g) => g.id === targetGameId);
-        const list = MATCHES_BY_GAME[targetGameId];
-        if (!gameObj || !list) return;
+    let localStateChanged = false;
 
-        const matchId = 'sb-' + t.id;
-        const joined = state.joinedMatches.find((jm) => jm.id === matchId);
-        const booked = joined && joined.bookedSeatIds ? [...joined.bookedSeatIds] : [];
-        const mode = (t.mode || 'SQUAD').toUpperCase();
+    data.forEach((t) => {
+      const targetGameId = resolveGameId(t);
+      const gameObj = GAMES.find((g) => g.id === targetGameId);
+      const list = MATCHES_BY_GAME[targetGameId];
+      if (!gameObj || !list) return;
 
-        list.unshift({
-          id: matchId,
-          gameType: (t.game_type || 'BGMI').toUpperCase(),
-          gameName: gameObj.name,
-          title: t.title,
-          mode: mode,
-          entry: Number(t.entry_fee) || 0,
-          perKill: Number(t.per_kill) || 0,
-          prizePool: Number(t.prize_pool) || 0,
-          map: t.map || 'Erangel',
-          perspective: `TPP • ${mode}`,
-          time: t.match_time || 'Today',
-          filled: booked.length,
-          total: Number(t.total_slots) || 48,
-          bookedSeats: booked,
-          roomId: t.room_id || '',
-          roomPassword: t.room_password || ''
+      const matchId = 'sb-' + t.id;
+      const liveEntries = allEntries.filter((e) => e.match_title === t.title);
+      const joinedIdx = state.joinedMatches.findIndex((jm) => jm.id === matchId);
+
+      let booked = [];
+      if (liveEntries.length === 0) {
+        if (joinedIdx !== -1) {
+          state.joinedMatches.splice(joinedIdx, 1);
+          localStateChanged = true;
+        }
+      } else if (joinedIdx !== -1 && state.joinedMatches[joinedIdx].bookedSeatIds) {
+        const liveSlotTexts = liveEntries.map((e) => String(e.slot_number || '').toLowerCase());
+        const filteredSeats = state.joinedMatches[joinedIdx].bookedSeatIds.filter((seat) => {
+          const s = String(seat).toLowerCase();
+          return liveSlotTexts.some((txt) => txt.includes(s));
         });
+        booked = filteredSeats.length > 0 ? filteredSeats : state.joinedMatches[joinedIdx].bookedSeatIds.slice(0, liveEntries.length);
+        if (booked.length !== state.joinedMatches[joinedIdx].bookedSeatIds.length) {
+          state.joinedMatches[joinedIdx].bookedSeatIds = booked;
+          localStateChanged = true;
+        }
+      }
+
+      const mode = (t.mode || 'SQUAD').toUpperCase();
+
+      list.unshift({
+        id: matchId,
+        gameType: (t.game_type || 'BGMI').toUpperCase(),
+        gameName: gameObj.name,
+        title: t.title,
+        mode: mode,
+        entry: Number(t.entry_fee) || 0,
+        perKill: Number(t.per_kill) || 0,
+        prizePool: Number(t.prize_pool) || 0,
+        map: t.map || 'Erangel',
+        perspective: `TPP • ${mode}`,
+        time: t.match_time || 'Today',
+        filled: liveEntries.length,
+        total: Number(t.total_slots) || 48,
+        bookedSeats: booked,
+        roomId: t.room_id || '',
+        roomPassword: t.room_password || ''
       });
+    });
+
+    if (localStateChanged) {
+      const payload = {
+        user: state.user,
+        joinedMatches: state.joinedMatches,
+        transactions: state.transactions,
+        completedTasks: state.completedTasks
+      };
+      localStorage.setItem('grind_battle_state', JSON.stringify(payload));
+      if (typeof syncContestCountsUI === 'function') syncContestCountsUI();
     }
 
     GAMES.forEach((g) => {
