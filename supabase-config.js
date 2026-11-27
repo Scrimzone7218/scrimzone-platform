@@ -26,47 +26,74 @@ async function loadLiveTournaments() {
       .neq('status', 'Completed')
       .order('created_at', { ascending: true });
 
-    if (error || !data || data.length === 0) return;
+    if (error) return;
 
-    data.forEach((t) => {
-      const targetGameId = resolveGameId(t);
-      const gameObj = GAMES.find((g) => g.id === targetGameId);
-      const list = MATCHES_BY_GAME[targetGameId];
-      if (!gameObj || !list) return;
+    // जुने टूर्नामेंट्स क्लिअर करून नवीन अपडेटेड लिस्ट लोड करा
+    Object.keys(MATCHES_BY_GAME).forEach((gId) => {
+      MATCHES_BY_GAME[gId] = MATCHES_BY_GAME[gId].filter((m) => !String(m.id).startsWith('sb-'));
+    });
 
-      const matchId = 'sb-' + t.id;
-      if (list.some((m) => m.id === matchId)) return;
+    if (data && data.length > 0) {
+      data.forEach((t) => {
+        const targetGameId = resolveGameId(t);
+        const gameObj = GAMES.find((g) => g.id === targetGameId);
+        const list = MATCHES_BY_GAME[targetGameId];
+        if (!gameObj || !list) return;
 
-      const joined = state.joinedMatches.find((jm) => jm.id === matchId);
-      const booked = joined && joined.bookedSeatIds ? [...joined.bookedSeatIds] : [];
-      const mode = (t.mode || 'SQUAD').toUpperCase();
+        const matchId = 'sb-' + t.id;
+        const joined = state.joinedMatches.find((jm) => jm.id === matchId);
+        const booked = joined && joined.bookedSeatIds ? [...joined.bookedSeatIds] : [];
+        const mode = (t.mode || 'SQUAD').toUpperCase();
 
-      list.unshift({
-        id: matchId,
-        gameType: (t.game_type || 'BGMI').toUpperCase(),
-        gameName: gameObj.name,
-        title: t.title,
-        mode: mode,
-        entry: Number(t.entry_fee) || 0,
-        perKill: Number(t.per_kill) || 0,
-        prizePool: Number(t.prize_pool) || 0,
-        map: t.map || 'Erangel',
-        perspective: `TPP • ${mode}`,
-        time: t.match_time || 'Today',
-        filled: booked.length,
-        total: Number(t.total_slots) || 48,
-        bookedSeats: booked,
-        roomId: t.room_id || '',
-        roomPassword: t.room_password || ''
+        list.unshift({
+          id: matchId,
+          gameType: (t.game_type || 'BGMI').toUpperCase(),
+          gameName: gameObj.name,
+          title: t.title,
+          mode: mode,
+          entry: Number(t.entry_fee) || 0,
+          perKill: Number(t.per_kill) || 0,
+          prizePool: Number(t.prize_pool) || 0,
+          map: t.map || 'Erangel',
+          perspective: `TPP • ${mode}`,
+          time: t.match_time || 'Today',
+          filled: booked.length,
+          total: Number(t.total_slots) || 48,
+          bookedSeats: booked,
+          roomId: t.room_id || '',
+          roomPassword: t.room_password || ''
+        });
       });
+    }
 
-      gameObj.live = list.length;
+    GAMES.forEach((g) => {
+      g.live = (MATCHES_BY_GAME[g.id] || []).length;
     });
 
     if (state.activeTab === 'home') renderHome();
   } catch (e) {
     console.log('Tournament fetch error:', e.message);
   }
+}
+
+function setupRealtimeListeners() {
+  sbClient
+    .channel('grind-battle-realtime')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'admin_tournaments' },
+      () => {
+        loadLiveTournaments();
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'match_entries' },
+      () => {
+        loadLiveTournaments();
+      }
+    )
+    .subscribe();
 }
 
 function captureSlotInputsFromModal() {
@@ -152,6 +179,7 @@ function loadAppData() {
 window.addEventListener('DOMContentLoaded', () => {
   loadAppData();
   loadLiveTournaments();
+  setupRealtimeListeners();
 
   const _origJoin = window.confirmJoinMatch;
   window.confirmJoinMatch = function (gId, mId) {
