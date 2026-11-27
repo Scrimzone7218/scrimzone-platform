@@ -3,6 +3,10 @@ const SUPABASE_KEY = 'sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5';
 
 const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+let currentOpenGameId = null;
+let currentContestModalStatus = null;
+let realtimeRefreshTimer = null;
+
 function resolveGameId(t) {
   const title = (t.title || '').toLowerCase();
   const map = (t.map || '').toLowerCase();
@@ -18,59 +22,129 @@ function resolveGameId(t) {
   }
 }
 
+function parseSlotNumberToSeatId(slotText, mode) {
+  const text = String(slotText || '').trim();
+  const teamMatch = text.match(/slot\s*(\d+)\s*([a-d])/i);
+  if (teamMatch) {
+    return `T${teamMatch[1]}-${teamMatch[2].toUpperCase()}`;
+  }
+  const soloMatch = text.match(/(\d+)/);
+  if (soloMatch && String(mode || '').toUpperCase() === 'SOLO') {
+    return String(soloMatch[1]);
+  }
+  return null;
+}
+
+function refreshActiveUI() {
+  if (typeof syncCoinsUI === 'function') syncCoinsUI();
+  if (typeof syncContestCountsUI === 'function') syncContestCountsUI();
+
+  if (state.activeTab === 'home' && typeof renderHome === 'function') {
+    renderHome();
+  } else if (state.activeTab === 'history' && typeof renderHistory === 'function') {
+    renderHistory();
+  } else if (state.activeTab === 'me' && typeof renderMe === 'function') {
+    renderMe();
+  }
+
+  const overlay = document.getElementById('overlayScreen');
+  if (overlay && overlay.classList.contains('open') && currentOpenGameId && typeof openGameMatches === 'function') {
+    openGameMatches(currentOpenGameId);
+  }
+
+  const modal = document.getElementById('modalBackdrop');
+  if (modal && modal.classList.contains('open')) {
+    if (currentContestModalStatus && typeof openContestModal === 'function') {
+      openContestModal(currentContestModalStatus);
+    } else if (
+      document.getElementById('joinSlotModalContainer') &&
+      state.joinSelection &&
+      state.joinSelection.step === 1 &&
+      typeof renderJoinSlotModalBody === 'function'
+    ) {
+      renderJoinSlotModalBody();
+    }
+  }
+}
+
 async function loadLiveTournaments() {
   try {
     const [tourRes, entriesRes] = await Promise.all([
       sbClient
         .from('admin_tournaments')
         .select('*')
-        .neq('status', 'Completed')
         .order('created_at', { ascending: true }),
       sbClient
         .from('match_entries')
-        .select('match_title, slot_number')
+        .select('match_title, slot_number, in_game_name, total_prize')
     ]);
 
     if (tourRes.error) return;
-    const data = tourRes.data || [];
+    const allTours = tourRes.data || [];
+    const activeTours = allTours.filter((t) => t.status !== 'Completed');
     const allEntries = entriesRes.error ? [] : (entriesRes.data || []);
 
     Object.keys(MATCHES_BY_GAME).forEach((gId) => {
       MATCHES_BY_GAME[gId] = MATCHES_BY_GAME[gId].filter((m) => !String(m.id).startsWith('sb-'));
     });
 
-    let localStateChanged = false;
+    const beforeSnapshot = JSON.stringify(state.joinedMatches);
 
-    data.forEach((t) => {
+    state.joinedMatches = state.joinedMatches.filter((jm) => {
+      if (!String(jm.id).startsWith('sb-')) return true;
+
+      const tour = allTours.find((t) => 'sb-' + t.id === jm.id || t.title === jm.title);
+      if (tour && tour.status) {
+        jm.status = tour.status;
+      }
+
+      const liveForMatch = allEntries.filter((e) => e.match_title === jm.title);
+      if (liveForMatch.length === 0) return false;
+
+      if (jm.slotAssignments && jm.slotAssignments.length > 0) {
+        const remainingAssignments = jm.slotAssignments.filter((a) => {
+          const aSlot = String(a.slot || '').trim().toLowerCase();
+          return liveForMatch.some((e) => String(e.slot_number || '').trim().toLowerCase() === aSlot);
+        });
+
+        if (remainingAssignments.length === 0) return false;
+
+        jm.slotAssignments = remainingAssignments;
+        jm.bookedSeatIds = remainingAssignments.map((a) => a.seatId);
+        jm.playerNames = remainingAssignments.map((a) => a.name);
+        jm.ign = remainingAssignments[0].name;
+        if (typeof formatSlotLabel === 'function') {
+          jm.slotLabel = formatSlotLabel(jm.mode, jm.bookedSeatIds);
+        }
+      } else if (jm.ign) {
+        const stillExists = liveForMatch.some(
+          (e) => String(e.in_game_name || '').trim().toLowerCase() === String(jm.ign).trim().toLowerCase()
+        );
+        if (!stillExists) return false;
+      }
+
+      return true;
+    });
+
+    const localStateChanged = JSON.stringify(state.joinedMatches) !== beforeSnapshot;
+
+    activeTours.forEach((t) => {
       const targetGameId = resolveGameId(t);
       const gameObj = GAMES.find((g) => g.id === targetGameId);
       const list = MATCHES_BY_GAME[targetGameId];
       if (!gameObj || !list) return;
 
       const matchId = 'sb-' + t.id;
-      const liveEntries = allEntries.filter((e) => e.match_title === t.title);
-      const joinedIdx = state.joinedMatches.findIndex((jm) => jm.id === matchId);
-
-      let booked = [];
-      if (liveEntries.length === 0) {
-        if (joinedIdx !== -1) {
-          state.joinedMatches.splice(joinedIdx, 1);
-          localStateChanged = true;
-        }
-      } else if (joinedIdx !== -1 && state.joinedMatches[joinedIdx].bookedSeatIds) {
-        const liveSlotTexts = liveEntries.map((e) => String(e.slot_number || '').toLowerCase());
-        const filteredSeats = state.joinedMatches[joinedIdx].bookedSeatIds.filter((seat) => {
-          const s = String(seat).toLowerCase();
-          return liveSlotTexts.some((txt) => txt.includes(s));
-        });
-        booked = filteredSeats.length > 0 ? filteredSeats : state.joinedMatches[joinedIdx].bookedSeatIds.slice(0, liveEntries.length);
-        if (booked.length !== state.joinedMatches[joinedIdx].bookedSeatIds.length) {
-          state.joinedMatches[joinedIdx].bookedSeatIds = booked;
-          localStateChanged = true;
-        }
-      }
-
       const mode = (t.mode || 'SQUAD').toUpperCase();
+      const liveEntries = allEntries.filter((e) => e.match_title === t.title);
+
+      const bookedSeats = [];
+      liveEntries.forEach((e) => {
+        const parsedId = parseSlotNumberToSeatId(e.slot_number, mode);
+        if (parsedId && !bookedSeats.includes(parsedId)) {
+          bookedSeats.push(parsedId);
+        }
+      });
 
       list.unshift({
         id: matchId,
@@ -84,9 +158,9 @@ async function loadLiveTournaments() {
         map: t.map || 'Erangel',
         perspective: `TPP • ${mode}`,
         time: t.match_time || 'Today',
-        filled: liveEntries.length,
+        filled: bookedSeats.length,
         total: Number(t.total_slots) || 48,
-        bookedSeats: booked,
+        bookedSeats: bookedSeats,
         roomId: t.room_id || '',
         roomPassword: t.room_password || ''
       });
@@ -100,17 +174,23 @@ async function loadLiveTournaments() {
         completedTasks: state.completedTasks
       };
       localStorage.setItem('grind_battle_state', JSON.stringify(payload));
-      if (typeof syncContestCountsUI === 'function') syncContestCountsUI();
     }
 
     GAMES.forEach((g) => {
       g.live = (MATCHES_BY_GAME[g.id] || []).length;
     });
 
-    if (state.activeTab === 'home') renderHome();
+    refreshActiveUI();
   } catch (e) {
     console.log('Tournament fetch error:', e.message);
   }
+}
+
+function scheduleRealtimeRefresh() {
+  clearTimeout(realtimeRefreshTimer);
+  realtimeRefreshTimer = setTimeout(() => {
+    loadLiveTournaments();
+  }, 250);
 }
 
 function setupRealtimeListeners() {
@@ -119,16 +199,12 @@ function setupRealtimeListeners() {
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'admin_tournaments' },
-      () => {
-        loadLiveTournaments();
-      }
+      () => scheduleRealtimeRefresh()
     )
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'match_entries' },
-      () => {
-        loadLiveTournaments();
-      }
+      () => scheduleRealtimeRefresh()
     )
     .subscribe();
 }
@@ -193,18 +269,6 @@ function loadAppData() {
     if (data.transactions) state.transactions = data.transactions;
     if (data.completedTasks) state.completedTasks = data.completedTasks;
 
-    state.joinedMatches.forEach((jm) => {
-      Object.values(MATCHES_BY_GAME).forEach((list) => {
-        const m = list.find((x) => x.id === jm.id);
-        if (m && jm.bookedSeatIds) {
-          jm.bookedSeatIds.forEach((seat) => {
-            if (!m.bookedSeats.includes(seat)) m.bookedSeats.push(seat);
-          });
-          m.filled = m.bookedSeats.length;
-        }
-      });
-    });
-
     syncCoinsUI();
     syncContestCountsUI();
     if (state.activeTab === 'home') renderHome();
@@ -217,6 +281,30 @@ window.addEventListener('DOMContentLoaded', () => {
   loadAppData();
   loadLiveTournaments();
   setupRealtimeListeners();
+
+  const _origOpenGame = window.openGameMatches;
+  window.openGameMatches = function (gameId) {
+    currentOpenGameId = gameId;
+    _origOpenGame(gameId);
+  };
+
+  const _origCloseOverlay = window.closeOverlay;
+  window.closeOverlay = function () {
+    currentOpenGameId = null;
+    _origCloseOverlay();
+  };
+
+  const _origOpenContest = window.openContestModal;
+  window.openContestModal = function (status) {
+    currentContestModalStatus = status;
+    _origOpenContest(status);
+  };
+
+  const _origCloseModal = window.closeModal;
+  window.closeModal = function () {
+    currentContestModalStatus = null;
+    _origCloseModal();
+  };
 
   const _origJoin = window.confirmJoinMatch;
   window.confirmJoinMatch = function (gId, mId) {
