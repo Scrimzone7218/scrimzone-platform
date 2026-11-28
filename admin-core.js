@@ -211,7 +211,12 @@ const state = {
   activityLogs: [],
 
   realtimeStarted: false,
+  realtimeStatus: 'CONNECTING',
+  realtimeChannel: null,
   realtimeTimer: null,
+  realtimeReconnectTimer: null,
+  pollTimer: null,
+  syncInFlight: false,
   heartbeatTimer: null,
 };
 
@@ -572,6 +577,15 @@ function showLoginScreen() {
 
 async function handleLogout() {
   clearInterval(state.heartbeatTimer);
+  clearInterval(state.pollTimer);
+  clearTimeout(state.realtimeTimer);
+  clearTimeout(state.realtimeReconnectTimer);
+  if (state.realtimeChannel) {
+    try { await sb.removeChannel(state.realtimeChannel); } catch {}
+    state.realtimeChannel = null;
+  }
+  state.realtimeStarted = false;
+  state.realtimeStatus = 'OFFLINE';
   await sb.auth.signOut();
   state.session = null;
   state.profile = null;
@@ -579,87 +593,196 @@ async function handleLogout() {
 }
 
 // -------------------- Live Supabase Sync & Realtime --------------------
-async function syncAllData(notify = false) {
-  const queries = [
-    sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
-    sb.from('banners').select('*').order('sort_order', { ascending: true }),
-    sb.from('game_cards').select('*').order('sort_order', { ascending: true }),
-    sb.from('game_modes').select('*').order('created_at', { ascending: true }),
-    sb.from('tournaments').select('*').order('created_at', { ascending: false }),
-    sb.from('tournament_entries').select('*').order('created_at', { ascending: false }),
-    sb.from('profiles').select('*').order('created_at', { ascending: false }),
-    sb.from('deposit_requests').select('*').order('created_at', { ascending: false }),
-    sb.from('withdrawal_requests').select('*').order('created_at', { ascending: false }),
-    sb.from('bonus_tasks').select('*').order('sort_order', { ascending: true }),
-    sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50),
-    sb.from('community_posts').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
-    sb.from('support_tickets').select('*').order('created_at', { ascending: false }),
-    sb.from('reward_banners').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
-    sb.from('community_bans').select('*').order('created_at', { ascending: false }),
-    sb.from('community_settings').select('*').eq('id', 1).maybeSingle(),
+function _isUserTypingOrModalOpen() {
+  const modal = document.getElementById('adminModal');
+  if (modal && modal.classList.contains('open')) return true;
+  if (state.activePage === 'tournaments' && state.tourView === 'form') return true;
+  const activeEl = document.activeElement;
+  if (activeEl && document.getElementById('pageContent')?.contains(activeEl)) {
+    const tag = (activeEl.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  }
+  return false;
+}
+
+async function syncAllData(notify = false, opts = {}) {
+  const isBg = Boolean(opts && opts.background);
+  if (isBg && state.syncInFlight) return;
+  state.syncInFlight = true;
+
+  const prevPendingDep = (state.deposits || []).filter((d) => String(d.status || '').toLowerCase() === 'pending').length;
+  const prevPendingWd = (state.withdrawals || []).filter((w) => String(w.status || '').toLowerCase() === 'pending').length;
+  const hadLoadedOnce = Boolean(state._initialSyncDone);
+
+  try {
+    const queries = [
+      sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+      sb.from('banners').select('*').order('sort_order', { ascending: true }),
+      sb.from('game_cards').select('*').order('sort_order', { ascending: true }),
+      sb.from('game_modes').select('*').order('created_at', { ascending: true }),
+      sb.from('tournaments').select('*').order('created_at', { ascending: false }),
+      sb.from('tournament_entries').select('*').order('created_at', { ascending: false }),
+      sb.from('profiles').select('*').order('created_at', { ascending: false }),
+      sb.from('deposit_requests').select('*').order('created_at', { ascending: false }),
+      sb.from('withdrawal_requests').select('*').order('created_at', { ascending: false }),
+      sb.from('bonus_tasks').select('*').order('sort_order', { ascending: true }),
+      sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50),
+      sb.from('community_posts').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
+      sb.from('support_tickets').select('*').order('created_at', { ascending: false }),
+      sb.from('reward_banners').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
+      sb.from('community_bans').select('*').order('created_at', { ascending: false }),
+      sb.from('community_settings').select('*').eq('id', 1).maybeSingle(),
+    ];
+
+    const [
+      setRes, banRes, cardRes, modeRes, tourRes, entRes,
+      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes
+    ] = await Promise.all(queries);
+
+    if (setRes.data) {
+      state.settings = setRes.data;
+      document.getElementById('sidebarBrandName').textContent = setRes.data.brand_name || 'ScrimZone';
+    }
+    if (!banRes.error) state.banners = banRes.data || [];
+    if (!cardRes.error) state.gameCards = cardRes.data || [];
+    if (!modeRes.error) state.gameModes = modeRes.data || [];
+    if (!tourRes.error) state.tournaments = tourRes.data || [];
+    if (!entRes.error) state.entries = entRes.data || [];
+    if (!profRes.error) state.profiles = profRes.data || [];
+    if (!depRes.error) state.deposits = depRes.data || [];
+    if (!wdRes.error) state.withdrawals = wdRes.data || [];
+    if (!taskRes.error) state.bonusTasks = taskRes.data || [];
+    if (!notRes.error) state.notifications = notRes.data || [];
+    if (!comRes.error) state.communityPosts = comRes.data || [];
+    if (!supRes.error) state.supportTickets = supRes.data || [];
+    if (!rewBanRes.error) state.rewardBanners = rewBanRes.data || [];
+    if (!comBanRes.error) state.communityBans = comBanRes.data || [];
+    if (!comSetRes.error && comSetRes.data) state.communitySettings = { ...state.communitySettings, ...comSetRes.data };
+
+    if (state.isSuperAdmin) {
+      const [stRes, logRes] = await Promise.all([
+        sb.from('staff_accounts').select('*').order('created_at', { ascending: false }),
+        sb.from('staff_activity_logs').select('*').order('created_at', { ascending: false }).limit(150),
+      ]);
+      if (!stRes.error) state.staffAccounts = stRes.data || [];
+      if (!logRes.error) state.activityLogs = logRes.data || [];
+    }
+
+    state._initialSyncDone = true;
+
+    const newPendingDep = (state.deposits || []).filter((d) => String(d.status || '').toLowerCase() === 'pending').length;
+    const newPendingWd = (state.withdrawals || []).filter((w) => String(w.status || '').toLowerCase() === 'pending').length;
+
+    if (isBg && hadLoadedOnce) {
+      if (newPendingDep > prevPendingDep) {
+        showToast(`New Deposit Request received! (${newPendingDep} pending)`);
+      } else if (newPendingWd > prevPendingWd) {
+        showToast(`New Withdrawal Request received! (${newPendingWd} pending)`);
+      }
+    }
+
+    if (notify) showToast('Synced live data from Supabase!');
+    renderSidebar();
+    if (!isBg || !_isUserTypingOrModalOpen()) {
+      renderPage();
+    }
+  } finally {
+    state.syncInFlight = false;
+  }
+}
+
+function _startRealtimeChannel() {
+  if (!state.session?.access_token) return;
+  try {
+    if (sb.realtime && typeof sb.realtime.setAuth === 'function') {
+      sb.realtime.setAuth(state.session.access_token);
+    }
+  } catch {}
+
+  if (state.realtimeChannel) {
+    try { sb.removeChannel(state.realtimeChannel); } catch {}
+    state.realtimeChannel = null;
+  }
+
+  const bump = () => {
+    clearTimeout(state.realtimeTimer);
+    state.realtimeTimer = setTimeout(() => syncAllData(false, { background: true }), 250);
+  };
+
+  const tables = [
+    'tournaments',
+    'tournament_entries',
+    'profiles',
+    'deposit_requests',
+    'withdrawal_requests',
+    'staff_activity_logs',
+    'banners',
+    'reward_banners',
+    'game_cards',
+    'game_modes',
+    'community_posts',
+    'community_bans',
+    'community_settings',
+    'support_tickets',
+    'notifications',
+    'app_settings',
   ];
 
-  const [
-    setRes, banRes, cardRes, modeRes, tourRes, entRes,
-    profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes
-  ] = await Promise.all(queries);
+  let ch = sb.channel('scrimzone-admin-realtime-' + Date.now());
+  tables.forEach((tbl) => {
+    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: tbl }, bump);
+  });
 
-  if (setRes.data) {
-    state.settings = setRes.data;
-    document.getElementById('sidebarBrandName').textContent = setRes.data.brand_name || 'ScrimZone';
-  }
-  if (!banRes.error) state.banners = banRes.data || [];
-  if (!cardRes.error) state.gameCards = cardRes.data || [];
-  if (!modeRes.error) state.gameModes = modeRes.data || [];
-  if (!tourRes.error) state.tournaments = tourRes.data || [];
-  if (!entRes.error) state.entries = entRes.data || [];
-  if (!profRes.error) state.profiles = profRes.data || [];
-  if (!depRes.error) state.deposits = depRes.data || [];
-  if (!wdRes.error) state.withdrawals = wdRes.data || [];
-  if (!taskRes.error) state.bonusTasks = taskRes.data || [];
-  if (!notRes.error) state.notifications = notRes.data || [];
-  if (!comRes.error) state.communityPosts = comRes.data || [];
-  if (!supRes.error) state.supportTickets = supRes.data || [];
-  if (!rewBanRes.error) state.rewardBanners = rewBanRes.data || [];
-  if (!comBanRes.error) state.communityBans = comBanRes.data || [];
-  if (!comSetRes.error && comSetRes.data) state.communitySettings = { ...state.communitySettings, ...comSetRes.data };
-
-  if (state.isSuperAdmin) {
-    const [stRes, logRes] = await Promise.all([
-      sb.from('staff_accounts').select('*').order('created_at', { ascending: false }),
-      sb.from('staff_activity_logs').select('*').order('created_at', { ascending: false }).limit(150),
-    ]);
-    if (!stRes.error) state.staffAccounts = stRes.data || [];
-    if (!logRes.error) state.activityLogs = logRes.data || [];
-  }
-
-  if (notify) showToast('Synced live data from Supabase!');
-  renderSidebar();
-  renderPage();
+  state.realtimeChannel = ch.subscribe((status) => {
+    state.realtimeStatus = status;
+    if (status === 'SUBSCRIBED') {
+      clearTimeout(state.realtimeReconnectTimer);
+    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      clearTimeout(state.realtimeReconnectTimer);
+      state.realtimeReconnectTimer = setTimeout(() => {
+        if (state.session) _startRealtimeChannel();
+      }, 5000);
+    }
+  });
 }
 
 function setupRealtime() {
   if (state.realtimeStarted) return;
   state.realtimeStarted = true;
-  const bump = () => {
-    clearTimeout(state.realtimeTimer);
-    state.realtimeTimer = setTimeout(() => syncAllData(false), 400);
-  };
 
-  sb.channel('scrimzone-admin-realtime')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'tournaments' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_entries' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_activity_logs' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'reward_banners' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'game_cards' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'game_modes' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_posts' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_bans' }, bump)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_settings' }, bump)
-    .subscribe();
+  _startRealtimeChannel();
+
+  // Keep Realtime JWT token refreshed automatically
+  if (!window._szAuthListenerBound) {
+    window._szAuthListenerBound = true;
+    sb.auth.onAuthStateChange((event, session) => {
+      if (session?.access_token) {
+        state.session = session;
+        try { sb.realtime.setAuth(session.access_token); } catch {}
+      }
+    });
+
+    // Instant sync when switching back to the Admin tab
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.session) {
+        syncAllData(false, { background: true });
+        if (state.realtimeStatus !== 'SUBSCRIBED') _startRealtimeChannel();
+      }
+    });
+  }
+
+  // Safety-net background sync: every 8s if WebSocket is blocked/dropped, every 25s if Subscribed
+  clearInterval(state.pollTimer);
+  let tick = 0;
+  state.pollTimer = setInterval(() => {
+    if (document.hidden || !state.session) return;
+    tick++;
+    if (state.realtimeStatus !== 'SUBSCRIBED') {
+      syncAllData(false, { background: true });
+    } else if (tick % 3 === 0) {
+      syncAllData(false, { background: true });
+    }
+  }, 8000);
 }
 
 // -------------------- Sidebar & Router --------------------
