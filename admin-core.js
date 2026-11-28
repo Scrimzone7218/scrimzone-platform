@@ -58,6 +58,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'notifications', label: 'Notifications', icon: '🔔', sub: 'PUSH ALERTS TO PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
   { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'MANAGE DEPOSIT REQUESTS', perms: ['deposits_manage'] },
   { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'MANAGE WITHDRAWAL REQUESTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
+  { section: 'MAIN', id: 'transactions', label: 'Transactions', icon: '⇄', sub: 'FINANCE & ACCOUNTING OVERVIEW', perms: ['dashboard_view', 'deposits_manage', 'withdrawals_manage'] },
   { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'LIVE PLAYER HELP DESK & RESOLUTION', perms: ['support_manage'] },
   { section: 'MAIN', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL PLATFORM CONTROLS', superOnly: true },
 
@@ -135,6 +136,12 @@ const SZ_SVG = {
   star: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
   spark: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>`,
   bank: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M12 12h.01"/><path d="M17 12h.01"/><path d="M7 12h.01"/></svg>`,
+  swapArrows: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+  circleDown: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="8 12 12 16 16 12"/><line x1="12" y1="8" x2="12" y2="16"/></svg>`,
+  circleUp: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="16 12 12 8 8 12"/><line x1="12" y1="16" x2="12" y2="8"/></svg>`,
+  landmark: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>`,
+  handCoins: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17"/><path d="m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><circle cx="16" cy="5" r="3"/></svg>`,
+  fileDoc: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
 };
 
 const state = {
@@ -156,6 +163,13 @@ const state = {
   depositSearch: '',
   withdrawFilter: 'pending',
   withdrawMethodFilter: 'all',
+  walletTransactions: [],
+  txnDepTrendRange: '7d',
+  txnWdTrendRange: '7d',
+  txnPeriodFilter: 'all',
+  txnTypeFilter: 'all',
+  txnStatusFilter: 'all',
+  txnSearch: '',
   userSearch: '',
   lbPeriod: 'fulltime',
   activityFilter: 'ALL',
@@ -649,11 +663,12 @@ async function syncAllData(notify = false, opts = {}) {
       sb.from('community_settings').select('*').eq('id', 1).maybeSingle(),
       sb.from('support_messages').select('*').order('created_at', { ascending: true }),
       sb.from('support_canned_replies').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
+      sb.from('wallet_transactions').select('*').order('created_at', { ascending: false }).limit(500),
     ];
 
     const [
       setRes, banRes, cardRes, modeRes, tourRes, entRes,
-      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes
+      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes, wTxnRes
     ] = await Promise.all(queries);
 
     if (setRes.data) {
@@ -677,6 +692,7 @@ async function syncAllData(notify = false, opts = {}) {
     if (!comSetRes.error && comSetRes.data) state.communitySettings = { ...state.communitySettings, ...comSetRes.data };
     if (!supMsgRes.error) state.supportMessages = supMsgRes.data || [];
     if (!supCanRes.error) state.supportCannedReplies = supCanRes.data || [];
+    if (!wTxnRes.error) state.walletTransactions = wTxnRes.data || [];
 
     if (state.isSuperAdmin) {
       const [stRes, logRes] = await Promise.all([
@@ -754,6 +770,7 @@ function _startRealtimeChannel() {
     'support_canned_replies',
     'notifications',
     'app_settings',
+    'wallet_transactions',
   ];
 
   let ch = sb.channel('scrimzone-admin-realtime-' + Date.now());
@@ -884,6 +901,7 @@ function renderPage() {
     notifications: renderNotificationsPage,
     deposits: renderDepositsPage,
     withdrawals: renderWithdrawalsPage,
+    transactions: renderTransactionsPage,
     support: renderSupportPage,
     settings: renderSettingsPage,
     'staff-control': renderStaffControlPage,
