@@ -22,6 +22,12 @@ let _auriAwaitingConfirm = false;
 let _auriPendingAction = null;
 let _auriConfirmTimeout = null;
 let _auriRecognition = null;
+let _auriThinking = false;
+let _auriHistory = [];
+let _auriSilenceTimer = null;
+let _auriTranscriptBuffer = '';
+let _auriLiveTranscript = '';
+let _auriLastReply = '';
 
 function _maskGeminiKey(k) {
   const s = String(k || '').trim();
@@ -424,10 +430,11 @@ function _auriSpeakText(text, voicePref = 'Charon', rate = 1.0, onDoneCallback =
     if (matched) utter.voice = matched;
     utter.rate = Math.min(1.4, Math.max(0.75, Number(rate) || 1.0));
     utter.pitch = wantMale ? 0.92 : 1.08;
-    utter.onstart = () => { _auriSpeaking = true; _updateAuriPillUi(); };
+    utter.onstart = () => { _auriSpeaking = true; _updateAuriPillUi(); _renderAuriFloatingHud(); };
     utter.onend = () => {
       _auriSpeaking = false;
       _updateAuriPillUi();
+      _renderAuriFloatingHud();
       if (typeof onDoneCallback === 'function') onDoneCallback();
     };
     utter.onerror = () => {
@@ -926,7 +933,10 @@ function _dispatchGeminiFunctionCall(fnCall) {
       countMsg = ` Found ${filtered.length} matching ${filtered.length === 1 ? 'entry' : 'entries'}.`;
     }
     const qDesc = state.txnSearch ? ` for ${state.txnSearch}` : '';
-    _auriSpeakText(`Opened Transactions filtered${qDesc}.${countMsg}`, voiceName, voiceSpeed);
+    _auriLastReply = `Opened Transactions filtered${qDesc}.${countMsg}`;
+    _auriSpeakText(_auriLastReply, voiceName, voiceSpeed, () => {
+      if (_auriSessionActive && !_auriAwaitingConfirm) _startContinuousMicLoop();
+    });
     return true;
   }
 
@@ -1264,6 +1274,82 @@ function _dispatchGeminiFunctionCall(fnCall) {
   return false;
 }
 
+// ==================== FLOATING LIVE VOICE HUD (CONVERSATIONAL MODE) ====================
+function _renderAuriFloatingHud() {
+  let hud = document.getElementById('auriLiveHud');
+  if (!_auriSessionActive && !_auriAwaitingConfirm) {
+    if (hud) hud.remove();
+    return;
+  }
+
+  const botName = (state.settings?.auri_assistant_name || 'AI').trim();
+  if (!hud) {
+    hud = document.createElement('div');
+    hud.id = 'auriLiveHud';
+    hud.style.cssText = [
+      'position:fixed', 'right:18px', 'bottom:18px', 'z-index:9999',
+      'width:330px', 'max-width:calc(100vw - 28px)',
+      'background:#0f172a', 'color:#f8fafc', 'border:1px solid rgba(139,92,246,0.45)',
+      'border-radius:16px', 'padding:13px 15px',
+      'box-shadow:0 18px 42px rgba(15,23,42,0.45)',
+      'font-family:inherit', 'display:flex', 'flex-direction:column', 'gap:8px'
+    ].join(';');
+    document.body.appendChild(hud);
+  }
+
+  const statusColor = _auriAwaitingConfirm
+    ? '#f59e0b'
+    : _auriThinking
+      ? '#38bdf8'
+      : _auriSpeaking
+        ? '#a78bfa'
+        : _auriListening
+          ? '#22c55e'
+          : '#94a3b8';
+
+  const statusLabel = _auriAwaitingConfirm
+    ? 'Waiting for Confirm / Cancel...'
+    : _auriThinking
+      ? 'Thinking...'
+      : _auriSpeaking
+        ? `${botName} Speaking...`
+        : _auriListening
+          ? 'Listening — speak naturally...'
+          : 'Ready';
+
+  const bodyText = _auriLiveTranscript
+    ? `<div style="font-size:12px;color:#e2e8f0;background:rgba(255,255,255,0.06);padding:7px 10px;border-radius:9px;line-height:1.4;"><span style="color:#94a3b8;font-size:10px;font-weight:800;">YOU:</span> ${esc(_auriLiveTranscript)}</div>`
+    : _auriLastReply
+      ? `<div style="font-size:12px;color:#cbd5e1;background:rgba(139,92,246,0.12);padding:7px 10px;border-radius:9px;line-height:1.4;"><span style="color:#c4b5fd;font-size:10px;font-weight:800;">${esc(botName.toUpperCase())}:</span> ${esc(_auriLastReply)}</div>`
+      : `<div style="font-size:11.5px;color:#94a3b8;">Say anything — e.g. "Open transactions", "How many pending deposits?", or "Stop" to end.</div>`;
+
+  hud.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="width:9px;height:9px;border-radius:50%;background:${statusColor};box-shadow:0 0 10px ${statusColor};display:inline-block;"></span>
+        <span style="font-size:12px;font-weight:800;color:#fff;">${esc(statusLabel)}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        ${_auriSpeaking ? `<button type="button" onclick="_auriInterruptSpeech()" style="background:rgba(255,255,255,0.1);border:none;color:#e2e8f0;font-size:10px;font-weight:800;padding:4px 8px;border-radius:7px;cursor:pointer;">Interrupt</button>` : ''}
+        <button type="button" onclick="stopAuriVoiceSession()" style="background:#ef4444;border:none;color:#fff;font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:7px;cursor:pointer;">✕ End</button>
+      </div>
+    </div>
+    ${bodyText}
+  `;
+}
+
+function _auriInterruptSpeech() {
+  if ('speechSynthesis' in window) {
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
+  _auriSpeaking = false;
+  if (_auriSessionActive && !_auriAwaitingConfirm) {
+    _startContinuousMicLoop();
+  }
+  _updateAuriPillUi();
+  _renderAuriFloatingHud();
+}
+
 // ==================== VOICE SESSION START / STOP ====================
 function toggleAuriVoiceSession() {
   if (_auriAwaitingConfirm) {
@@ -1281,14 +1367,19 @@ function stopAuriVoiceSession() {
   _auriSessionActive = false;
   _auriListening = false;
   _auriSpeaking = false;
+  _auriThinking = false;
+  _auriTranscriptBuffer = '';
+  _auriLiveTranscript = '';
+  clearTimeout(_auriSilenceTimer);
   if (_auriRecognition) {
-    try { _auriRecognition.stop(); } catch {}
+    try { _auriRecognition.onend = null; _auriRecognition.stop(); } catch {}
     _auriRecognition = null;
   }
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
   _updateAuriPillUi();
+  _renderAuriFloatingHud();
 }
 
 async function startAuriVoiceSession() {
@@ -1306,52 +1397,107 @@ async function startAuriVoiceSession() {
   }
 
   _auriSessionActive = true;
-  _auriListening = true;
+  _auriTranscriptBuffer = '';
+  _auriLiveTranscript = '';
+  _auriLastReply = '';
   _updateAuriPillUi();
+  _renderAuriFloatingHud();
+  _startContinuousMicLoop();
+}
+
+function _startContinuousMicLoop() {
+  if (!_auriSessionActive || _auriAwaitingConfirm || _auriThinking || _auriSpeaking) return;
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) return;
+
+  if (_auriRecognition) {
+    try { _auriRecognition.onend = null; _auriRecognition.stop(); } catch {}
+    _auriRecognition = null;
+  }
 
   const rec = new SpeechRec();
   rec.lang = 'en-IN';
-  rec.interimResults = false;
+  rec.continuous = true;
+  rec.interimResults = true;
   rec.maxAlternatives = 1;
   _auriRecognition = rec;
+  _auriTranscriptBuffer = '';
+  _auriLiveTranscript = '';
 
   rec.onstart = () => {
     _auriListening = true;
     _updateAuriPillUi();
+    _renderAuriFloatingHud();
   };
 
-  rec.onresult = async (event) => {
-    const transcript = event?.results?.[0]?.[0]?.transcript || '';
-    _auriListening = false;
-    _updateAuriPillUi();
-    if (transcript.trim()) {
-      await _handleAuriSpokenInput(transcript.trim());
+  rec.onresult = (event) => {
+    if (!_auriSessionActive || _auriThinking || _auriSpeaking) return;
+    let finalChunk = '';
+    let interimChunk = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const txt = event.results[i][0]?.transcript || '';
+      if (event.results[i].isFinal) {
+        finalChunk += txt + ' ';
+      } else {
+        interimChunk += txt;
+      }
+    }
+    if (finalChunk.trim()) {
+      _auriTranscriptBuffer = (_auriTranscriptBuffer + ' ' + finalChunk).trim();
+    }
+    _auriLiveTranscript = (_auriTranscriptBuffer + ' ' + interimChunk).trim();
+    _renderAuriFloatingHud();
+
+    // Smart 1.3s silence debounce: lets you pause mid-sentence without cutting off!
+    clearTimeout(_auriSilenceTimer);
+    if (_auriLiveTranscript.length > 0) {
+      _auriSilenceTimer = setTimeout(() => {
+        const spoken = _auriLiveTranscript.trim();
+        if (!spoken || !_auriSessionActive || _auriThinking) return;
+        try { rec.onend = null; rec.stop(); } catch {}
+        _auriRecognition = null;
+        _auriListening = false;
+        _auriTranscriptBuffer = '';
+        _handleAuriSpokenInput(spoken);
+      }, 1300);
     }
   };
 
   rec.onerror = (e) => {
-    _auriListening = false;
-    _auriSessionActive = false;
-    _updateAuriPillUi();
-    if (e?.error !== 'aborted') {
-      showToast(`Mic error: ${e?.error || 'Check microphone permission'}`, 'err');
+    const errCode = e?.error || '';
+    if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+      showToast('Microphone permission denied. Allow mic in browser settings.', 'err');
+      stopAuriVoiceSession();
+      return;
     }
+    // For 'no-speech' or 'network', keep session alive and gently restart
+    _auriListening = false;
+    _updateAuriPillUi();
+    _renderAuriFloatingHud();
   };
 
   rec.onend = () => {
     _auriListening = false;
-    if (!_auriSpeaking && !_auriAwaitingConfirm) _auriSessionActive = false;
     _updateAuriPillUi();
+    _renderAuriFloatingHud();
+    // Auto-restart mic if session is still active and not busy speaking/thinking
+    if (_auriSessionActive && !_auriAwaitingConfirm && !_auriThinking && !_auriSpeaking) {
+      setTimeout(() => _startContinuousMicLoop(), 250);
+    }
   };
 
   try {
     rec.start();
   } catch {
-    stopAuriVoiceSession();
+    setTimeout(() => {
+      if (_auriSessionActive && !_auriListening && !_auriThinking && !_auriSpeaking) {
+        _startContinuousMicLoop();
+      }
+    }, 400);
   }
 }
 
-// ==================== GEMINI AI REQUEST WITH FUNCTION CALLING + AUTO FALLBACK ====================
+// ==================== GEMINI AI REQUEST (LOW-LATENCY + AUTO DISCOVERY) ====================
 let _auriDiscoveredModelsCache = { keyHash: '', models: [] };
 
 function _geminiVersionScore(name) {
@@ -1394,7 +1540,6 @@ async function _discoverLiveGeminiModels(apiKey) {
 }
 
 async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
-  // Auto-upgrade any legacy/deprecated saved model (1.5 / 2.0 / 2.5 / live) straight to gemini-3.8-flash
   const cleanPref =
     preferredModel && !/native-audio|1\.5|2\.0|2\.5|live/i.test(preferredModel)
       ? preferredModel
@@ -1421,6 +1566,21 @@ async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
       const data = await res.json();
       if (!res.ok || data.error) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
+        // If thinkingConfig isn't supported on this model, retry once cleanly without it
+        if (/thinkingConfig|thinking_budget|thinkingBudget/i.test(msg) && payload.generationConfig?.thinkingConfig) {
+          const retryPayload = JSON.parse(JSON.stringify(payload));
+          delete retryPayload.generationConfig.thinkingConfig;
+          const res2 = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(retryPayload),
+            }
+          );
+          const data2 = await res2.json();
+          if (res2.ok && !data2.error) return data2;
+        }
         errors.push(`${modelName}: ${msg}`);
         if (res.status === 400 && /API key not valid/i.test(msg)) {
           throw new Error(`__FATAL_KEY__:${msg}`);
@@ -1442,7 +1602,6 @@ async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
     if (ok) return ok;
   }
 
-  // Dynamic ListModels auto-discovery fallback: tries newest available models for this exact API key
   const discovered = await _discoverLiveGeminiModels(apiKey);
   for (const modelName of discovered.slice(0, 6)) {
     const ok = await tryModel(modelName);
@@ -1452,6 +1611,41 @@ async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
   throw new Error(errors[0] || 'All Gemini models failed.');
 }
 
+// Instant 0ms local fast-path for simple stop / pure tab-open commands
+function _tryInstantLocalCommand(text, voiceName, voiceSpeed) {
+  const q = text.toLowerCase().trim();
+  if (/^(stop|bye|goodbye|close|shut up|exit|band kar|band kara)$/.test(q)) {
+    _auriLastReply = 'Okay, talk to you later!';
+    _auriSpeakText('Okay, talk to you later!', voiceName, voiceSpeed, () => stopAuriVoiceSession());
+    return true;
+  }
+  const pureNav = q.match(/^(?:open|go to|show)\s+(dashboard|banners|game cards|game modes|rewards|tournaments|tournament management|leaderboard|users|community|notifications|deposits|withdrawals|transactions|support|settings|app settings|staff control|staff activity|security)$/);
+  if (pureNav) {
+    const map = {
+      'dashboard': 'dashboard', 'banners': 'banners', 'game cards': 'game-cards',
+      'game modes': 'game-modes', 'rewards': 'rewards', 'tournaments': 'tournaments',
+      'tournament management': 'tournament-mgmt', 'leaderboard': 'leaderboard',
+      'users': 'users', 'community': 'community', 'notifications': 'notifications',
+      'deposits': 'deposits', 'withdrawals': 'withdrawals', 'transactions': 'transactions',
+      'support': 'support', 'settings': 'settings', 'app settings': 'settings',
+      'staff control': 'staff-control', 'staff activity': 'staff-activity', 'security': 'security'
+    };
+    const pid = map[pureNav[1]];
+    if (pid) {
+      navigate(pid);
+      const reply = `Opened ${pureNav[1]}.`;
+      _auriLastReply = reply;
+      _auriLiveTranscript = '';
+      _renderAuriFloatingHud();
+      _auriSpeakText(reply, voiceName, voiceSpeed, () => {
+        if (_auriSessionActive && !_auriAwaitingConfirm) _startContinuousMicLoop();
+      });
+      return true;
+    }
+  }
+  return false;
+}
+
 async function _handleAuriSpokenInput(userQuestion) {
   const s = state.settings || {};
   const apiKey = (s.auri_api_key || '').trim();
@@ -1459,41 +1653,76 @@ async function _handleAuriSpokenInput(userQuestion) {
 
   const botName = (s.auri_assistant_name || 'AI').trim();
   const owner = s.auri_owner_name || 'Admin';
-  const snapshot = _buildAuriScopedSnapshot();
+  const voiceName = s.auri_voice || 'Charon';
+  const voiceSpeed = s.auri_voice_speed || 1.0;
 
+  // 0ms fast-path for instant stop or pure tab switch
+  if (_tryInstantLocalCommand(userQuestion, voiceName, voiceSpeed)) return;
+
+  _auriThinking = true;
+  _updateAuriPillUi();
+  _renderAuriFloatingHud();
+
+  const snapshot = _buildAuriScopedSnapshot();
   const sysPrompt =
-    `You are ${botName}, a smart, concise voice assistant for ${owner}, the Super Admin of ScrimZone. ` +
-    `You understand English, Marathi, and Hinglish commands. ` +
-    `When the admin asks to open a page, search or filter transactions (e.g. find a 1000 rupee entry), create a tournament, update room ID/password, cancel a tournament, send a notification, approve/reject deposits or withdrawals, adjust wallet coins, ban/unban a user, or toggle maintenance mode, ALWAYS call the matching tool function immediately with sensible defaults. ` +
-    `For informational questions, answer in 1 to 3 short spoken sentences using the exact live numbers in the snapshot below without markdown.\n\n` +
-    `LIVE ADMIN SNAPSHOT:\n${JSON.stringify(snapshot)}`;
+    `You are ${botName}, a fast, friendly, conversational voice assistant for ${owner}, Super Admin of ScrimZone. ` +
+    `You understand English, Marathi, and Hinglish naturally. ` +
+    `Reply like a real human teammate in 1-2 short spoken sentences (no markdown, no bullets). ` +
+    `When asked to open a page, search/filter transactions, create/cancel a tournament, update room ID/password, send a notification, approve/reject deposits or withdrawals, adjust wallet coins, ban/unban a user, or toggle maintenance mode, ALWAYS call the matching tool function immediately.\n\n` +
+    `LIVE SNAPSHOT:\n${JSON.stringify(snapshot)}`;
+
+  // Keep rolling 8-turn conversation memory so follow-ups work naturally
+  _auriHistory.push({ role: 'user', parts: [{ text: userQuestion }] });
+  if (_auriHistory.length > 10) _auriHistory = _auriHistory.slice(-10);
 
   try {
     const data = await _callGeminiWithFallback(apiKey, s.auri_model || 'gemini-3.8-flash', {
-      contents: [{ role: 'user', parts: [{ text: `${sysPrompt}\n\nAdmin command: ${userQuestion}` }] }],
+      systemInstruction: { parts: [{ text: sysPrompt }] },
+      contents: _auriHistory,
       tools: AURI_GEMINI_TOOLS,
-      generationConfig: { temperature: 0.25, maxOutputTokens: 1024 },
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: 320,
+        thinkingConfig: { thinkingBudget: 0 },
+      },
     });
 
     const parts = data?.candidates?.[0]?.content?.parts || [];
     const fnPart = parts.find((p) => p.functionCall);
 
+    _auriThinking = false;
+    _auriLiveTranscript = '';
+
     if (fnPart && fnPart.functionCall) {
+      _auriHistory.push({ role: 'model', parts: [{ text: `Executing ${fnPart.functionCall.name}.` }] });
       _dispatchGeminiFunctionCall(fnPart.functionCall);
-      _auriSessionActive = false;
       _updateAuriPillUi();
+      _renderAuriFloatingHud();
       return;
     }
 
-    const reply = parts.map((p) => p.text || '').join(' ').trim() || 'Done.';
-    _auriSpeakText(reply, s.auri_voice || 'Charon', s.auri_voice_speed || 1.0);
-  } catch (err) {
-    const errMsg = err?.message || 'Gemini API error';
-    showToast(`AI Error: ${errMsg}`, 'err');
-    _auriSpeakText(`Sorry ${owner}, Gemini returned an error: ${errMsg}`, s.auri_voice || 'Charon', s.auri_voice_speed || 1.0);
-  } finally {
-    _auriSessionActive = false;
+    const reply = parts.map((p) => p.text || '').join(' ').trim() || 'Got it.';
+    _auriHistory.push({ role: 'model', parts: [{ text: reply }] });
+    _auriLastReply = reply;
     _updateAuriPillUi();
+    _renderAuriFloatingHud();
+
+    // Speak reply, then automatically resume listening for the next conversational turn!
+    _auriSpeakText(reply, voiceName, voiceSpeed, () => {
+      if (_auriSessionActive && !_auriAwaitingConfirm) {
+        _startContinuousMicLoop();
+      }
+    });
+  } catch (err) {
+    _auriThinking = false;
+    const errMsg = err?.message || 'Gemini API error';
+    _auriLastReply = `Error: ${errMsg}`;
+    showToast(`AI Error: ${errMsg}`, 'err');
+    _updateAuriPillUi();
+    _renderAuriFloatingHud();
+    _auriSpeakText(`Sorry ${owner}, I hit an error.`, voiceName, voiceSpeed, () => {
+      if (_auriSessionActive && !_auriAwaitingConfirm) _startContinuousMicLoop();
+    });
   }
 }
 
