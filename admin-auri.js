@@ -1,15 +1,15 @@
 // ============================================================================
-// SCRIMZONE ADMIN MODULE — AURI AI (VOICE ASSISTANT + HANDS-FREE VOICE CONFIRM)
-// Features:
-//  1. Google AI Key Card (Masked key badge, Paste NEW key, Test Connection,
-//     Activate / Deactivate AURI)
-//  2. Voice & Owner Card:
-//     - Live Model & AURI Voice Selector + Owner Name
-//     - 5 Granular Page Access Scopes + PII Masking Toggle (Hide Emails/Phones)
-//     - Safe Voice Control Mode (Voice Actions with Hands-Free Voice Confirmation:
-//       AURI opens Confirmation Popup, asks aloud, auto-listens for "Confirm"
-//       or "Cancel", and executes safely)
-//     - Speaking Speed Slider + Ctrl+Space Quick Shortcut + Test Voice
+// SCRIMZONE ADMIN MODULE — AI VOICE ASSISTANT (GEMINI FUNCTION CALLING +
+// HANDS-FREE VOICE CONFIRMATION ENGINE)
+// True Full Control:
+//  - Understands natural voice in English, Marathi, or Hinglish (e.g.
+//    "Create a BGMI Solo tournament tonight at 9 PM with 20 rupees entry and 500 prize",
+//    "Send notification match room ID is updated", "Update room ID 12345 password 999 for match 1",
+//    "Approve deposit 2", "Reject withdrawal 1", "Add 100 bonus coins to Rahul",
+//    "Turn on maintenance mode", "Cancel tournament 2", "Ban user xyz")
+//  - Uses Gemini Native Function Calling (tools) so ANY phrasing works!
+//  - Every write/create/edit/delete action opens a visual Confirmation Popup,
+//    asks aloud, and listens hands-free for "Confirm" / "Yes" / "Ho" or "Cancel".
 // ============================================================================
 
 let _auriDraft = null;
@@ -35,12 +35,12 @@ function _initAuriDraft(forceReset = false) {
   if (!_auriDraft || forceReset) {
     _auriDraft = {
       auri_enabled: Boolean(s.auri_enabled),
+      auri_assistant_name: s.auri_assistant_name || 'AI',
       auri_api_key: s.auri_api_key || '',
       auri_new_key_input: '',
-      auri_model: s.auri_model || 'gemini-2.5-flash-native-audio-preview-12-2025',
-      auri_voice: s.auri_voice || 'Aoede',
-      auri_assistant_name: s.auri_assistant_name || 'AURI AI',
-      auri_owner_name: s.auri_owner_name || state.profile?.full_name || 'Kiran',
+      auri_model: s.auri_model || 'gemini-2.5-flash',
+      auri_voice: s.auri_voice || 'Charon',
+      auri_owner_name: s.auri_owner_name || state.profile?.full_name || 'Admin',
       auri_page_access: s.auri_page_access || 'all_pages',
       auri_mask_pii: Boolean(s.auri_mask_pii),
       auri_voice_actions_enabled: s.auri_voice_actions_enabled !== false,
@@ -51,17 +51,18 @@ function _initAuriDraft(forceReset = false) {
   return _auriDraft;
 }
 
-// ==================== MAIN AURI AI CONFIGURATION PAGE ====================
+// ==================== MAIN AI VOICE ASSISTANT CONFIGURATION PAGE ====================
 function renderAuriAiPage(el) {
   if (!state.isSuperAdmin) {
-    el.innerHTML = `<div class="panel-card" style="text-align:center;padding:40px;color:#dc2626;font-weight:800;">Super Admin access required for AURI AI.</div>`;
+    el.innerHTML = `<div class="panel-card" style="text-align:center;padding:40px;color:#dc2626;font-weight:800;">Super Admin access required for AI Voice Assistant.</div>`;
     return;
   }
 
   const d = _initAuriDraft(false);
+  const botName = (d.auri_assistant_name || 'AI').trim();
 
   document.getElementById('topIcon').innerHTML = SZ_SVG.mic;
-  document.getElementById('topTitle').textContent = (d.auri_assistant_name || 'AURI AI').toUpperCase();
+  document.getElementById('topTitle').textContent = botName.toUpperCase();
   document.getElementById('topSub').textContent = 'VOICE ASSISTANT CONFIGURATION';
 
   const maskedKey = _maskGeminiKey(d.auri_api_key);
@@ -84,7 +85,7 @@ function renderAuriAiPage(el) {
             font-size:10px;font-weight:800;padding:4px 11px;border-radius:999px;
             background:${d.auri_enabled ? '#dcfce7' : '#f1f5f9'};
             color:${d.auri_enabled ? '#15803d' : '#64748b'};
-          ">${d.auri_enabled ? '● AURI ACTIVE' : '○ AURI INACTIVE'}</span>
+          ">${d.auri_enabled ? `● ${esc(botName.toUpperCase())} ACTIVE` : `○ ${esc(botName.toUpperCase())} INACTIVE`}</span>
         </div>
 
         <div style="margin-bottom:12px;">
@@ -132,7 +133,7 @@ function renderAuriAiPage(el) {
               style="padding:9px 16px;background:linear-gradient(135deg,#ef4444,#dc2626);box-shadow:0 4px 10px rgba(239,68,68,0.24);display:inline-flex;align-items:center;gap:7px;"
               onclick="toggleAuriActivation(false)"
             >
-              ✕ Deactivate AURI
+              ✕ Deactivate ${esc(botName)}
             </button>
           ` : `
             <button
@@ -141,33 +142,33 @@ function renderAuriAiPage(el) {
               style="padding:9px 16px;background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 4px 10px rgba(16,185,129,0.24);display:inline-flex;align-items:center;gap:7px;"
               onclick="toggleAuriActivation(true)"
             >
-              ✓ Activate AURI
+              ✓ Activate ${esc(botName)}
             </button>
           `}
         </div>
       </div>
 
-      <!-- ==================== CARD 2: VOICE, ACCESS & SAFE CONTROL ==================== -->
+      <!-- ==================== CARD 2: VOICE, PAGE ACCESS & CONTROL ==================== -->
       <div class="panel-card" style="margin-bottom:0;padding:18px 20px;">
         <div style="display:flex;align-items:center;gap:11px;margin-bottom:16px;">
           <div style="width:34px;height:34px;border-radius:10px;background:#f3e8ff;color:#7c3aed;display:flex;align-items:center;justify-content:center;">${SZ_SVG.sliders}</div>
           <div>
             <div style="font-size:13.5px;font-weight:900;color:#1e1b4b;">Voice, Page Access &amp; Control</div>
-            <div style="font-size:10.5px;color:#94a3b8;font-weight:600;">How AURI speaks, what she sees, and hands-free voice confirmation</div>
+            <div style="font-size:10.5px;color:#94a3b8;font-weight:600;">How ${esc(botName)} speaks, what it sees, and hands-free voice confirmation</div>
           </div>
         </div>
 
         <div class="form-grid-2" style="margin-bottom:13px;">
           <div>
-            <label class="field-label">LIVE MODEL</label>
+            <label class="field-label">GEMINI MODEL</label>
             <select class="select-field" onchange="_auriDraft.auri_model=this.value">
-              <option value="gemini-2.5-flash-native-audio-preview-12-2025" ${d.auri_model === 'gemini-2.5-flash-native-audio-preview-12-2025' ? 'selected' : ''}>gemini-2.5-flash-live (recommended • free tier)</option>
-              <option value="gemini-2.0-flash-live-001" ${d.auri_model === 'gemini-2.0-flash-live-001' ? 'selected' : ''}>gemini-2.0-flash-live (fast fallback)</option>
+              <option value="gemini-2.5-flash" ${d.auri_model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash (recommended • free tier)</option>
+              <option value="gemini-2.0-flash" ${d.auri_model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash (fast fallback)</option>
             </select>
           </div>
 
           <div>
-            <label class="field-label">AURI VOICE</label>
+            <label class="field-label">ASSISTANT VOICE</label>
             <select class="select-field" onchange="_auriDraft.auri_voice=this.value">
               <option value="Aoede" ${d.auri_voice === 'Aoede' ? 'selected' : ''}>Aoede — warm female (recommended)</option>
               <option value="Kore" ${d.auri_voice === 'Kore' ? 'selected' : ''}>Kore — crisp &amp; energetic female</option>
@@ -185,7 +186,7 @@ function renderAuriAiPage(el) {
               type="text"
               class="input-field"
               value="${esc(d.auri_assistant_name)}"
-              placeholder="e.g. ScrimZone AI, Jarvis, AURI"
+              placeholder="e.g. ScrimZone AI, Jarvis, AI"
               oninput="_auriDraft.auri_assistant_name=this.value"
             />
             <div style="font-size:10px;color:#94a3b8;font-weight:600;margin-top:4px;">Shown in sidebar, topbar &amp; voice greeting</div>
@@ -211,7 +212,7 @@ function renderAuriAiPage(el) {
               <option value="finance_only" ${d.auri_page_access === 'finance_only' ? 'selected' : ''}>Finance &amp; Payouts only (Deposits &amp; Withdrawals)</option>
               <option value="tournaments_support" ${d.auri_page_access === 'tournaments_support' ? 'selected' : ''}>Tournaments &amp; Support only (No finance data)</option>
             </select>
-            <div style="font-size:10px;color:#94a3b8;font-weight:600;margin-top:4px;">Controls which modules AURI can read and respond about</div>
+            <div style="font-size:10px;color:#94a3b8;font-weight:600;margin-top:4px;">Controls which modules the assistant can read</div>
           </div>
         </div>
 
@@ -220,13 +221,16 @@ function renderAuriAiPage(el) {
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
             <div>
               <div style="display:flex;align-items:center;gap:7px;">
-                <span style="font-size:12.5px;font-weight:800;color:#1e1b4b;">Safe Voice Full Control (Hands-Free Voice Confirmation)</span>
+                <span style="font-size:12.5px;font-weight:800;color:#1e1b4b;">Safe Voice Full Control (AI Function Calling + Hands-Free Confirmation)</span>
                 <span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:999px;background:${d.auri_voice_actions_enabled ? '#dcfce7' : '#f1f5f9'};color:${d.auri_voice_actions_enabled ? '#15803d' : '#64748b'};">
                   ${d.auri_voice_actions_enabled ? 'ENABLED' : 'READ-ONLY'}
                 </span>
               </div>
-              <div style="font-size:10.5px;color:#64748b;font-weight:600;margin-top:2px;">
-                Say <em>"Approve deposit 2"</em>, <em>"Reject withdrawal 1"</em>, <em>"Cancel tournament 3"</em>, or <em>"Ban user Rahul"</em> — AURI opens a confirmation popup, asks aloud, and listens for your <strong>"Confirm"</strong> or <strong>"Cancel"</strong> voice reply.
+              <div style="font-size:10.5px;color:#64748b;font-weight:600;margin-top:3px;line-height:1.45;">
+                Speak naturally in English, Marathi, or Hinglish:<br/>
+                • <em>"Create a BGMI Solo tournament tonight at 9 PM with 20 rupees entry and 500 prize pool"</em><br/>
+                • <em>"Send notification Match room ID and password updated"</em> • <em>"Update room ID 12345 password 999 for match 1"</em><br/>
+                • <em>"Approve deposit 1"</em> • <em>"Reject withdrawal 1"</em> • <em>"Add 50 bonus coins to Rahul"</em> • <em>"Cancel tournament 1"</em>
               </div>
             </div>
             <input type="checkbox" ${d.auri_voice_actions_enabled ? 'checked' : ''} onchange="_auriDraft.auri_voice_actions_enabled=this.checked;renderPage()" style="width:17px;height:17px;accent-color:#7c3aed;cursor:pointer;flex-shrink:0;" />
@@ -327,12 +331,12 @@ async function testAuriGeminiConnection() {
   }
 }
 
-// ==================== ACTIVATE / DEACTIVATE AURI ====================
+// ==================== ACTIVATE / DEACTIVATE ====================
 async function toggleAuriActivation(nextEnabled) {
   const d = _initAuriDraft(false);
   const effectiveKey = (d.auri_new_key_input || d.auri_api_key || '').trim();
   if (nextEnabled && !effectiveKey) {
-    return showToast('Add and save a valid Gemini API Key before activating AURI.', 'err');
+    return showToast('Add and save a valid Gemini API Key before activating.', 'err');
   }
   d.auri_enabled = nextEnabled;
   if (!nextEnabled && _auriSessionActive) {
@@ -341,14 +345,14 @@ async function toggleAuriActivation(nextEnabled) {
   await saveAuriConfiguration();
 }
 
-// ==================== SAVE AURI CONFIGURATION ====================
+// ==================== SAVE CONFIGURATION ====================
 async function saveAuriConfiguration() {
   if (_auriSaving || !state.isSuperAdmin) return;
   const d = _initAuriDraft(false);
   const finalKey = (d.auri_new_key_input || d.auri_api_key || '').trim();
 
   if (d.auri_enabled && !finalKey) {
-    return showToast('Gemini API Key is required to keep AURI active.', 'err');
+    return showToast('Gemini API Key is required to keep assistant active.', 'err');
   }
 
   _auriSaving = true;
@@ -357,11 +361,11 @@ async function saveAuriConfiguration() {
   const payload = {
     id: 1,
     auri_enabled: Boolean(d.auri_enabled),
+    auri_assistant_name: (d.auri_assistant_name || 'AI').trim(),
     auri_api_key: finalKey,
-    auri_model: d.auri_model || 'gemini-2.5-flash-native-audio-preview-12-2025',
-    auri_voice: d.auri_voice || 'Aoede',
-    auri_assistant_name: (d.auri_assistant_name || 'AURI AI').trim(),
-    auri_owner_name: (d.auri_owner_name || 'Kiran').trim(),
+    auri_model: d.auri_model || 'gemini-2.5-flash',
+    auri_voice: d.auri_voice || 'Charon',
+    auri_owner_name: (d.auri_owner_name || 'Admin').trim(),
     auri_page_access: d.auri_page_access || 'all_pages',
     auri_mask_pii: Boolean(d.auri_mask_pii),
     auri_voice_actions_enabled: Boolean(d.auri_voice_actions_enabled),
@@ -376,11 +380,11 @@ async function saveAuriConfiguration() {
     state.settings = { ...(state.settings || {}), ...payload };
     d.auri_api_key = finalKey;
     d.auri_new_key_input = '';
-    showToast(payload.auri_enabled ? 'AURI AI saved & active!' : 'AURI AI settings saved.');
-    logActivity('settings', `Updated AURI AI config (${payload.auri_enabled ? 'Active' : 'Inactive'})`, 'AURI AI');
+    showToast(payload.auri_enabled ? `${payload.auri_assistant_name} saved & active!` : 'Assistant settings saved.');
+    logActivity('settings', `Updated Voice Assistant config (${payload.auri_enabled ? 'Active' : 'Inactive'})`, 'Voice Assistant');
     renderPage();
   } catch (err) {
-    showToast(err.message || 'Failed to save AURI settings. Run the AURI SQL first.', 'err');
+    showToast(err.message || 'Failed to save settings. Run the SQL first.', 'err');
   } finally {
     _auriSaving = false;
     renderPage();
@@ -390,18 +394,18 @@ async function saveAuriConfiguration() {
 // ==================== TEST VOICE PREVIEW ====================
 function testAuriVoicePreview() {
   const d = _initAuriDraft(false);
-  const owner = (d.auri_owner_name || 'Kiran').trim();
+  const botName = (d.auri_assistant_name || 'AI').trim();
+  const owner = (d.auri_owner_name || 'Admin').trim();
   const pendingDeps = (state.deposits || []).filter((x) => String(x.status || '').toLowerCase() === 'pending').length;
   const pendingWds = (state.withdrawals || []).filter((x) => String(x.status || '').toLowerCase() === 'pending').length;
   const openTickets = (state.supportTickets || []).filter((x) => ['open', 'in_progress', 'waiting_user'].includes(String(x.status || '').toLowerCase())).length;
 
-  const botName = (d.auri_assistant_name || 'AURI').trim();
   const sampleText = `Hello ${owner}! I am ${botName}, your ScrimZone assistant using the ${d.auri_voice} voice profile. Right now you have ${pendingDeps} pending deposits, ${pendingWds} pending withdrawals, and ${openTickets} active support tickets.`;
   _auriSpeakText(sampleText, d.auri_voice, d.auri_voice_speed);
-  showToast(`Playing AURI (${d.auri_voice}) voice preview...`);
+  showToast(`Playing ${botName} (${d.auri_voice}) voice preview...`);
 }
 
-function _auriSpeakText(text, voicePref = 'Aoede', rate = 1.0, onDoneCallback = null) {
+function _auriSpeakText(text, voicePref = 'Charon', rate = 1.0, onDoneCallback = null) {
   if (!('speechSynthesis' in window)) {
     if (typeof onDoneCallback === 'function') onDoneCallback();
     return;
@@ -438,8 +442,8 @@ function _auriSpeakText(text, voicePref = 'Aoede', rate = 1.0, onDoneCallback = 
 
 // ==================== TOPBAR LIVE VOICE COPILOT PILL ====================
 function renderAuriTopbarPill() {
+  const botName = (state.settings?.auri_assistant_name || 'AI').trim();
   const active = _auriSessionActive || _auriAwaitingConfirm;
-  const botName = (state.settings?.auri_assistant_name || 'AURI').trim();
   const label = _auriAwaitingConfirm
     ? 'Say Confirm / Cancel'
     : _auriSpeaking
@@ -453,7 +457,7 @@ function renderAuriTopbarPill() {
       id="auriTopbarPillBtn"
       type="button"
       onclick="toggleAuriVoiceSession()"
-      title="Talk to AURI AI (Ctrl+Space)"
+      title="Talk to ${esc(botName)} (Ctrl+Space)"
       style="
         display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;cursor:pointer;
         font-size:11px;font-weight:800;border:1px solid ${active ? '#8b5cf6' : '#ddd6fe'};
@@ -463,7 +467,7 @@ function renderAuriTopbarPill() {
       "
     >
       <span style="display:inline-flex;">${SZ_SVG.mic}</span>
-      <span>${label}</span>
+      <span>${esc(label)}</span>
     </button>
   `;
 }
@@ -471,8 +475,8 @@ function renderAuriTopbarPill() {
 function _updateAuriPillUi() {
   const btn = document.getElementById('auriTopbarPillBtn');
   if (!btn) return;
+  const botName = (state.settings?.auri_assistant_name || 'AI').trim();
   const active = _auriSessionActive || _auriAwaitingConfirm;
-  const botName = (state.settings?.auri_assistant_name || 'AURI').trim();
   const label = _auriAwaitingConfirm
     ? 'Say Confirm / Cancel'
     : _auriSpeaking
@@ -480,7 +484,7 @@ function _updateAuriPillUi() {
       : _auriListening
         ? 'Listening...'
         : `Ask ${botName}`;
-  btn.innerHTML = `<span style="display:inline-flex;">${SZ_SVG.mic}</span><span>${label}</span>`;
+  btn.innerHTML = `<span style="display:inline-flex;">${SZ_SVG.mic}</span><span>${esc(label)}</span>`;
   btn.style.background = active ? 'linear-gradient(135deg,#7c3aed,#6366f1)' : '#f5f3ff';
   btn.style.color = active ? '#fff' : '#6d28d9';
 }
@@ -501,9 +505,15 @@ function _buildAuriScopedSnapshot() {
     .reduce((acc, w) => acc + (Number(w.amount) || 0), 0);
 
   const summary = {
-    owner_name: s.auri_owner_name || 'Kiran',
+    owner_name: s.auri_owner_name || 'Admin',
+    current_date_iso: new Date().toISOString(),
     current_open_tab: state.activePage,
     access_scope: access,
+    available_game_modes: (state.gameModes || []).map((m) => ({
+      id: m.id,
+      title: m.title || m.name,
+      game: m.game_title || '',
+    })),
     kpis: {
       total_registered_users: (state.profiles || []).length,
       banned_users: (state.profiles || []).filter((p) => p.is_banned).length,
@@ -542,10 +552,12 @@ function _buildAuriScopedSnapshot() {
   if (access === 'all_pages' || access === 'tournaments_support') {
     const liveTours = (state.tournaments || []).filter((t) => ['upcoming', 'live', 'ongoing'].includes(String(t.status || '').toLowerCase()));
     const openTickets = (state.supportTickets || []).filter((t) => ['open', 'in_progress', 'waiting_user'].includes(String(t.status || '').toLowerCase()));
-    summary.tournaments = liveTours.slice(0, 6).map((t) => ({
+    summary.tournaments = liveTours.slice(0, 8).map((t) => ({
       num: getAutoId(t, state.tournaments),
       title: t.title,
       status: t.status,
+      entry_fee: t.entry_fee,
+      prize_pool: t.prize_pool,
       slots: `${t.joined_count || 0}/${t.max_slots || 0}`,
     }));
     summary.open_tickets = openTickets.slice(0, 5).map((t) => ({
@@ -558,9 +570,162 @@ function _buildAuriScopedSnapshot() {
   return summary;
 }
 
+// ==================== GEMINI FUNCTION CALLING TOOL DECLARATIONS ====================
+const AURI_GEMINI_TOOLS = [
+  {
+    functionDeclarations: [
+      {
+        name: 'navigate_page',
+        description: 'Open or switch to a specific page/tab in the ScrimZone Admin Panel.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            page_id: {
+              type: 'STRING',
+              enum: [
+                'dashboard', 'banners', 'game-cards', 'game-modes', 'rewards',
+                'tournaments', 'tournament-mgmt', 'leaderboard', 'users',
+                'community', 'notifications', 'deposits', 'withdrawals',
+                'transactions', 'support', 'settings', 'auri-ai',
+                'staff-control', 'staff-activity', 'security'
+              ],
+            },
+          },
+          required: ['page_id'],
+        },
+      },
+      {
+        name: 'create_tournament',
+        description: 'Create a new tournament / match in ScrimZone.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            title: { type: 'STRING', description: 'Tournament title e.g. BGMI Evening Solo Cup' },
+            game_mode_name: { type: 'STRING', description: 'Game or mode name e.g. BGMI, Free Fire, Solo, Squad' },
+            match_type: { type: 'STRING', enum: ['Solo', 'Duo', 'Squad'], description: 'Team format' },
+            map_name: { type: 'STRING', description: 'Map name e.g. Erangel, Bermuda, Livik' },
+            entry_fee: { type: 'NUMBER', description: 'Entry fee in INR (0 for free match)' },
+            prize_pool: { type: 'NUMBER', description: 'Total prize pool in INR' },
+            per_kill: { type: 'NUMBER', description: 'Per kill reward in INR' },
+            max_slots: { type: 'NUMBER', description: 'Maximum player/team slots e.g. 48 or 100' },
+            match_date: { type: 'STRING', description: 'YYYY-MM-DD date string (default today)' },
+            match_time: { type: 'STRING', description: 'HH:MM 24-hour time string e.g. 21:00' },
+          },
+          required: ['title'],
+        },
+      },
+      {
+        name: 'update_tournament_room',
+        description: 'Set or update Room ID and Room Password for an existing tournament.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            tournament_num: { type: 'NUMBER', description: 'Tournament # number or 1 for latest upcoming match' },
+            tournament_title: { type: 'STRING', description: 'Partial title if number not given' },
+            room_id: { type: 'STRING', description: 'Custom Room ID' },
+            room_password: { type: 'STRING', description: 'Custom Room Password' },
+          },
+          required: ['room_id', 'room_password'],
+        },
+      },
+      {
+        name: 'cancel_tournament',
+        description: 'Cancel an active or upcoming tournament and auto-refund all joined players.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            tournament_num: { type: 'NUMBER', description: 'Tournament # number' },
+            tournament_title: { type: 'STRING', description: 'Partial title if number not given' },
+            reason: { type: 'STRING', description: 'Reason for cancellation' },
+          },
+        },
+      },
+      {
+        name: 'send_notification',
+        description: 'Send a global push/in-app notification alert to all ScrimZone players.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            title: { type: 'STRING', description: 'Notification headline' },
+            message: { type: 'STRING', description: 'Notification body message' },
+            type: { type: 'STRING', enum: ['general', 'tournament', 'wallet', 'offer'] },
+          },
+          required: ['title', 'message'],
+        },
+      },
+      {
+        name: 'review_deposit',
+        description: 'Approve or reject a pending player deposit request.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            deposit_num: { type: 'NUMBER', description: 'Deposit # number (defaults to latest pending)' },
+            action: { type: 'STRING', enum: ['approve', 'reject'] },
+            note: { type: 'STRING', description: 'Optional note or rejection reason' },
+          },
+          required: ['action'],
+        },
+      },
+      {
+        name: 'review_withdrawal',
+        description: 'Approve or reject & refund a pending player withdrawal request.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            withdrawal_num: { type: 'NUMBER', description: 'Withdrawal # number (defaults to latest pending)' },
+            action: { type: 'STRING', enum: ['approve', 'reject'] },
+            note: { type: 'STRING', description: 'Optional note or rejection reason' },
+          },
+          required: ['action'],
+        },
+      },
+      {
+        name: 'adjust_user_wallet',
+        description: 'Add or deduct coins in a player wallet (deposit, bonus, or winning coins).',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            user_query: { type: 'STRING', description: 'Player name or email' },
+            wallet_type: { type: 'STRING', enum: ['deposited_coins', 'bonus_coins', 'winning_coins'] },
+            amount: { type: 'NUMBER', description: 'Positive to add, negative to deduct' },
+            reason: { type: 'STRING', description: 'Reason for wallet adjustment' },
+          },
+          required: ['user_query', 'amount'],
+        },
+      },
+      {
+        name: 'set_user_ban',
+        description: 'Ban or unban a player account by name or email.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            user_query: { type: 'STRING', description: 'Player name or email' },
+            ban: { type: 'BOOLEAN', description: 'true to ban, false to unban' },
+            reason: { type: 'STRING', description: 'Reason for ban/unban' },
+          },
+          required: ['user_query', 'ban'],
+        },
+      },
+      {
+        name: 'toggle_maintenance_mode',
+        description: 'Turn global platform Maintenance Mode ON or OFF.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            enabled: { type: 'BOOLEAN', description: 'true to turn Maintenance Mode ON, false for OFF' },
+            message: { type: 'STRING', description: 'Optional maintenance message shown to users' },
+          },
+          required: ['enabled'],
+        },
+      },
+    ],
+  },
+];
+
 // ==================== HANDS-FREE VOICE CONFIRMATION ENGINE ====================
 function _triggerAuriVoiceConfirmation(actionPlan) {
   const s = state.settings || {};
+  const botName = (s.auri_assistant_name || 'AI').trim();
   _auriPendingAction = actionPlan;
   _auriAwaitingConfirm = true;
   _updateAuriPillUi();
@@ -570,14 +735,14 @@ function _triggerAuriVoiceConfirmation(actionPlan) {
     if (_auriAwaitingConfirm) {
       cancelAuriPendingAction(true);
     }
-  }, 18000);
+  }, 20000);
 
   openCustomModal(`
     <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #f1f5f9;background:#fff;">
       <div style="display:flex;align-items:center;gap:10px;">
         <div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#6366f1);color:#fff;display:flex;align-items:center;justify-content:center;">${SZ_SVG.mic}</div>
         <div>
-          <div style="font-size:14px;font-weight:900;color:#1e1b4b;">AURI Voice Action Confirmation</div>
+          <div style="font-size:14px;font-weight:900;color:#1e1b4b;">${esc(botName)} Action Confirmation</div>
           <div style="font-size:10.5px;color:#7c3aed;font-weight:700;">🎙️ Say "Confirm" / "Yes" to execute or "Cancel" / "No"</div>
         </div>
       </div>
@@ -588,7 +753,7 @@ function _triggerAuriVoiceConfirmation(actionPlan) {
       <div style="padding:13px 15px;border-radius:12px;background:#faf8ff;border:1.5px solid #ddd6fe;">
         <div style="font-size:10px;font-weight:900;color:#7c3aed;letter-spacing:0.5px;">${esc(actionPlan.badge)}</div>
         <div style="font-size:15px;font-weight:900;color:#1e1b4b;margin-top:4px;">${esc(actionPlan.title)}</div>
-        <div style="font-size:12px;color:#475569;font-weight:600;margin-top:4px;">${esc(actionPlan.detail)}</div>
+        <div style="font-size:12px;color:#475569;font-weight:600;margin-top:4px;line-height:1.45;">${esc(actionPlan.detail)}</div>
       </div>
 
       <div id="auriConfirmListenBanner" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:9px;background:#f3e8ff;color:#6d28d9;font-size:11.5px;font-weight:800;">
@@ -606,8 +771,7 @@ function _triggerAuriVoiceConfirmation(actionPlan) {
     </div>
   `);
 
-  // Speak confirmation question, then automatically start listening for "Confirm" or "Cancel"
-  _auriSpeakText(actionPlan.spokenPrompt, s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0, () => {
+  _auriSpeakText(actionPlan.spokenPrompt, s.auri_voice || 'Charon', s.auri_voice_speed || 1.0, () => {
     if (!_auriAwaitingConfirm) return;
     const banner = document.getElementById('auriConfirmListenBanner');
     if (banner) {
@@ -677,7 +841,7 @@ function cancelAuriPendingAction(timedOut = false) {
   closeModal();
   _auriSpeakText(
     timedOut ? 'Confirmation timed out. Action cancelled.' : 'Action cancelled.',
-    s.auri_voice || 'Aoede',
+    s.auri_voice || 'Charon',
     s.auri_voice_speed || 1.0
   );
   showToast('Voice action cancelled.');
@@ -709,64 +873,202 @@ async function executeAuriPendingAction() {
     const doneMsg = await plan.run();
     closeModal();
     showToast(doneMsg);
-    _auriSpeakText(doneMsg, s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
+    _auriSpeakText(doneMsg, s.auri_voice || 'Charon', s.auri_voice_speed || 1.0);
     await syncAllData(false);
   } catch (err) {
     closeModal();
     const errMsg = err?.message || 'Action failed.';
     showToast(errMsg, 'err');
-    _auriSpeakText(`Sorry, action failed. ${errMsg}`, s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
+    _auriSpeakText(`Sorry, action failed. ${errMsg}`, s.auri_voice || 'Charon', s.auri_voice_speed || 1.0);
   }
 }
 
-// ==================== VOICE INTENT PARSER (ACTIONS + NAVIGATION) ====================
-function _tryParseAuriVoiceCommand(qLow) {
+// ==================== HANDLE GEMINI TOOL CALLS ====================
+function _dispatchGeminiFunctionCall(fnCall) {
   const s = state.settings || {};
+  const voiceName = s.auri_voice || 'Charon';
+  const voiceSpeed = s.auri_voice_speed || 1.0;
   const actionsAllowed = s.auri_voice_actions_enabled !== false;
+  const name = fnCall.name;
+  const args = fnCall.args || {};
 
-  // 1. Page Navigation Commands (Always allowed)
-  const navKeywords = [
-    { keys: ['dashboard'], id: 'dashboard', label: 'Dashboard' },
-    { keys: ['banners'], id: 'banners', label: 'Banners' },
-    { keys: ['game cards'], id: 'game-cards', label: 'Game Cards' },
-    { keys: ['game modes'], id: 'game-modes', label: 'Game Modes' },
-    { keys: ['rewards'], id: 'rewards', label: 'Rewards' },
-    { keys: ['tournament management'], id: 'tournament-mgmt', label: 'Tournament Management' },
-    { keys: ['tournaments', 'matches'], id: 'tournaments', label: 'Tournaments' },
-    { keys: ['leaderboard'], id: 'leaderboard', label: 'Leaderboard' },
-    { keys: ['users', 'players'], id: 'users', label: 'Users' },
-    { keys: ['community'], id: 'community', label: 'Live Community' },
-    { keys: ['notifications'], id: 'notifications', label: 'Notifications' },
-    { keys: ['deposits'], id: 'deposits', label: 'Deposits' },
-    { keys: ['withdrawals', 'payouts'], id: 'withdrawals', label: 'Withdrawals' },
-    { keys: ['transactions', 'finance'], id: 'transactions', label: 'Transactions' },
-    { keys: ['support', 'tickets'], id: 'support', label: 'Support Tickets' },
-    { keys: ['app settings', 'settings'], id: 'settings', label: 'App Settings' },
-    { keys: ['staff control'], id: 'staff-control', label: 'Staff Control' },
-    { keys: ['staff activity'], id: 'staff-activity', label: 'Staff Activity' },
-  ];
-
-  for (const item of navKeywords) {
-    if (item.keys.some((k) => qLow.includes(`open ${k}`) || qLow.includes(`go to ${k}`) || qLow.includes(`show ${k}`))) {
-      navigate(item.id);
-      _auriSpeakText(`Opening ${item.label}.`, s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
-      return true;
-    }
+  if (name === 'navigate_page') {
+    const pageId = args.page_id || 'dashboard';
+    navigate(pageId);
+    const meta = (typeof MENU_ITEMS !== 'undefined' ? MENU_ITEMS : []).find((m) => m.id === pageId);
+    _auriSpeakText(`Opening ${meta?.label || pageId}.`, voiceName, voiceSpeed);
+    return true;
   }
 
-  if (!actionsAllowed) return false;
+  if (!actionsAllowed) {
+    _auriSpeakText('Voice actions are currently disabled in settings. Turn on Safe Voice Full Control to make changes.', voiceName, voiceSpeed);
+    return true;
+  }
 
-  // 2. Approve / Reject Deposit #N
-  if (qLow.includes('deposit') && (qLow.includes('approve') || qLow.includes('accept') || qLow.includes('reject'))) {
-    const isApprove = qLow.includes('approve') || qLow.includes('accept');
-    const m = qLow.match(/(\d+)/);
+  // 1. CREATE TOURNAMENT
+  if (name === 'create_tournament') {
+    const title = (args.title || 'ScrimZone Custom Match').trim();
+    const modeQuery = (args.game_mode_name || title).toLowerCase();
+    const matchedMode =
+      (state.gameModes || []).find((m) =>
+        `${m.title || ''} ${m.name || ''} ${m.game_title || ''}`.toLowerCase().includes(modeQuery)
+      ) || (state.gameModes || [])[0];
+
+    const entryFee = Math.max(0, Number(args.entry_fee ?? 0));
+    const prizePool = Math.max(0, Number(args.prize_pool ?? 0));
+    const perKill = Math.max(0, Number(args.per_kill ?? 0));
+    const maxSlots = Math.max(2, Number(args.max_slots ?? 48));
+    const matchType = ['Solo', 'Duo', 'Squad'].includes(args.match_type) ? args.match_type : 'Solo';
+    const mapName = (args.map_name || 'Erangel').trim();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const matchDate = args.match_date || todayIso;
+    const matchTime = args.match_time || '21:00';
+
+    navigate('tournaments');
+    _triggerAuriVoiceConfirmation({
+      badge: 'CREATE NEW TOURNAMENT',
+      title: `${title} (${matchType})`,
+      detail: `Mode: ${matchedMode?.title || matchedMode?.name || 'Default'} • Entry: ₹${entryFee} • Prize: ₹${prizePool} • Slots: ${maxSlots} • ${matchDate} at ${matchTime}`,
+      spokenPrompt: `Create tournament ${title}, ${matchType}, entry fee ${entryFee} rupees, prize pool ${prizePool} rupees, ${maxSlots} slots? Say Confirm or Cancel.`,
+      run: async () => {
+        const insertPayload = {
+          title,
+          game_mode_id: matchedMode?.id || null,
+          match_type: matchType,
+          map_name: mapName,
+          entry_fee: entryFee,
+          prize_pool: prizePool,
+          per_kill: perKill,
+          max_slots: maxSlots,
+          joined_count: 0,
+          match_date: matchDate,
+          match_time: matchTime,
+          status: 'upcoming',
+        };
+        const { error } = await sb.from('tournaments').insert(insertPayload);
+        if (error) throw error;
+        logActivity('tournament', `Voice AI created tournament "${title}"`, 'Tournaments');
+        return `Tournament ${title} has been created and published live.`;
+      },
+    });
+    return true;
+  }
+
+  // 2. UPDATE TOURNAMENT ROOM ID & PASSWORD
+  if (name === 'update_tournament_room') {
+    const activeTours = (state.tournaments || []).filter((t) => ['upcoming', 'live', 'ongoing'].includes(String(t.status || '').toLowerCase()));
+    let targetTour = null;
+    if (args.tournament_num) {
+      targetTour = activeTours.find((t) => getAutoId(t, state.tournaments) === Number(args.tournament_num)) || activeTours[Number(args.tournament_num) - 1];
+    } else if (args.tournament_title) {
+      const q = String(args.tournament_title).toLowerCase();
+      targetTour = activeTours.find((t) => (t.title || '').toLowerCase().includes(q));
+    } else {
+      targetTour = activeTours[0];
+    }
+
+    if (!targetTour) {
+      _auriSpeakText('No active or upcoming tournament was found to update.', voiceName, voiceSpeed);
+      return true;
+    }
+
+    const numId = getAutoId(targetTour, state.tournaments);
+    const roomId = String(args.room_id || '').trim();
+    const roomPass = String(args.room_password || '').trim();
+
+    navigate('tournaments');
+    _triggerAuriVoiceConfirmation({
+      badge: 'PUBLISH ROOM ID & PASSWORD',
+      title: `Update Room for #${numId} — ${targetTour.title}`,
+      detail: `Room ID: ${roomId} • Password: ${roomPass}`,
+      spokenPrompt: `Set Room ID ${roomId} and password ${roomPass} for ${targetTour.title}? Say Confirm or Cancel.`,
+      run: async () => {
+        const { error } = await sb
+          .from('tournaments')
+          .update({ room_id: roomId, room_password: roomPass })
+          .eq('id', targetTour.id);
+        if (error) throw error;
+        logActivity('tournament', `Voice AI updated room credentials for #${numId} (${targetTour.title})`, 'Tournaments');
+        return `Room ID and password updated for ${targetTour.title}.`;
+      },
+    });
+    return true;
+  }
+
+  // 3. CANCEL TOURNAMENT
+  if (name === 'cancel_tournament') {
+    const activeTours = (state.tournaments || []).filter((t) => ['upcoming', 'live', 'ongoing'].includes(String(t.status || '').toLowerCase()));
+    let targetTour = null;
+    if (args.tournament_num) {
+      targetTour = activeTours.find((t) => getAutoId(t, state.tournaments) === Number(args.tournament_num)) || activeTours[Number(args.tournament_num) - 1];
+    } else if (args.tournament_title) {
+      const q = String(args.tournament_title).toLowerCase();
+      targetTour = activeTours.find((t) => (t.title || '').toLowerCase().includes(q));
+    }
+
+    if (!targetTour) {
+      navigate('tournaments');
+      _auriSpeakText('Please mention which tournament number or title you want to cancel.', voiceName, voiceSpeed);
+      return true;
+    }
+
+    const numId = getAutoId(targetTour, state.tournaments);
+    navigate('tournaments');
+    _triggerAuriVoiceConfirmation({
+      badge: 'CANCEL TOURNAMENT & AUTO-REFUND',
+      title: `Cancel #${numId} — ${targetTour.title}`,
+      detail: `Joined players (${targetTour.joined_count || 0}) will be refunded automatically.`,
+      spokenPrompt: `Cancel tournament ${targetTour.title} and refund all joined players? Say Confirm or Cancel.`,
+      run: async () => {
+        const { error } = await sb.rpc('cancel_tournament_custom', {
+          p_tournament_id: targetTour.id,
+          p_reason: args.reason || 'Cancelled via Voice Assistant',
+        });
+        if (error) throw error;
+        logActivity('tournament', `Voice AI cancelled tournament #${numId} (${targetTour.title})`, 'Tournaments');
+        return `Tournament ${targetTour.title} cancelled and entry fees refunded.`;
+      },
+    });
+    return true;
+  }
+
+  // 4. SEND GLOBAL NOTIFICATION
+  if (name === 'send_notification') {
+    const title = String(args.title || 'ScrimZone Alert').trim();
+    const message = String(args.message || '').trim();
+    const nType = args.type || 'general';
+
+    navigate('notifications');
+    _triggerAuriVoiceConfirmation({
+      badge: 'SEND GLOBAL PLAYER NOTIFICATION',
+      title,
+      detail: message,
+      spokenPrompt: `Send notification titled ${title} to all players? Say Confirm or Cancel.`,
+      run: async () => {
+        const { error } = await sb.from('notifications').insert({
+          title,
+          message,
+          type: nType,
+          created_by: state.session?.user?.id || null,
+        });
+        if (error) throw error;
+        logActivity('notification', `Voice AI sent notification: ${title}`, 'Notifications');
+        return `Notification sent to all players.`;
+      },
+    });
+    return true;
+  }
+
+  // 5. REVIEW DEPOSIT
+  if (name === 'review_deposit') {
+    const isApprove = args.action !== 'reject';
     const pendingDeps = (state.deposits || []).filter((d) => String(d.status || '').toLowerCase() === 'pending');
-    const targetDep = m
-      ? pendingDeps.find((d) => getAutoId(d, state.deposits) === parseInt(m[1], 10)) || pendingDeps[parseInt(m[1], 10) - 1]
+    const targetDep = args.deposit_num
+      ? pendingDeps.find((d) => getAutoId(d, state.deposits) === Number(args.deposit_num)) || pendingDeps[Number(args.deposit_num) - 1]
       : pendingDeps[0];
 
     if (!targetDep) {
-      _auriSpeakText('No matching pending deposit request was found.', s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
+      _auriSpeakText('No matching pending deposit request found.', voiceName, voiceSpeed);
       return true;
     }
 
@@ -784,27 +1086,26 @@ function _tryParseAuriVoiceCommand(qLow) {
         const { error } = await sb.rpc('admin_review_deposit_v2', {
           p_deposit_id: targetDep.id,
           p_action: isApprove ? 'approve' : 'reject',
-          p_note: isApprove ? 'Approved via AURI Voice' : 'Rejected via AURI Voice',
+          p_note: args.note || (isApprove ? 'Approved via Voice AI' : 'Rejected via Voice AI'),
         });
         if (error) throw error;
-        logActivity('deposit', `AURI Voice ${isApprove ? 'approved' : 'rejected'} deposit #${numId} (₹${targetDep.amount})`, 'Deposits');
+        logActivity('deposit', `Voice AI ${isApprove ? 'approved' : 'rejected'} deposit #${numId} (₹${targetDep.amount})`, 'Deposits');
         return `Deposit number ${numId} of ${targetDep.amount} rupees ${isApprove ? 'approved' : 'rejected'}.`;
       },
     });
     return true;
   }
 
-  // 3. Approve / Reject Withdrawal #N
-  if ((qLow.includes('withdrawal') || qLow.includes('payout')) && (qLow.includes('approve') || qLow.includes('accept') || qLow.includes('reject'))) {
-    const isApprove = qLow.includes('approve') || qLow.includes('accept');
-    const m = qLow.match(/(\d+)/);
+  // 6. REVIEW WITHDRAWAL
+  if (name === 'review_withdrawal') {
+    const isApprove = args.action !== 'reject';
     const pendingWds = (state.withdrawals || []).filter((w) => String(w.status || '').toLowerCase() === 'pending');
-    const targetWd = m
-      ? pendingWds.find((w) => getAutoId(w, state.withdrawals) === parseInt(m[1], 10)) || pendingWds[parseInt(m[1], 10) - 1]
+    const targetWd = args.withdrawal_num
+      ? pendingWds.find((w) => getAutoId(w, state.withdrawals) === Number(args.withdrawal_num)) || pendingWds[Number(args.withdrawal_num) - 1]
       : pendingWds[0];
 
     if (!targetWd) {
-      _auriSpeakText('No matching pending withdrawal request was found.', s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
+      _auriSpeakText('No matching pending withdrawal request found.', voiceName, voiceSpeed);
       return true;
     }
 
@@ -822,86 +1123,109 @@ function _tryParseAuriVoiceCommand(qLow) {
         const { error } = await sb.rpc('admin_review_withdrawal', {
           p_withdrawal_id: targetWd.id,
           p_action: isApprove ? 'approve' : 'reject',
-          p_note: isApprove ? 'Approved via AURI Voice' : 'Rejected via AURI Voice',
+          p_note: args.note || (isApprove ? 'Approved via Voice AI' : 'Rejected via Voice AI'),
           p_refund_wallet: true,
         });
         if (error) throw error;
-        logActivity('withdrawal', `AURI Voice ${isApprove ? 'approved' : 'rejected'} withdrawal #${numId} (₹${targetWd.amount})`, 'Withdrawals');
+        logActivity('withdrawal', `Voice AI ${isApprove ? 'approved' : 'rejected'} withdrawal #${numId} (₹${targetWd.amount})`, 'Withdrawals');
         return `Withdrawal number ${numId} of ${targetWd.amount} rupees ${isApprove ? 'approved' : 'rejected and refunded'}.`;
       },
     });
     return true;
   }
 
-  // 4. Cancel Tournament #N
-  if (qLow.includes('cancel') && (qLow.includes('tournament') || qLow.includes('match'))) {
-    const m = qLow.match(/(\d+)/);
-    const activeTours = (state.tournaments || []).filter((t) => ['upcoming', 'live', 'ongoing'].includes(String(t.status || '').toLowerCase()));
-    const targetTour = m
-      ? activeTours.find((t) => getAutoId(t, state.tournaments) === parseInt(m[1], 10)) || activeTours[parseInt(m[1], 10) - 1]
-      : null;
-
-    if (!targetTour) {
-      navigate('tournaments');
-      _auriSpeakText('Please specify the tournament number, for example say Cancel tournament 1.', s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
+  // 7. ADJUST USER WALLET
+  if (name === 'adjust_user_wallet') {
+    const q = String(args.user_query || '').toLowerCase().trim();
+    const targetUser = (state.profiles || []).find((p) =>
+      (p.full_name || '').toLowerCase().includes(q) ||
+      (p.username || '').toLowerCase().includes(q) ||
+      (p.email || '').toLowerCase().includes(q)
+    );
+    if (!targetUser) {
+      _auriSpeakText(`I could not find any player matching ${args.user_query}.`, voiceName, voiceSpeed);
       return true;
     }
 
-    const numId = getAutoId(targetTour, state.tournaments);
-    navigate('tournaments');
+    const amt = Number(args.amount) || 0;
+    const wType = args.wallet_type || 'bonus_coins';
+    const uname = targetUser.full_name || targetUser.email || 'Player';
+
+    navigate('users');
     _triggerAuriVoiceConfirmation({
-      badge: 'CANCEL TOURNAMENT & AUTO-REFUND',
-      title: `Cancel Tournament #${numId} — ${targetTour.title}`,
-      detail: `All joined players (${targetTour.joined_count || 0}) will receive an automatic entry fee refund.`,
-      spokenPrompt: `Cancel tournament number ${numId}, ${targetTour.title}, and refund all joined players? Say Confirm or Cancel.`,
+      badge: amt >= 0 ? 'CREDIT PLAYER COINS' : 'DEDUCT PLAYER COINS',
+      title: `${amt >= 0 ? 'Add' : 'Deduct'} ₹${Math.abs(amt)} (${wType.replace('_', ' ')})`,
+      detail: `Player: ${uname} • Reason: ${args.reason || 'Voice AI adjustment'}`,
+      spokenPrompt: `${amt >= 0 ? 'Add' : 'Deduct'} ${Math.abs(amt)} rupees in ${wType.replace('_', ' ')} for ${uname}? Say Confirm or Cancel.`,
       run: async () => {
-        const { error } = await sb.rpc('cancel_tournament_custom', {
-          p_tournament_id: targetTour.id,
-          p_reason: 'Cancelled via AURI Voice Control',
-        });
+        const curVal = Number(targetUser[wType]) || 0;
+        const nextVal = Math.max(0, curVal + amt);
+        const { error } = await sb
+          .from('profiles')
+          .update({ [wType]: nextVal })
+          .eq('id', targetUser.id);
         if (error) throw error;
-        logActivity('tournament', `AURI Voice cancelled tournament #${numId} (${targetTour.title})`, 'Tournaments');
-        return `Tournament ${targetTour.title} cancelled and entry fees refunded.`;
+        logActivity('wallet', `Voice AI adjusted ${wType} by ₹${amt} for ${uname}`, 'Users');
+        return `Updated ${uname}'s wallet by ${amt} rupees.`;
       },
     });
     return true;
   }
 
-  // 5. Ban / Unban User by Name
-  if ((qLow.includes('ban ') || qLow.includes('unban ')) && (qLow.includes('user ') || qLow.includes('player '))) {
-    const isUnban = qLow.includes('unban ');
-    const nameMatch = qLow.match(/(?:user|player)\s+([a-z0-9@._ -]+)/);
-    const queryName = (nameMatch?.[1] || '').trim();
-    const targetUser = queryName
-      ? (state.profiles || []).find((p) =>
-          (p.full_name || '').toLowerCase().includes(queryName) ||
-          (p.username || '').toLowerCase().includes(queryName) ||
-          (p.email || '').toLowerCase().includes(queryName)
-        )
-      : null;
-
+  // 8. BAN / UNBAN USER
+  if (name === 'set_user_ban') {
+    const q = String(args.user_query || '').toLowerCase().trim();
+    const targetUser = (state.profiles || []).find((p) =>
+      (p.full_name || '').toLowerCase().includes(q) ||
+      (p.username || '').toLowerCase().includes(q) ||
+      (p.email || '').toLowerCase().includes(q)
+    );
     if (!targetUser) {
-      navigate('users');
-      _auriSpeakText(`I could not find a player matching ${queryName || 'that name'}.`, s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
+      _auriSpeakText(`I could not find any player matching ${args.user_query}.`, voiceName, voiceSpeed);
       return true;
     }
 
+    const shouldBan = Boolean(args.ban);
     const uname = targetUser.full_name || targetUser.email || 'Player';
+
     navigate('users');
     _triggerAuriVoiceConfirmation({
-      badge: isUnban ? 'UNBAN PLAYER ACCOUNT' : 'BAN PLAYER ACCOUNT',
-      title: `${isUnban ? 'Unban' : 'Ban'} Player — ${uname}`,
+      badge: shouldBan ? 'BAN PLAYER ACCOUNT' : 'UNBAN PLAYER ACCOUNT',
+      title: `${shouldBan ? 'Ban' : 'Unban'} — ${uname}`,
       detail: `Email: ${targetUser.email || '—'}`,
-      spokenPrompt: `${isUnban ? 'Unban' : 'Ban'} player ${uname}? Say Confirm or Cancel.`,
+      spokenPrompt: `${shouldBan ? 'Ban' : 'Unban'} player ${uname}? Say Confirm or Cancel.`,
       run: async () => {
         const { error } = await sb.rpc('admin_set_user_ban', {
           p_user_id: targetUser.id,
-          p_ban: !isUnban,
-          p_reason: isUnban ? 'Unbanned via AURI Voice' : 'Banned via AURI Voice',
+          p_ban: shouldBan,
+          p_reason: args.reason || (shouldBan ? 'Banned via Voice AI' : 'Unbanned via Voice AI'),
         });
         if (error) throw error;
-        logActivity('user', `AURI Voice ${isUnban ? 'unbanned' : 'banned'} ${uname}`, 'Users');
-        return `Player ${uname} has been ${isUnban ? 'unbanned' : 'banned'}.`;
+        logActivity('user', `Voice AI ${shouldBan ? 'banned' : 'unbanned'} ${uname}`, 'Users');
+        return `Player ${uname} has been ${shouldBan ? 'banned' : 'unbanned'}.`;
+      },
+    });
+    return true;
+  }
+
+  // 9. TOGGLE MAINTENANCE MODE
+  if (name === 'toggle_maintenance_mode') {
+    const enable = Boolean(args.enabled);
+    const msg = args.message || state.settings?.maintenance_message || 'Server under scheduled maintenance. Back in 30 mins.';
+
+    navigate('settings');
+    _triggerAuriVoiceConfirmation({
+      badge: 'GLOBAL MAINTENANCE MODE',
+      title: `Turn Maintenance Mode ${enable ? 'ON' : 'OFF'}`,
+      detail: enable ? `Players will see: "${msg}"` : 'Platform will reopen for all players immediately.',
+      spokenPrompt: `Turn Maintenance Mode ${enable ? 'ON' : 'OFF'}? Say Confirm or Cancel.`,
+      run: async () => {
+        const { error } = await sb
+          .from('app_settings')
+          .upsert({ id: 1, maintenance_mode: enable, maintenance_message: msg }, { onConflict: 'id' });
+        if (error) throw error;
+        logActivity('settings', `Voice AI turned Maintenance Mode ${enable ? 'ON' : 'OFF'}`, 'App Settings');
+        return `Maintenance Mode is now ${enable ? 'ON' : 'OFF'}.`;
       },
     });
     return true;
@@ -939,13 +1263,14 @@ function stopAuriVoiceSession() {
 
 async function startAuriVoiceSession() {
   const s = state.settings || {};
+  const botName = (s.auri_assistant_name || 'AI').trim();
   if (!state.isSuperAdmin || !s.auri_enabled || !s.auri_api_key) {
-    return showToast('Activate AURI AI with a valid Gemini API key first.', 'err');
+    return showToast('Activate the Voice Assistant with a valid Gemini API key first.', 'err');
   }
 
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    const q = prompt(`Ask AURI (${s.auri_owner_name || 'Admin'}):`);
+    const q = prompt(`Ask ${botName} (${s.auri_owner_name || 'Admin'}):`);
     if (q && q.trim()) await _handleAuriSpokenInput(q.trim());
     return;
   }
@@ -996,54 +1321,81 @@ async function startAuriVoiceSession() {
   }
 }
 
-async function _handleAuriSpokenInput(userQuestion) {
-  const qLow = userQuestion.toLowerCase().trim();
+// ==================== GEMINI AI REQUEST WITH FUNCTION CALLING + AUTO FALLBACK ====================
+async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
+  const candidates = [preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']
+    .filter((v, i, arr) => v && !v.includes('native-audio') && arr.indexOf(v) === i);
 
-  // First check if user spoke an Action or Navigation command
-  const handledAsCommand = _tryParseAuriVoiceCommand(qLow);
-  if (handledAsCommand) {
-    _auriSessionActive = false;
-    _updateAuriPillUi();
-    return;
+  let lastErr = null;
+  for (const modelName of candidates) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        lastErr = new Error(data?.error?.message || `HTTP ${res.status}`);
+        continue;
+      }
+      return data;
+    } catch (e) {
+      lastErr = e;
+    }
   }
+  throw lastErr || new Error('All Gemini models failed.');
+}
 
-  // Otherwise answer using Gemini AI with scoped live snapshot
+async function _handleAuriSpokenInput(userQuestion) {
   const s = state.settings || {};
   const apiKey = (s.auri_api_key || '').trim();
   if (!apiKey) return;
 
-  const owner = s.auri_owner_name || 'Kiran';
+  const botName = (s.auri_assistant_name || 'AI').trim();
+  const owner = s.auri_owner_name || 'Admin';
   const snapshot = _buildAuriScopedSnapshot();
 
   const sysPrompt =
-    `You are ${(s.auri_assistant_name || 'AURI').trim()}, a warm, concise voice assistant for ${owner}, the Super Admin of ScrimZone. ` +
-    `Answer in 1 to 3 short spoken sentences using the exact live numbers in the snapshot below. Never use markdown or bullet points.\n\n` +
+    `You are ${botName}, a smart, concise voice assistant for ${owner}, the Super Admin of ScrimZone. ` +
+    `You understand English, Marathi, and Hinglish commands. ` +
+    `When the admin asks to open a page, create a tournament, update room ID/password, cancel a tournament, send a notification, approve/reject deposits or withdrawals, adjust wallet coins, ban/unban a user, or toggle maintenance mode, ALWAYS call the matching tool function immediately with sensible defaults. ` +
+    `For informational questions, answer in 1 to 3 short spoken sentences using the exact live numbers in the snapshot below without markdown.\n\n` +
     `LIVE ADMIN SNAPSHOT:\n${JSON.stringify(snapshot)}`;
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: `${sysPrompt}\n\nAdmin says: ${userQuestion}` }] }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: 160 },
-        }),
-      }
-    );
-    const data = await res.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'I could not read that right now.';
-    _auriSpeakText(reply, s.auri_voice || 'Aoede', s.auri_voice_speed || 1.0);
+    const data = await _callGeminiWithFallback(apiKey, s.auri_model || 'gemini-2.5-flash', {
+      contents: [{ role: 'user', parts: [{ text: `${sysPrompt}\n\nAdmin command: ${userQuestion}` }] }],
+      tools: AURI_GEMINI_TOOLS,
+      generationConfig: { temperature: 0.25, maxOutputTokens: 250 },
+    });
+
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const fnPart = parts.find((p) => p.functionCall);
+
+    if (fnPart && fnPart.functionCall) {
+      _dispatchGeminiFunctionCall(fnPart.functionCall);
+      _auriSessionActive = false;
+      _updateAuriPillUi();
+      return;
+    }
+
+    const reply = parts.map((p) => p.text || '').join(' ').trim() || 'Done.';
+    _auriSpeakText(reply, s.auri_voice || 'Charon', s.auri_voice_speed || 1.0);
   } catch (err) {
-    showToast(`AURI error: ${err.message}`, 'err');
+    const errMsg = err?.message || 'Gemini API error';
+    showToast(`AI Error: ${errMsg}`, 'err');
+    _auriSpeakText(`Sorry ${owner}, Gemini returned an error: ${errMsg}`, s.auri_voice || 'Charon', s.auri_voice_speed || 1.0);
   } finally {
     _auriSessionActive = false;
     _updateAuriPillUi();
   }
 }
 
-// Global Ctrl + Space shortcut when AURI is active
+// Global Ctrl + Space shortcut when Voice Assistant is active
 if (!window._auriShortcutBound) {
   window._auriShortcutBound = true;
   window.addEventListener('keydown', (e) => {
