@@ -57,7 +57,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'community', label: 'Live Community', icon: '💬', sub: 'REAL-TIME MODERATION & MONITORING', perms: ['community_manage'] },
   { section: 'MAIN', id: 'notifications', label: 'Notifications', icon: '🔔', sub: 'PUSH ALERTS TO PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
   { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'MANAGE DEPOSIT REQUESTS', perms: ['deposits_manage'] },
-  { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'UPI & BANK PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
+  { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'MANAGE WITHDRAWAL REQUESTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
   { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'LIVE PLAYER HELP DESK & RESOLUTION', perms: ['support_manage'] },
   { section: 'MAIN', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL PLATFORM CONTROLS', superOnly: true },
 
@@ -134,6 +134,7 @@ const SZ_SVG = {
   noteLock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>`,
   star: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
   spark: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>`,
+  bank: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M12 12h.01"/><path d="M17 12h.01"/><path d="M7 12h.01"/></svg>`,
 };
 
 const state = {
