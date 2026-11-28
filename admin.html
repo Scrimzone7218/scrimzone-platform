@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ScrimZone — Admin &amp; Staff Control Panel</title>
-  <link rel="stylesheet" href="/admin.css?v=7" />
+  <link rel="stylesheet" href="/admin.css?v=9" />
   <script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script>if (!window.supabase) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');</script>
-  <script src="/supabase-config.js?v=7"></script>
+  <script src="/supabase-config.js?v=9"></script>
 </head>
 <body>
 
@@ -76,7 +76,7 @@
             <div class="page-sub" id="topSub">OVERVIEW &amp; ANALYTICS</div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div id="topbarRightActions" style="display:flex;align-items:center;gap:8px;">
           <a href="/" target="_blank" class="btn-purple btn-sm btn-outline" style="text-decoration:none;">↗ User App</a>
           <button class="btn-purple btn-sm" onclick="syncAllData(true)">↻ Sync</button>
         </div>
@@ -101,12 +101,13 @@
   <div id="toastBox" class="toast"></div>
 
   <!-- Modular ScrimZone Admin Scripts -->
-  <script src="/admin-core.js?v=7"></script>
-  <script src="/admin-dashboard.js?v=7"></script>
-  <script src="/admin-banners.js?v=7"></script>
-  <script src="/admin-games.js?v=7"></script>
-  <script src="/admin-tournaments.js?v=7"></script>
-  <script src="/admin-users-finance.js?v=7"></script>
-  <script src="/admin-tools.js?v=7"></script>
+  <script src="/admin-core.js?v=9"></script>
+  <script src="/admin-dashboard.js?v=9"></script>
+  <script src="/admin-banners.js?v=9"></script>
+  <script src="/admin-games.js?v=9"></script>
+  <script src="/admin-tournaments.js?v=9"></script>
+  <script src="/admin-users-finance.js?v=9"></script>
+  <script src="/admin-users.js?v=9"></script>
+  <script src="/admin-tools.js?v=9"></script>
 </body>
 </html>
