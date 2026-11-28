@@ -56,7 +56,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'users', label: 'Users', icon: '👥', sub: 'MANAGE ALL REGISTERED USERS', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
   { section: 'MAIN', id: 'community', label: 'Live Community', icon: '💬', sub: 'REAL-TIME MODERATION & MONITORING', perms: ['community_manage'] },
   { section: 'MAIN', id: 'notifications', label: 'Notifications', icon: '🔔', sub: 'PUSH ALERTS TO PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
-  { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'UPI DEPOSIT VERIFICATION', perms: ['deposits_manage'] },
+  { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'MANAGE DEPOSIT REQUESTS', perms: ['deposits_manage'] },
   { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'UPI & BANK PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
   { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'PLAYER HELP DESK', perms: ['support_manage'] },
   { section: 'MAIN', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL PLATFORM CONTROLS', superOnly: true },
@@ -125,6 +125,11 @@ const SZ_SVG = {
   send: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
   clockSolid: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 11h-4a1 1 0 0 1 0-2h3V7a1 1 0 0 1 2 0v5a1 1 0 0 1-1 1z"/></svg>`,
   userBan: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><circle cx="19" cy="11" r="3"/><line x1="17" y1="9" x2="21" y2="13"/></svg>`,
+  bolt: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>`,
+  xCircle: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
+  inbox: `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
+  alertTri: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  handPay: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`,
 };
 
 const state = {
@@ -142,6 +147,8 @@ const state = {
   tmResultMatchId: '',
   groupSize: 4,
   depositFilter: 'pending',
+  depositMethodFilter: 'all',
+  depositSearch: '',
   withdrawFilter: 'pending',
   withdrawMethodFilter: 'all',
   userSearch: '',
@@ -314,6 +321,22 @@ function getProfileById(uid) {
 
 function getTourById(tid) {
   return state.tournaments.find((t) => t.id === tid) || null;
+}
+
+function jumpToUserProfile(userId, activityTab = 'tournaments') {
+  if (!userId) return;
+  if (!canAny(['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'])) {
+    return showToast('Permission denied to view user profile.', 'err');
+  }
+  state.activePage = 'users';
+  state.selectedUserId = userId;
+  state.usersView = 'profile';
+  state.userActivityTab = activityTab || 'tournaments';
+  state.userActivityPage = 1;
+  toggleSidebar(false);
+  renderSidebar();
+  renderPage();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function restoreDefaultModalShell() {
