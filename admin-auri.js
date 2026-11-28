@@ -1323,7 +1323,7 @@ async function startAuriVoiceSession() {
 
 // ==================== GEMINI AI REQUEST WITH FUNCTION CALLING + AUTO FALLBACK ====================
 async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
-  const candidates = [preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash']
+  const candidates = [preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest']
     .filter((v, i, arr) => v && !v.includes('native-audio') && arr.indexOf(v) === i);
 
   let lastErr = null;
