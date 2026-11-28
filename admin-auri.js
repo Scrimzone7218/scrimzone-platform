@@ -38,7 +38,7 @@ function _initAuriDraft(forceReset = false) {
       auri_assistant_name: s.auri_assistant_name || 'AI',
       auri_api_key: s.auri_api_key || '',
       auri_new_key_input: '',
-      auri_model: (s.auri_model && !/native-audio|1\.5|live/i.test(s.auri_model)) ? s.auri_model : 'gemini-2.5-flash',
+      auri_model: (s.auri_model && !/native-audio|1\.5|2\.0|2\.5|live/i.test(s.auri_model)) ? s.auri_model : 'gemini-3.8-flash',
       auri_voice: s.auri_voice || 'Charon',
       auri_owner_name: s.auri_owner_name || state.profile?.full_name || 'Admin',
       auri_page_access: s.auri_page_access || 'all_pages',
@@ -162,9 +162,9 @@ function renderAuriAiPage(el) {
           <div>
             <label class="field-label">GEMINI MODEL</label>
             <select class="select-field" onchange="_auriDraft.auri_model=this.value">
-              <option value="gemini-2.5-flash" ${d.auri_model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash (recommended • free tier)</option>
-              <option value="gemini-2.5-flash-lite" ${d.auri_model === 'gemini-2.5-flash-lite' ? 'selected' : ''}>gemini-2.5-flash-lite (ultra-fast • high free quota)</option>
-              <option value="gemini-2.0-flash" ${d.auri_model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash (stable fallback)</option>
+              <option value="gemini-3.8-flash" ${d.auri_model === 'gemini-3.8-flash' ? 'selected' : ''}>gemini-3.8-flash (recommended • latest free tier)</option>
+              <option value="gemini-3.8-flash-lite" ${d.auri_model === 'gemini-3.8-flash-lite' ? 'selected' : ''}>gemini-3.8-flash-lite (ultra-fast fallback)</option>
+              <option value="gemini-3.0-flash" ${d.auri_model === 'gemini-3.0-flash' ? 'selected' : ''}>gemini-3.0-flash (fallback)</option>
             </select>
           </div>
 
@@ -364,7 +364,7 @@ async function saveAuriConfiguration() {
     auri_enabled: Boolean(d.auri_enabled),
     auri_assistant_name: (d.auri_assistant_name || 'AI').trim(),
     auri_api_key: finalKey,
-    auri_model: d.auri_model || 'gemini-2.5-flash',
+    auri_model: d.auri_model || 'gemini-3.8-flash',
     auri_voice: d.auri_voice || 'Charon',
     auri_owner_name: (d.auri_owner_name || 'Admin').trim(),
     auri_page_access: d.auri_page_access || 'all_pages',
@@ -1352,45 +1352,63 @@ async function startAuriVoiceSession() {
 }
 
 // ==================== GEMINI AI REQUEST WITH FUNCTION CALLING + AUTO FALLBACK ====================
-let _auriDiscoveredModelCache = null;
+let _auriDiscoveredModelsCache = { keyHash: '', models: [] };
 
-async function _discoverLiveGeminiModel(apiKey) {
-  if (_auriDiscoveredModelCache) return _auriDiscoveredModelCache;
+function _geminiVersionScore(name) {
+  const m = String(name || '').match(/gemini-(\d+)(?:\.(\d+))?/i);
+  const major = m ? parseInt(m[1], 10) : 0;
+  const minor = m && m[2] ? parseInt(m[2], 10) : 0;
+  let score = major * 1000 + minor * 10;
+  if (/flash/i.test(name) && !/lite/i.test(name)) score += 5;
+  else if (/flash-lite/i.test(name)) score += 3;
+  else if (/pro/i.test(name)) score += 1;
+  if (/preview|exp/i.test(name)) score -= 2;
+  return score;
+}
+
+async function _discoverLiveGeminiModels(apiKey) {
+  const kh = apiKey.slice(-8);
+  if (_auriDiscoveredModelsCache.keyHash === kh && _auriDiscoveredModelsCache.models.length) {
+    return _auriDiscoveredModelsCache.models;
+  }
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
     );
     const data = await res.json();
-    if (!res.ok || !Array.isArray(data.models)) return null;
+    if (!res.ok || !Array.isArray(data.models)) return [];
     const valid = data.models
       .filter((m) =>
         Array.isArray(m.supportedGenerationMethods) &&
         m.supportedGenerationMethods.includes('generateContent') &&
         /gemini/i.test(m.name) &&
-        !/embedding|tts|image|audio|vision|aqa/i.test(m.name)
+        !/embedding|tts|image|audio|vision|aqa|robotics|computer-use/i.test(m.name)
       )
-      .map((m) => String(m.name).replace(/^models\//, ''));
-    const best =
-      valid.find((n) => /^gemini-2\.5-flash$/i.test(n)) ||
-      valid.find((n) => /^gemini-2\.5-flash-lite/i.test(n)) ||
-      valid.find((n) => /^gemini-2\.0-flash$/i.test(n)) ||
-      valid.find((n) => /flash/i.test(n)) ||
-      valid[0] ||
-      null;
-    if (best) _auriDiscoveredModelCache = best;
-    return best;
+      .map((m) => String(m.name).replace(/^models\//, ''))
+      .sort((a, b) => _geminiVersionScore(b) - _geminiVersionScore(a));
+    _auriDiscoveredModelsCache = { keyHash: kh, models: valid };
+    return valid;
   } catch {
-    return null;
+    return [];
   }
 }
 
 async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
-  const cleanPref = (preferredModel && !/native-audio|1\.5|live/i.test(preferredModel)) ? preferredModel : 'gemini-2.5-flash';
-  const candidates = [cleanPref, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']
+  // Auto-upgrade any legacy/deprecated saved model (1.5 / 2.0 / 2.5 / live) straight to gemini-3.8-flash
+  const cleanPref =
+    preferredModel && !/native-audio|1\.5|2\.0|2\.5|live/i.test(preferredModel)
+      ? preferredModel
+      : 'gemini-3.8-flash';
+
+  const candidates = [cleanPref, 'gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.0-flash']
     .filter((v, i, arr) => v && arr.indexOf(v) === i);
 
+  const tried = new Set();
   const errors = [];
-  for (const modelName of candidates) {
+
+  async function tryModel(modelName) {
+    if (!modelName || tried.has(modelName)) return null;
+    tried.add(modelName);
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -1404,31 +1422,31 @@ async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
       if (!res.ok || data.error) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
         errors.push(`${modelName}: ${msg}`);
-        if (res.status === 400 && /API key not valid/i.test(msg)) break;
-        continue;
+        if (res.status === 400 && /API key not valid/i.test(msg)) {
+          throw new Error(`__FATAL_KEY__:${msg}`);
+        }
+        return null;
       }
       return data;
     } catch (e) {
+      if (String(e.message || '').startsWith('__FATAL_KEY__:')) {
+        throw new Error(e.message.replace('__FATAL_KEY__:', ''));
+      }
       errors.push(`${modelName}: ${e.message}`);
+      return null;
     }
   }
 
-  // Last-resort auto-discovery from live ListModels for this exact API key
-  if (!errors.some((e) => /API key not valid/i.test(e))) {
-    const discovered = await _discoverLiveGeminiModel(apiKey);
-    if (discovered && !candidates.includes(discovered)) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(discovered)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        }
-      );
-      const data = await res.json();
-      if (res.ok && !data.error) return data;
-      errors.push(`${discovered}: ${data?.error?.message || `HTTP ${res.status}`}`);
-    }
+  for (const modelName of candidates) {
+    const ok = await tryModel(modelName);
+    if (ok) return ok;
+  }
+
+  // Dynamic ListModels auto-discovery fallback: tries newest available models for this exact API key
+  const discovered = await _discoverLiveGeminiModels(apiKey);
+  for (const modelName of discovered.slice(0, 6)) {
+    const ok = await tryModel(modelName);
+    if (ok) return ok;
   }
 
   throw new Error(errors[0] || 'All Gemini models failed.');
@@ -1451,7 +1469,7 @@ async function _handleAuriSpokenInput(userQuestion) {
     `LIVE ADMIN SNAPSHOT:\n${JSON.stringify(snapshot)}`;
 
   try {
-    const data = await _callGeminiWithFallback(apiKey, s.auri_model || 'gemini-2.5-flash', {
+    const data = await _callGeminiWithFallback(apiKey, s.auri_model || 'gemini-3.8-flash', {
       contents: [{ role: 'user', parts: [{ text: `${sysPrompt}\n\nAdmin command: ${userQuestion}` }] }],
       tools: AURI_GEMINI_TOOLS,
       generationConfig: { temperature: 0.25, maxOutputTokens: 1024 },
