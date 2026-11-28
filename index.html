@@ -1194,7 +1194,7 @@
     function requireLogin(actionLabel) {
       if (state.session && state.profile) {
         if (state.profile.is_banned) {
-          showToast('Your account is restricted. Contact support.', 'error');
+          showToast('Account Banned. Contact support.', 'error');
           return false;
         }
         return true;
