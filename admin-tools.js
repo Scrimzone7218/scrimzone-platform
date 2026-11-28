@@ -2,8 +2,12 @@
 // SCRIMZONE ADMIN MODULE — APP SETTINGS, STAFF CONTROL, ACTIVITY & SECURITY/2FA
 // ============================================================================
 
+let _pendingQrFile = null;
+
 function renderSettingsPage(el) {
   const s = state.settings;
+  _pendingQrFile = null;
+
   el.innerHTML = `
     <div class="panel-card">
       <div class="panel-head"><div class="panel-title">⚙️ Global ScrimZone Settings</div></div>
@@ -12,48 +16,155 @@ function renderSettingsPage(el) {
         <div><label class="field-label">Official Support Email</label><input id="setEmail" class="input-field" value="${esc(s.support_email || '')}" /></div>
         <div><label class="field-label">Support Hours</label><input id="setHours" class="input-field" value="${esc(s.support_hours || '')}" /></div>
         <div><label class="field-label">Official UPI ID (Deposits)</label><input id="setUpi" class="input-field" value="${esc(s.upi_id || '')}" placeholder="scrimzone@upi" /></div>
-        <div><label class="field-label">UPI QR Image URL (Optional)</label><input id="setQr" class="input-field" value="${esc(s.upi_qr_url || '')}" placeholder="https://..." /></div>
         <div><label class="field-label">Min Deposit (Coins)</label><input id="setMinDep" type="number" class="input-field" value="${s.min_deposit ?? 10}" /></div>
         <div><label class="field-label">Min Withdrawal (Coins)</label><input id="setMinWd" type="number" class="input-field" value="${s.min_withdrawal ?? 10}" /></div>
         <div><label class="field-label">Referral Bonus (Coins)</label><input id="setRef" type="number" class="input-field" value="${s.referral_bonus ?? 15}" /></div>
-        <div style="display:flex;align-items:flex-end;">
-          <label class="perm-check" style="margin-bottom:8px;"><input type="checkbox" id="setMaint" ${s.maintenance_mode ? 'checked' : ''} /> Maintenance Mode</label>
-        </div>
         <div><label class="field-label">Telegram Support URL</label><input id="setTg" class="input-field" value="${esc(s.telegram_url || '')}" placeholder="https://t.me/..." /></div>
         <div><label class="field-label">WhatsApp Support URL</label><input id="setWa" class="input-field" value="${esc(s.whatsapp_url || '')}" placeholder="https://wa.me/..." /></div>
       </div>
+
+      <div class="form-grid-2" style="align-items:start;">
+        <div>
+          <label class="field-label">Upload UPI QR Code Image</label>
+          <div
+            id="qrUploadZone"
+            onclick="document.getElementById('qrFileInput').click()"
+            ondragover="handleQrDrag(event, true)"
+            ondragleave="handleQrDrag(event, false)"
+            ondrop="handleQrDrop(event)"
+            style="border:1.8px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:14px;text-align:center;cursor:pointer;transition:all 0.15s;"
+          >
+            <input type="file" id="qrFileInput" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;" onchange="handleQrFilePick(event)" />
+            <div id="qrPreviewWrap" style="${s.upi_qr_url ? '' : 'display:none;'}position:relative;">
+              <img id="qrPreviewImg" src="${esc(s.upi_qr_url || '')}" alt="UPI QR" style="max-width:160px;max-height:160px;object-fit:contain;border-radius:10px;border:1px solid var(--border);margin:0 auto;display:block;background:#fff;" />
+              <button type="button" onclick="removeQrImage(event)" style="position:absolute;top:6px;right:6px;background:rgba(220,38,38,0.92);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.25);">✕ Remove</button>
+            </div>
+            <div id="qrDropPrompt" style="${s.upi_qr_url ? 'display:none;' : ''}">
+              <div style="font-size:20px;color:#7c3aed;margin-bottom:2px;">☁️</div>
+              <div style="font-size:12.5px;font-weight:700;color:var(--text-dark);">Click or drag QR image here</div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">JPG, PNG, WEBP (Max 5MB)</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">Or Paste UPI QR Image URL (Optional)</label>
+          <input id="setQr" class="input-field" value="${esc(s.upi_qr_url || '')}" placeholder="https://..." oninput="previewQrUrl(this.value)" />
+          <div style="margin-top:14px;">
+            <label class="perm-check"><input type="checkbox" id="setMaint" ${s.maintenance_mode ? 'checked' : ''} /> Maintenance Mode</label>
+          </div>
+        </div>
+      </div>
+
       <div style="margin-bottom:12px;"><label class="field-label">Home Marquee Ticker Text</label><input id="setMarquee" class="input-field" value="${esc(s.marquee_text || '')}" /></div>
       <div class="form-grid-2">
         <div><label class="field-label">Privacy Policy</label><textarea id="setPrivacy" rows="4" class="textarea-field">${esc(s.privacy_policy || '')}</textarea></div>
         <div><label class="field-label">Terms &amp; Conditions</label><textarea id="setTerms" rows="4" class="textarea-field">${esc(s.terms_conditions || '')}</textarea></div>
       </div>
-      <button class="btn-purple btn-sm" onclick="saveAppSettings()">💾 Save All Settings</button>
+      <button id="saveSettingsBtn" class="btn-purple btn-sm" onclick="saveAppSettings()">💾 Save All Settings</button>
     </div>`;
 }
 
+function handleQrDrag(evt, over) {
+  evt.preventDefault();
+  const z = document.getElementById('qrUploadZone');
+  if (z) {
+    z.style.borderColor = over ? '#7c3aed' : '#cbd5e1';
+    z.style.background = over ? '#f3e8ff' : '#f8fafc';
+  }
+}
+
+function handleQrDrop(evt) {
+  evt.preventDefault();
+  handleQrDrag(evt, false);
+  const file = evt.dataTransfer?.files?.[0];
+  if (file) processQrFile(file);
+}
+
+function handleQrFilePick(evt) {
+  const file = evt.target.files && evt.target.files[0];
+  if (file) processQrFile(file);
+}
+
+function processQrFile(file) {
+  if (!file.type.startsWith('image/')) return showToast('Please select a valid image.', 'err');
+  if (file.size > 5 * 1024 * 1024) return showToast('Image size must be under 5 MB.', 'err');
+  _pendingQrFile = file;
+  document.getElementById('qrPreviewImg').src = URL.createObjectURL(file);
+  document.getElementById('qrPreviewWrap').style.display = 'block';
+  document.getElementById('qrDropPrompt').style.display = 'none';
+}
+
+function removeQrImage(evt) {
+  if (evt) { evt.preventDefault(); evt.stopPropagation(); }
+  _pendingQrFile = null;
+  const fi = document.getElementById('qrFileInput');
+  const ui = document.getElementById('setQr');
+  if (fi) fi.value = '';
+  if (ui) ui.value = '';
+  document.getElementById('qrPreviewImg').src = '';
+  document.getElementById('qrPreviewWrap').style.display = 'none';
+  document.getElementById('qrDropPrompt').style.display = 'block';
+}
+
+function previewQrUrl(val) {
+  const url = val.trim();
+  const img = document.getElementById('qrPreviewImg');
+  const wrap = document.getElementById('qrPreviewWrap');
+  const prompt = document.getElementById('qrDropPrompt');
+  if (url && !_pendingQrFile) {
+    if (img) img.src = url;
+    if (wrap) wrap.style.display = 'block';
+    if (prompt) prompt.style.display = 'none';
+  } else if (!url && !_pendingQrFile) {
+    if (wrap) wrap.style.display = 'none';
+    if (prompt) prompt.style.display = 'block';
+  }
+}
+
 async function saveAppSettings() {
-  const payload = {
-    brand_name: document.getElementById('setBrand').value.trim() || 'ScrimZone',
-    support_email: document.getElementById('setEmail').value.trim(),
-    support_hours: document.getElementById('setHours').value.trim(),
-    upi_id: document.getElementById('setUpi').value.trim(),
-    upi_qr_url: document.getElementById('setQr').value.trim(),
-    min_deposit: parseInt(document.getElementById('setMinDep').value, 10) || 10,
-    min_withdrawal: parseInt(document.getElementById('setMinWd').value, 10) || 10,
-    referral_bonus: parseInt(document.getElementById('setRef').value, 10) || 15,
-    maintenance_mode: document.getElementById('setMaint').checked,
-    telegram_url: document.getElementById('setTg').value.trim(),
-    whatsapp_url: document.getElementById('setWa').value.trim(),
-    marquee_text: document.getElementById('setMarquee').value.trim(),
-    privacy_policy: document.getElementById('setPrivacy').value.trim(),
-    terms_conditions: document.getElementById('setTerms').value.trim(),
-    updated_at: new Date().toISOString(),
-  };
-  const { error } = await sb.from('app_settings').update(payload).eq('id', 1);
-  if (error) return showToast(error.message, 'err');
-  showToast('App Settings saved live!');
-  logActivity('settings', 'Updated global App Settings', 'App Settings');
-  syncAllData(false);
+  const btn = document.getElementById('saveSettingsBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = _pendingQrFile ? 'Uploading QR...' : 'Saving...';
+  }
+  try {
+    let qrUrl = document.getElementById('setQr').value.trim();
+    if (_pendingQrFile) {
+      qrUrl = await uploadMediaImage(_pendingQrFile, 'settings');
+    }
+
+    const payload = {
+      brand_name: document.getElementById('setBrand').value.trim() || 'ScrimZone',
+      support_email: document.getElementById('setEmail').value.trim(),
+      support_hours: document.getElementById('setHours').value.trim(),
+      upi_id: document.getElementById('setUpi').value.trim(),
+      upi_qr_url: qrUrl,
+      min_deposit: parseInt(document.getElementById('setMinDep').value, 10) || 10,
+      min_withdrawal: parseInt(document.getElementById('setMinWd').value, 10) || 10,
+      referral_bonus: parseInt(document.getElementById('setRef').value, 10) || 15,
+      maintenance_mode: document.getElementById('setMaint').checked,
+      telegram_url: document.getElementById('setTg').value.trim(),
+      whatsapp_url: document.getElementById('setWa').value.trim(),
+      marquee_text: document.getElementById('setMarquee').value.trim(),
+      privacy_policy: document.getElementById('setPrivacy').value.trim(),
+      terms_conditions: document.getElementById('setTerms').value.trim(),
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await sb.from('app_settings').update(payload).eq('id', 1);
+    if (error) throw error;
+    _pendingQrFile = null;
+    showToast('App Settings saved live!');
+    logActivity('settings', 'Updated global App Settings', 'App Settings');
+    syncAllData(false);
+  } catch (err) {
+    showToast(err.message || 'Failed to save settings.', 'err');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '💾 Save All Settings';
+    }
+  }
 }
 
 function renderPermMatrixHtml(prefix, permsObj = {}, allowedModes = []) {

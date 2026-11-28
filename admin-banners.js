@@ -1,6 +1,6 @@
 // ============================================================================
-// SCRIMZONE ADMIN MODULE — BANNERS (EXACT REFERENCE MODAL & TABLE)
-// Features: Drag & Drop Upload, Live Preview + Remove, Visibility Toggle
+// SCRIMZONE ADMIN MODULE — HOME BANNERS
+// Features: Drag & Drop Upload, Live Preview + 1-Click Remove, Visibility Toggle
 // ============================================================================
 
 let _pendingBannerFile = null;
@@ -98,10 +98,7 @@ function openBannerModal(bannerId) {
   _pendingBannerFile = null;
   const isActive = ed ? Boolean(ed.is_active) : true;
 
-  // Custom clean white modal matching exact reference layout
-  const modal = document.getElementById('adminModal');
-  const box = modal.querySelector('.modal-box');
-  box.innerHTML = `
+  openCustomModal(`
     <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #f1f5f9;background:#fff;">
       <div style="display:flex;align-items:center;gap:10px;">
         <div style="width:30px;height:30px;border-radius:8px;background:#f3e8ff;color:#7c3aed;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;">${ed ? '✎' : '+'}</div>
@@ -109,14 +106,14 @@ function openBannerModal(bannerId) {
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
         <button id="saveBannerBtn" class="btn-purple btn-sm" style="padding:8px 16px;border-radius:10px;" onclick="saveBanner()">✓ Save Banner</button>
-        <button type="button" onclick="closeBannerModal()" style="width:30px;height:30px;border-radius:8px;border:none;background:#f8fafc;color:#64748b;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+        <button type="button" onclick="closeModal()" style="width:30px;height:30px;border-radius:8px;border:none;background:#f8fafc;color:#64748b;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
       </div>
     </div>
 
     <div class="modal-body" style="padding:20px;gap:15px;background:#fff;">
       <div>
         <label class="field-label">BANNER TITLE (OPTIONAL)</label>
-        <input id="bTitle" class="input-field" value="${esc(ed?.title || '')}" placeholder="e.g. ScrimZone Tournament Tutorial" />
+        <input id="bTitle" class="input-field" value="${esc(ed?.title || '')}" placeholder="e.g. ScrimZone Sunday Mega Scrim" />
       </div>
 
       <div>
@@ -129,31 +126,16 @@ function openBannerModal(bannerId) {
           ondrop="handleBannerDrop(event)"
           style="border:1.8px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:18px 14px;text-align:center;cursor:pointer;transition:all 0.15s;"
         >
-          <input
-            type="file"
-            id="bFileInput"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            style="display:none;"
-            onchange="handleBannerFilePick(event)"
-          />
+          <input type="file" id="bFileInput" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;" onchange="handleBannerFilePick(event)" />
 
-          <div id="bannerPreviewWrap" style="${ed?.image_url ? '' : 'display:none;'}position:relative;margin-bottom:10px;">
-            <img
-              id="bannerPreviewImg"
-              src="${esc(ed?.image_url || '')}"
-              alt="Preview"
-              style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--border);display:block;"
-            />
-            <button
-              type="button"
-              onclick="removeBannerImage(event)"
-              style="position:absolute;top:8px;right:8px;background:rgba(220,38,38,0.92);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.25);"
-            >✕ Remove</button>
+          <div id="bannerPreviewWrap" style="${ed?.image_url ? '' : 'display:none;'}position:relative;margin-bottom:8px;">
+            <img id="bannerPreviewImg" src="${esc(ed?.image_url || '')}" alt="Preview" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--border);display:block;" />
+            <button type="button" onclick="removeBannerImage(event)" style="position:absolute;top:8px;right:8px;background:rgba(220,38,38,0.92);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.25);">✕ Remove</button>
           </div>
 
           <div id="bannerDropPrompt" style="${ed?.image_url ? 'display:none;' : ''}">
             <div style="font-size:24px;color:#7c3aed;margin-bottom:4px;">☁️</div>
-            <div style="font-size:13px;font-weight:700;color:var(--text-dark);" id="bannerFileLabel">Click or drag image file here</div>
+            <div style="font-size:13px;font-weight:700;color:var(--text-dark);">Click or drag image file here</div>
             <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Supports JPG, PNG, GIF, WEBP (Max 5MB)</div>
           </div>
         </div>
@@ -167,63 +149,37 @@ function openBannerModal(bannerId) {
 
       <div>
         <label class="field-label">IMAGE URL</label>
-        <input
-          id="bImg"
-          class="input-field"
-          value="${esc(ed?.image_url || '')}"
-          placeholder="https://example.com/banner.jpg"
-          oninput="previewBannerUrl(this.value)"
-        />
+        <input id="bImg" class="input-field" value="${esc(ed?.image_url || '')}" placeholder="https://example.com/banner.jpg" oninput="previewBannerUrl(this.value)" />
       </div>
 
       <div>
         <label class="field-label">TAP ACTION LINK (OPTIONAL)</label>
-        <input
-          id="bTarget"
-          class="input-field"
-          value="${esc(ed?.action_target || '')}"
-          placeholder="https://youtube.com/watch?v=... or wallet"
-        />
+        <input id="bTarget" class="input-field" value="${esc(ed?.action_target || '')}" placeholder="https://youtube.com/watch?v=... or wallet" />
       </div>
 
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div id="visIconBox" style="width:32px;height:32px;border-radius:9px;background:${isActive ? '#d1fae5' : '#fee2e2'};color:${isActive ? '#059669' : '#dc2626'};display:flex;align-items:center;justify-content:center;font-size:15px;">👁️</div>
+          <div id="bVisIconBox" style="width:32px;height:32px;border-radius:9px;background:${isActive ? '#d1fae5' : '#fee2e2'};color:${isActive ? '#059669' : '#dc2626'};display:flex;align-items:center;justify-content:center;font-size:15px;">👁️</div>
           <div>
             <div style="font-size:13px;font-weight:800;color:var(--text-dark);">Visibility Status</div>
-            <div id="visSubText" style="font-size:11px;color:var(--text-muted);">${isActive ? 'Visible to all users in app' : 'Hidden from users in app'}</div>
+            <div id="bVisSubText" style="font-size:11px;color:var(--text-muted);">${isActive ? 'Visible to all users in app' : 'Hidden from users in app'}</div>
           </div>
         </div>
         <label style="position:relative;display:inline-block;width:44px;height:24px;cursor:pointer;flex-shrink:0;">
-          <input type="checkbox" id="bVisible" ${isActive ? 'checked' : ''} onchange="updateVisibilityUI(this.checked)" style="opacity:0;width:0;height:0;" />
-          <span id="visTrack" style="position:absolute;inset:0;border-radius:999px;background:${isActive ? '#10b981' : '#cbd5e1'};transition:background 0.2s;"></span>
-          <span id="visThumb" style="position:absolute;top:3px;left:${isActive ? '23px' : '3px'};width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.2);transition:left 0.2s;"></span>
+          <input type="checkbox" id="bVisible" ${isActive ? 'checked' : ''} onchange="updateBannerVisibilityUI(this.checked)" style="opacity:0;width:0;height:0;" />
+          <span id="bVisTrack" style="position:absolute;inset:0;border-radius:999px;background:${isActive ? '#10b981' : '#cbd5e1'};transition:background 0.2s;"></span>
+          <span id="bVisThumb" style="position:absolute;top:3px;left:${isActive ? '23px' : '3px'};width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.2);transition:left 0.2s;"></span>
         </label>
       </div>
     </div>
-  `;
-  modal.classList.add('open');
+  `);
 }
 
-function closeBannerModal() {
-  const modal = document.getElementById('adminModal');
-  modal.classList.remove('open');
-  // Restore standard modal structure for other admin pages
-  const box = modal.querySelector('.modal-box');
-  box.innerHTML = `
-    <div class="modal-head">
-      <span id="adminModalTitle">Modal</span>
-      <button style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;" onclick="closeModal()">✕</button>
-    </div>
-    <div class="modal-body" id="adminModalBody"></div>
-  `;
-}
-
-function updateVisibilityUI(checked) {
-  const track = document.getElementById('visTrack');
-  const thumb = document.getElementById('visThumb');
-  const iconBox = document.getElementById('visIconBox');
-  const sub = document.getElementById('visSubText');
+function updateBannerVisibilityUI(checked) {
+  const track = document.getElementById('bVisTrack');
+  const thumb = document.getElementById('bVisThumb');
+  const iconBox = document.getElementById('bVisIconBox');
+  const sub = document.getElementById('bVisSubText');
   if (track) track.style.background = checked ? '#10b981' : '#cbd5e1';
   if (thumb) thumb.style.left = checked ? '23px' : '3px';
   if (iconBox) {
@@ -255,40 +211,27 @@ function handleBannerFilePick(evt) {
 }
 
 function processBannerFile(file) {
-  if (!file.type.startsWith('image/')) {
-    return showToast('Please select a valid image (JPG, PNG, GIF, WEBP).', 'err');
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    return showToast('Image size must be under 5 MB.', 'err');
-  }
+  if (!file.type.startsWith('image/')) return showToast('Please select a valid image (JPG, PNG, GIF, WEBP).', 'err');
+  if (file.size > 5 * 1024 * 1024) return showToast('Image size must be under 5 MB.', 'err');
 
   _pendingBannerFile = file;
   const previewUrl = URL.createObjectURL(file);
-  const img = document.getElementById('bannerPreviewImg');
-  const wrap = document.getElementById('bannerPreviewWrap');
-  const prompt = document.getElementById('bannerDropPrompt');
-  if (img) img.src = previewUrl;
-  if (wrap) wrap.style.display = 'block';
-  if (prompt) prompt.style.display = 'none';
+  document.getElementById('bannerPreviewImg').src = previewUrl;
+  document.getElementById('bannerPreviewWrap').style.display = 'block';
+  document.getElementById('bannerDropPrompt').style.display = 'none';
 }
 
 function removeBannerImage(evt) {
-  if (evt) {
-    evt.preventDefault();
-    evt.stopPropagation();
-  }
+  if (evt) { evt.preventDefault(); evt.stopPropagation(); }
   _pendingBannerFile = null;
-  const fileInput = document.getElementById('bFileInput');
-  const urlInput = document.getElementById('bImg');
+  const fi = document.getElementById('bFileInput');
+  const ui = document.getElementById('bImg');
+  if (fi) fi.value = '';
+  if (ui) ui.value = '';
   const img = document.getElementById('bannerPreviewImg');
-  const wrap = document.getElementById('bannerPreviewWrap');
-  const prompt = document.getElementById('bannerDropPrompt');
-
-  if (fileInput) fileInput.value = '';
-  if (urlInput) urlInput.value = '';
   if (img) img.src = '';
-  if (wrap) wrap.style.display = 'none';
-  if (prompt) prompt.style.display = 'block';
+  document.getElementById('bannerPreviewWrap').style.display = 'none';
+  document.getElementById('bannerDropPrompt').style.display = 'block';
 }
 
 function previewBannerUrl(val) {
@@ -315,35 +258,11 @@ async function saveBanner() {
 
   try {
     let imageUrl = document.getElementById('bImg').value.trim();
-
     if (_pendingBannerFile) {
-      const ext = (_pendingBannerFile.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const filePath = `banners/banner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-
-      const { error: upErr } = await sb.storage
-        .from('media')
-        .upload(filePath, _pendingBannerFile, {
-          cacheControl: '3600',
-          upsert: false,
-          contentType: _pendingBannerFile.type,
-        });
-
-      if (upErr) {
-        throw new Error(
-          upErr.message.includes('Bucket not found')
-            ? 'Supabase "media" storage bucket not created yet. Run the 1-time Storage SQL first.'
-            : upErr.message
-        );
-      }
-
-      const { data: pubData } = sb.storage.from('media').getPublicUrl(filePath);
-      imageUrl = pubData.publicUrl;
+      imageUrl = await uploadMediaImage(_pendingBannerFile, 'banners');
     }
 
-    const existing = state.editingBannerId
-      ? state.banners.find((b) => b.id === state.editingBannerId)
-      : null;
-
+    const existing = state.editingBannerId ? state.banners.find((b) => b.id === state.editingBannerId) : null;
     const target = document.getElementById('bTarget').value.trim();
     const titleVal = document.getElementById('bTitle').value.trim();
     const isVisible = document.getElementById('bVisible').checked;
@@ -368,7 +287,7 @@ async function saveBanner() {
 
     _pendingBannerFile = null;
     state.editingBannerId = null;
-    closeBannerModal();
+    closeModal();
     showToast('Banner saved!');
     logActivity('content', `Saved banner: ${payload.title}`, 'Banners');
     syncAllData(false);

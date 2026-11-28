@@ -9,7 +9,7 @@ const PERMISSION_GROUPS = [
       { key: 'dashboard_view', label: 'View Dashboard & KPIs' },
       { key: 'banners_manage', label: 'Manage Banners' },
       { key: 'games_manage', label: 'Manage Game Cards & Modes' },
-      { key: 'rewards_manage', label: 'Manage Bonus Tasks' },
+      { key: 'rewards_manage', label: 'Manage Reward Banners' },
       { key: 'community_manage', label: 'Manage Live Community' },
       { key: 'notifications_send', label: 'Send Global Notifications' },
       { key: 'support_manage', label: 'Handle Support Tickets' },
@@ -49,7 +49,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'banners', label: 'Banners', icon: '🖼️', sub: 'MANAGE HOME PAGE BANNERS', perms: ['banners_manage'] },
   { section: 'MAIN', id: 'game-cards', label: 'Game Cards', icon: '🎮', sub: 'ESPORT GAMES GRID', perms: ['games_manage'] },
   { section: 'MAIN', id: 'game-modes', label: 'Game Modes', icon: '⚔️', sub: 'SOLO / DUO / SQUAD', perms: ['games_manage'] },
-  { section: 'MAIN', id: 'rewards', label: 'Rewards', icon: '🎁', sub: 'BONUS TASKS', perms: ['rewards_manage'] },
+  { section: 'MAIN', id: 'rewards', label: 'Rewards', pageTitle: 'REWARD BANNERS', icon: '🎁', sub: 'MANAGE CONTENT DISPLAYED ON THE REWARDS PAGE', perms: ['rewards_manage'] },
   { section: 'MAIN', id: 'tournaments', label: 'Tournaments', icon: '🏆', sub: 'CREATE, ROOM ID & STATUS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
   { section: 'MAIN', id: 'tournament-mgmt', label: 'Tournament Management', icon: '🧩', sub: 'REGISTRATIONS, GROUPS & RESULTS', perms: ['tournament_mgmt'] },
   { section: 'MAIN', id: 'leaderboard', label: 'Leaderboard Management', icon: '🥇', sub: 'TOP PLAYERS RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
@@ -91,6 +91,7 @@ const state = {
   editingBannerId: null,
   editingCardId: null,
   editingTaskId: null,
+  editingRewardBannerId: null,
 
   settings: {},
   profiles: [],
@@ -102,6 +103,7 @@ const state = {
   deposits: [],
   withdrawals: [],
   bonusTasks: [],
+  rewardBanners: [],
   notifications: [],
   communityPosts: [],
   supportTickets: [],
@@ -189,14 +191,66 @@ function getTourById(tid) {
   return state.tournaments.find((t) => t.id === tid) || null;
 }
 
+function restoreDefaultModalShell() {
+  const modal = document.getElementById('adminModal');
+  const box = modal?.querySelector('.modal-box');
+  if (box && !document.getElementById('adminModalTitle')) {
+    box.innerHTML = `
+      <div class="modal-head">
+        <span id="adminModalTitle">Modal</span>
+        <button style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body" id="adminModalBody"></div>
+    `;
+  }
+}
+
 function openModal(title, html) {
+  restoreDefaultModalShell();
   document.getElementById('adminModalTitle').textContent = title;
   document.getElementById('adminModalBody').innerHTML = html;
   document.getElementById('adminModal').classList.add('open');
 }
 
+function openCustomModal(boxHtml) {
+  const modal = document.getElementById('adminModal');
+  const box = modal.querySelector('.modal-box');
+  box.innerHTML = boxHtml;
+  modal.classList.add('open');
+}
+
 function closeModal() {
-  document.getElementById('adminModal').classList.remove('open');
+  const modal = document.getElementById('adminModal');
+  modal.classList.remove('open');
+  restoreDefaultModalShell();
+}
+
+async function uploadMediaImage(file, folder = 'uploads') {
+  if (!file) return '';
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please select a valid image (JPG, PNG, GIF, WEBP).');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Image size must be under 5 MB.');
+  }
+  const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const filePath = `${folder}/${folder.replace(/[^a-z0-9]/g, '')}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error: upErr } = await sb.storage
+    .from('media')
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type,
+    });
+  if (upErr) {
+    throw new Error(
+      upErr.message.includes('Bucket not found')
+        ? 'Supabase "media" storage bucket not found. Run the Storage SQL first.'
+        : upErr.message
+    );
+  }
+  const { data: pubData } = sb.storage.from('media').getPublicUrl(filePath);
+  return pubData.publicUrl;
 }
 
 function toggleSidebar(open) {
@@ -392,11 +446,12 @@ async function syncAllData(notify = false) {
     sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50),
     sb.from('community_posts').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
     sb.from('support_tickets').select('*').order('created_at', { ascending: false }),
+    sb.from('reward_banners').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
   ];
 
   const [
     setRes, banRes, cardRes, modeRes, tourRes, entRes,
-    profRes, depRes, wdRes, taskRes, notRes, comRes, supRes
+    profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes
   ] = await Promise.all(queries);
 
   if (setRes.data) {
@@ -415,6 +470,7 @@ async function syncAllData(notify = false) {
   if (!notRes.error) state.notifications = notRes.data || [];
   if (!comRes.error) state.communityPosts = comRes.data || [];
   if (!supRes.error) state.supportTickets = supRes.data || [];
+  if (!rewBanRes.error) state.rewardBanners = rewBanRes.data || [];
 
   if (state.isSuperAdmin) {
     const [stRes, logRes] = await Promise.all([
@@ -445,6 +501,7 @@ function setupRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests' }, bump)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, bump)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_activity_logs' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'reward_banners' }, bump)
     .subscribe();
 }
 
@@ -492,7 +549,7 @@ function navigate(pageId) {
 function renderPage() {
   const meta = MENU_ITEMS.find((m) => m.id === state.activePage) || MENU_ITEMS[0];
   document.getElementById('topIcon').textContent = meta.icon;
-  document.getElementById('topTitle').textContent = meta.label.toUpperCase();
+  document.getElementById('topTitle').textContent = (meta.pageTitle || meta.label).toUpperCase();
   document.getElementById('topSub').textContent = meta.sub;
 
   const el = document.getElementById('pageContent');
