@@ -36,14 +36,33 @@ function _maskGeminiKey(k) {
   return `${s.slice(0, 4)}…${s.slice(-4)}`;
 }
 
+let _auriHydratedFromDb = false;
+
+function _getBackupAuriKey() {
+  try { return (localStorage.getItem('sz_auri_api_key') || '').trim(); } catch { return ''; }
+}
+function _setBackupAuriKey(k) {
+  try {
+    if (k && k.trim()) localStorage.setItem('sz_auri_api_key', k.trim());
+    else localStorage.removeItem('sz_auri_api_key');
+  } catch {}
+}
+
 function _initAuriDraft(forceReset = false) {
   const s = state.settings || {};
-  if (!_auriDraft || forceReset) {
+  const dbReady = Boolean(s && (s.id || s.auri_api_key || s.brand_name));
+  const resolvedKey = (s.auri_api_key || _getBackupAuriKey() || '').trim();
+  if (resolvedKey && !s.auri_api_key) {
+    state.settings = { ...(state.settings || {}), auri_api_key: resolvedKey };
+  }
+
+  if (!_auriDraft || forceReset || (dbReady && !_auriHydratedFromDb)) {
+    if (dbReady) _auriHydratedFromDb = true;
     _auriDraft = {
       auri_enabled: Boolean(s.auri_enabled),
       auri_assistant_name: s.auri_assistant_name || 'AI',
-      auri_api_key: s.auri_api_key || '',
-      auri_new_key_input: '',
+      auri_api_key: resolvedKey,
+      auri_new_key_input: _auriDraft?.auri_new_key_input || '',
       auri_model: (s.auri_model && !/native-audio|1\.5|2\.0|2\.5|live/i.test(s.auri_model)) ? s.auri_model : 'gemini-3.8-flash',
       auri_voice: s.auri_voice || 'Charon',
       auri_owner_name: s.auri_owner_name || state.profile?.full_name || 'Admin',
@@ -53,6 +72,8 @@ function _initAuriDraft(forceReset = false) {
       auri_voice_speed: Number(s.auri_voice_speed || 1.0),
       auri_shortcut_enabled: s.auri_shortcut_enabled !== false,
     };
+  } else if (!_auriDraft.auri_api_key && resolvedKey) {
+    _auriDraft.auri_api_key = resolvedKey;
   }
   return _auriDraft;
 }
@@ -108,8 +129,14 @@ function renderAuriAiPage(el) {
 
           <input
             id="auriNewKeyInput"
-            type="password"
+            type="text"
+            name="gemini_api_key_no_autofill"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
             class="input-field"
+            style="-webkit-text-security:disc;font-family:monospace;"
             value="${esc(d.auri_new_key_input)}"
             placeholder="${maskedKey ? 'Paste a NEW key to replace the stored one (optional)' : 'Paste your Google AI Studio API Key (AIza... or AQ...)'}"
             oninput="_auriDraft.auri_new_key_input=this.value"
@@ -384,6 +411,7 @@ async function saveAuriConfiguration() {
     const { error } = await sb.from('app_settings').upsert(payload, { onConflict: 'id' });
     if (error) throw error;
 
+    _setBackupAuriKey(finalKey);
     state.settings = { ...(state.settings || {}), ...payload };
     d.auri_api_key = finalKey;
     d.auri_new_key_input = '';
@@ -1385,7 +1413,8 @@ function stopAuriVoiceSession() {
 async function startAuriVoiceSession() {
   const s = state.settings || {};
   const botName = (s.auri_assistant_name || 'AI').trim();
-  if (!state.isSuperAdmin || !s.auri_enabled || !s.auri_api_key) {
+  const liveKey = (s.auri_api_key || _getBackupAuriKey() || '').trim();
+  if (!state.isSuperAdmin || !s.auri_enabled || !liveKey) {
     return showToast('Activate the Voice Assistant with a valid Gemini API key first.', 'err');
   }
 
@@ -1648,7 +1677,7 @@ function _tryInstantLocalCommand(text, voiceName, voiceSpeed) {
 
 async function _handleAuriSpokenInput(userQuestion) {
   const s = state.settings || {};
-  const apiKey = (s.auri_api_key || '').trim();
+  const apiKey = (s.auri_api_key || _getBackupAuriKey() || '').trim();
   if (!apiKey) return;
 
   const botName = (s.auri_assistant_name || 'AI').trim();
