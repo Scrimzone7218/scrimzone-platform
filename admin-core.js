@@ -54,7 +54,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'tournament-mgmt', label: 'Tournament Management', icon: '🧩', sub: 'REGISTRATIONS, GROUPS & RESULTS', perms: ['tournament_mgmt'] },
   { section: 'MAIN', id: 'leaderboard', label: 'Leaderboard Management', icon: '🥇', sub: 'TOP PLAYERS RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
   { section: 'MAIN', id: 'users', label: 'Users', icon: '👥', sub: 'MANAGE ALL REGISTERED USERS', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
-  { section: 'MAIN', id: 'community', label: 'Live Community', icon: '💬', sub: 'PINNED ANNOUNCEMENTS', perms: ['community_manage'] },
+  { section: 'MAIN', id: 'community', label: 'Live Community', icon: '💬', sub: 'REAL-TIME MODERATION & MONITORING', perms: ['community_manage'] },
   { section: 'MAIN', id: 'notifications', label: 'Notifications', icon: '🔔', sub: 'PUSH ALERTS TO PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
   { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'UPI DEPOSIT VERIFICATION', perms: ['deposits_manage'] },
   { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'UPI & BANK PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
@@ -119,6 +119,12 @@ const SZ_SVG = {
   bag: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`,
   save: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
   userSingle: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+  chatBubble: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>`,
+  gear: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+  megaphone: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>`,
+  send: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
+  clockSolid: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 11h-4a1 1 0 0 1 0-2h3V7a1 1 0 0 1 2 0v5a1 1 0 0 1-1 1z"/></svg>`,
+  userBan: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><circle cx="19" cy="11" r="3"/><line x1="17" y1="9" x2="21" y2="13"/></svg>`,
 };
 
 const state = {
@@ -185,6 +191,14 @@ const state = {
   rewardBanners: [],
   notifications: [],
   communityPosts: [],
+  communityBans: [],
+  communitySettings: {
+    chat_enabled: true,
+    ai_moderation_enabled: true,
+    slow_mode_seconds: 0,
+    blocked_words: 'scam,hack,cheat,abuse',
+    allow_links: false,
+  },
   supportTickets: [],
   staffAccounts: [],
   activityLogs: [],
@@ -558,11 +572,13 @@ async function syncAllData(notify = false) {
     sb.from('community_posts').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
     sb.from('support_tickets').select('*').order('created_at', { ascending: false }),
     sb.from('reward_banners').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
+    sb.from('community_bans').select('*').order('created_at', { ascending: false }),
+    sb.from('community_settings').select('*').eq('id', 1).maybeSingle(),
   ];
 
   const [
     setRes, banRes, cardRes, modeRes, tourRes, entRes,
-    profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes
+    profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes
   ] = await Promise.all(queries);
 
   if (setRes.data) {
@@ -582,6 +598,8 @@ async function syncAllData(notify = false) {
   if (!comRes.error) state.communityPosts = comRes.data || [];
   if (!supRes.error) state.supportTickets = supRes.data || [];
   if (!rewBanRes.error) state.rewardBanners = rewBanRes.data || [];
+  if (!comBanRes.error) state.communityBans = comBanRes.data || [];
+  if (!comSetRes.error && comSetRes.data) state.communitySettings = { ...state.communitySettings, ...comSetRes.data };
 
   if (state.isSuperAdmin) {
     const [stRes, logRes] = await Promise.all([
@@ -615,6 +633,9 @@ function setupRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reward_banners' }, bump)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_cards' }, bump)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_modes' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_posts' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_bans' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'community_settings' }, bump)
     .subscribe();
 }
 
