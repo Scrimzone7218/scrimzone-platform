@@ -38,7 +38,7 @@ function _initAuriDraft(forceReset = false) {
       auri_assistant_name: s.auri_assistant_name || 'AI',
       auri_api_key: s.auri_api_key || '',
       auri_new_key_input: '',
-      auri_model: s.auri_model || 'gemini-2.5-flash',
+      auri_model: (s.auri_model && !/native-audio|1\.5|live/i.test(s.auri_model)) ? s.auri_model : 'gemini-2.5-flash',
       auri_voice: s.auri_voice || 'Charon',
       auri_owner_name: s.auri_owner_name || state.profile?.full_name || 'Admin',
       auri_page_access: s.auri_page_access || 'all_pages',
@@ -163,7 +163,8 @@ function renderAuriAiPage(el) {
             <label class="field-label">GEMINI MODEL</label>
             <select class="select-field" onchange="_auriDraft.auri_model=this.value">
               <option value="gemini-2.5-flash" ${d.auri_model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash (recommended • free tier)</option>
-              <option value="gemini-2.0-flash" ${d.auri_model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash (fast fallback)</option>
+              <option value="gemini-2.5-flash-lite" ${d.auri_model === 'gemini-2.5-flash-lite' ? 'selected' : ''}>gemini-2.5-flash-lite (ultra-fast • high free quota)</option>
+              <option value="gemini-2.0-flash" ${d.auri_model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash (stable fallback)</option>
             </select>
           </div>
 
@@ -230,7 +231,7 @@ function renderAuriAiPage(el) {
                 Speak naturally in English, Marathi, or Hinglish:<br/>
                 • <em>"Create a BGMI Solo tournament tonight at 9 PM with 20 rupees entry and 500 prize pool"</em><br/>
                 • <em>"Send notification Match room ID and password updated"</em> • <em>"Update room ID 12345 password 999 for match 1"</em><br/>
-                • <em>"Approve deposit 1"</em> • <em>"Reject withdrawal 1"</em> • <em>"Add 50 bonus coins to Rahul"</em> • <em>"Cancel tournament 1"</em>
+                • <em>"Open transactions and find 1000 entry"</em> • <em>"Approve deposit 1"</em> • <em>"Add 50 bonus coins to Rahul"</em> • <em>"Cancel tournament 1"</em>
               </div>
             </div>
             <input type="checkbox" ${d.auri_voice_actions_enabled ? 'checked' : ''} onchange="_auriDraft.auri_voice_actions_enabled=this.checked;renderPage()" style="width:17px;height:17px;accent-color:#7c3aed;cursor:pointer;flex-shrink:0;" />
@@ -595,6 +596,19 @@ const AURI_GEMINI_TOOLS = [
         },
       },
       {
+        name: 'search_transactions',
+        description: 'Open the Transactions page and search/filter ledger entries by amount (e.g. 1000), player name, email, UTR/reference, transaction type, status, or time period.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            query: { type: 'STRING', description: 'Search keyword such as amount (e.g. "1000"), player name, email, or reference ID' },
+            type: { type: 'STRING', enum: ['all', 'winnings', 'tournament_entry', 'deposit', 'withdrawal', 'refund', 'bonus', 'adjustment'] },
+            status: { type: 'STRING', enum: ['all', 'success', 'pending', 'rejected'] },
+            period: { type: 'STRING', enum: ['all', 'today', '7d', '30d'] },
+          },
+        },
+      },
+      {
         name: 'create_tournament',
         description: 'Create a new tournament / match in ScrimZone.',
         parameters: {
@@ -897,6 +911,22 @@ function _dispatchGeminiFunctionCall(fnCall) {
     navigate(pageId);
     const meta = (typeof MENU_ITEMS !== 'undefined' ? MENU_ITEMS : []).find((m) => m.id === pageId);
     _auriSpeakText(`Opening ${meta?.label || pageId}.`, voiceName, voiceSpeed);
+    return true;
+  }
+
+  if (name === 'search_transactions') {
+    state.txnSearch = String(args.query || '').trim();
+    state.txnTypeFilter = args.type || 'all';
+    state.txnStatusFilter = args.status || 'all';
+    state.txnPeriodFilter = args.period || 'all';
+    navigate('transactions');
+    let countMsg = '';
+    if (typeof _getFilteredLedgerRows === 'function') {
+      const { filtered } = _getFilteredLedgerRows();
+      countMsg = ` Found ${filtered.length} matching ${filtered.length === 1 ? 'entry' : 'entries'}.`;
+    }
+    const qDesc = state.txnSearch ? ` for ${state.txnSearch}` : '';
+    _auriSpeakText(`Opened Transactions filtered${qDesc}.${countMsg}`, voiceName, voiceSpeed);
     return true;
   }
 
@@ -1322,11 +1352,44 @@ async function startAuriVoiceSession() {
 }
 
 // ==================== GEMINI AI REQUEST WITH FUNCTION CALLING + AUTO FALLBACK ====================
-async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
-  const candidates = [preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-latest']
-    .filter((v, i, arr) => v && !v.includes('native-audio') && arr.indexOf(v) === i);
+let _auriDiscoveredModelCache = null;
 
-  let lastErr = null;
+async function _discoverLiveGeminiModel(apiKey) {
+  if (_auriDiscoveredModelCache) return _auriDiscoveredModelCache;
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    );
+    const data = await res.json();
+    if (!res.ok || !Array.isArray(data.models)) return null;
+    const valid = data.models
+      .filter((m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent') &&
+        /gemini/i.test(m.name) &&
+        !/embedding|tts|image|audio|vision|aqa/i.test(m.name)
+      )
+      .map((m) => String(m.name).replace(/^models\//, ''));
+    const best =
+      valid.find((n) => /^gemini-2\.5-flash$/i.test(n)) ||
+      valid.find((n) => /^gemini-2\.5-flash-lite/i.test(n)) ||
+      valid.find((n) => /^gemini-2\.0-flash$/i.test(n)) ||
+      valid.find((n) => /flash/i.test(n)) ||
+      valid[0] ||
+      null;
+    if (best) _auriDiscoveredModelCache = best;
+    return best;
+  } catch {
+    return null;
+  }
+}
+
+async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
+  const cleanPref = (preferredModel && !/native-audio|1\.5|live/i.test(preferredModel)) ? preferredModel : 'gemini-2.5-flash';
+  const candidates = [cleanPref, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']
+    .filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+  const errors = [];
   for (const modelName of candidates) {
     try {
       const res = await fetch(
@@ -1339,15 +1402,36 @@ async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
       );
       const data = await res.json();
       if (!res.ok || data.error) {
-        lastErr = new Error(data?.error?.message || `HTTP ${res.status}`);
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        errors.push(`${modelName}: ${msg}`);
+        if (res.status === 400 && /API key not valid/i.test(msg)) break;
         continue;
       }
       return data;
     } catch (e) {
-      lastErr = e;
+      errors.push(`${modelName}: ${e.message}`);
     }
   }
-  throw lastErr || new Error('All Gemini models failed.');
+
+  // Last-resort auto-discovery from live ListModels for this exact API key
+  if (!errors.some((e) => /API key not valid/i.test(e))) {
+    const discovered = await _discoverLiveGeminiModel(apiKey);
+    if (discovered && !candidates.includes(discovered)) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(discovered)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json();
+      if (res.ok && !data.error) return data;
+      errors.push(`${discovered}: ${data?.error?.message || `HTTP ${res.status}`}`);
+    }
+  }
+
+  throw new Error(errors[0] || 'All Gemini models failed.');
 }
 
 async function _handleAuriSpokenInput(userQuestion) {
@@ -1362,7 +1446,7 @@ async function _handleAuriSpokenInput(userQuestion) {
   const sysPrompt =
     `You are ${botName}, a smart, concise voice assistant for ${owner}, the Super Admin of ScrimZone. ` +
     `You understand English, Marathi, and Hinglish commands. ` +
-    `When the admin asks to open a page, create a tournament, update room ID/password, cancel a tournament, send a notification, approve/reject deposits or withdrawals, adjust wallet coins, ban/unban a user, or toggle maintenance mode, ALWAYS call the matching tool function immediately with sensible defaults. ` +
+    `When the admin asks to open a page, search or filter transactions (e.g. find a 1000 rupee entry), create a tournament, update room ID/password, cancel a tournament, send a notification, approve/reject deposits or withdrawals, adjust wallet coins, ban/unban a user, or toggle maintenance mode, ALWAYS call the matching tool function immediately with sensible defaults. ` +
     `For informational questions, answer in 1 to 3 short spoken sentences using the exact live numbers in the snapshot below without markdown.\n\n` +
     `LIVE ADMIN SNAPSHOT:\n${JSON.stringify(snapshot)}`;
 
@@ -1370,7 +1454,7 @@ async function _handleAuriSpokenInput(userQuestion) {
     const data = await _callGeminiWithFallback(apiKey, s.auri_model || 'gemini-2.5-flash', {
       contents: [{ role: 'user', parts: [{ text: `${sysPrompt}\n\nAdmin command: ${userQuestion}` }] }],
       tools: AURI_GEMINI_TOOLS,
-      generationConfig: { temperature: 0.25, maxOutputTokens: 250 },
+      generationConfig: { temperature: 0.25, maxOutputTokens: 1024 },
     });
 
     const parts = data?.candidates?.[0]?.content?.parts || [];
