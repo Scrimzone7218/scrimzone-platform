@@ -62,6 +62,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'LIVE PLAYER HELP DESK & RESOLUTION', perms: ['support_manage'] },
   { section: 'MAIN', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL PLATFORM CONTROLS', superOnly: true },
 
+  { section: 'ADMIN TOOLS', id: 'auri-ai', label: 'AI Voice Assistant', icon: '🎙️', sub: 'VOICE ASSISTANT CONFIGURATION', superOnly: true },
   { section: 'ADMIN TOOLS', id: 'staff-control', label: 'Staff Control', icon: '🛡️', sub: 'CREATE STAFF & GRANULAR PERMISSIONS', superOnly: true },
   { section: 'ADMIN TOOLS', id: 'staff-activity', label: 'Staff Activity', icon: '📡', sub: 'LIVE ONLINE STATUS & IP LOGS', superOnly: true },
   { section: 'ADMIN TOOLS', id: 'security', label: 'Security & 2FA', icon: '🔐', sub: 'AUTHENTICATOR 2FA & PASSWORD', always: true },
@@ -145,6 +146,9 @@ const SZ_SVG = {
   globe: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14.5 14.5 0 0 1 0 18 14.5 14.5 0 0 1 0-18"/></svg>`,
   percent: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>`,
   smartphone: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
+  mic: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`,
+  volume: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  googleG: `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></svg>`,
 };
 
 const state = {
@@ -856,7 +860,7 @@ function renderSidebar() {
       <button class="nav-btn ${state.activePage === item.id ? 'active' : ''}" onclick="navigate('${item.id}')">
         <span class="nav-btn-left">
           <span class="nav-icon">${item.icon}</span>
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.label}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.id === 'auri-ai' && state.settings?.auri_assistant_name ? esc(state.settings.auri_assistant_name) : item.label}</span>
         </span>
         ${badge}
       </button>`;
@@ -883,7 +887,11 @@ function renderPage() {
   document.getElementById('topSub').textContent = meta.sub;
   const topRight = document.getElementById('topbarRightActions');
   if (topRight) {
+    const auriDock = (state.isSuperAdmin && state.settings?.auri_enabled && typeof renderAuriTopbarPill === 'function')
+      ? renderAuriTopbarPill()
+      : '';
     topRight.innerHTML = `
+      ${auriDock}
       <a href="/" target="_blank" class="btn-purple btn-sm btn-outline" style="text-decoration:none;">↗ User App</a>
       <button class="btn-purple btn-sm" onclick="syncAllData(true)">↻ Sync</button>
     `;
@@ -909,6 +917,7 @@ function renderPage() {
     settings: renderSettingsPage,
     'staff-control': renderStaffControlPage,
     'staff-activity': renderStaffActivityPage,
+    'auri-ai': renderAuriAiPage,
     security: renderSecurityPage,
   };
   (map[state.activePage] || renderDashboard)(el);
