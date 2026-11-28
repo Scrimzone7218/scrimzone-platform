@@ -1,7 +1,6 @@
 // ============================================================================
-// SCRIMZONE ADMIN MODULE — BANNERS (VIDEO LAYOUT + DIRECT IMAGE UPLOAD)
-// Supports uploading images directly to Supabase Storage ('media' bucket)
-// Includes instant preview & 1-click Remove Image button
+// SCRIMZONE ADMIN MODULE — BANNERS (EXACT REFERENCE MODAL & TABLE)
+// Features: Drag & Drop Upload, Live Preview + Remove, Visibility Toggle
 // ============================================================================
 
 let _pendingBannerFile = null;
@@ -97,118 +96,180 @@ function openBannerModal(bannerId) {
   const ed = bannerId ? state.banners.find((b) => b.id === bannerId) : null;
   state.editingBannerId = ed ? ed.id : null;
   _pendingBannerFile = null;
+  const isActive = ed ? Boolean(ed.is_active) : true;
 
-  openModal(ed ? 'Edit Banner' : 'Add New Banner', `
-    <div>
-      <label class="field-label">Upload Banner Image</label>
-      <div
-        id="bannerUploadZone"
-        onclick="document.getElementById('bFileInput').click()"
-        style="border:2px dashed #c4b5fd;background:#faf8ff;border-radius:12px;padding:16px;text-align:center;cursor:pointer;transition:border-color 0.15s;"
-      >
-        <input
-          type="file"
-          id="bFileInput"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          style="display:none;"
-          onchange="handleBannerFilePick(event)"
-        />
-        <div id="bannerPreviewWrap" style="${ed?.image_url ? '' : 'display:none;'}position:relative;margin-bottom:10px;">
-          <img
-            id="bannerPreviewImg"
-            src="${esc(ed?.image_url || '')}"
-            alt="Preview"
-            style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--border);display:block;"
+  // Custom clean white modal matching exact reference layout
+  const modal = document.getElementById('adminModal');
+  const box = modal.querySelector('.modal-box');
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #f1f5f9;background:#fff;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="width:30px;height:30px;border-radius:8px;background:#f3e8ff;color:#7c3aed;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;">${ed ? '✎' : '+'}</div>
+        <span style="font-size:15.5px;font-weight:800;color:var(--text-dark);">${ed ? 'Edit Banner' : 'Add Banner'}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button id="saveBannerBtn" class="btn-purple btn-sm" style="padding:8px 16px;border-radius:10px;" onclick="saveBanner()">✓ Save Banner</button>
+        <button type="button" onclick="closeBannerModal()" style="width:30px;height:30px;border-radius:8px;border:none;background:#f8fafc;color:#64748b;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+      </div>
+    </div>
+
+    <div class="modal-body" style="padding:20px;gap:15px;background:#fff;">
+      <div>
+        <label class="field-label">BANNER TITLE (OPTIONAL)</label>
+        <input id="bTitle" class="input-field" value="${esc(ed?.title || '')}" placeholder="e.g. ScrimZone Tournament Tutorial" />
+      </div>
+
+      <div>
+        <label class="field-label">UPLOAD BANNER IMAGE</label>
+        <div
+          id="bannerUploadZone"
+          onclick="document.getElementById('bFileInput').click()"
+          ondragover="handleBannerDrag(event, true)"
+          ondragleave="handleBannerDrag(event, false)"
+          ondrop="handleBannerDrop(event)"
+          style="border:1.8px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:18px 14px;text-align:center;cursor:pointer;transition:all 0.15s;"
+        >
+          <input
+            type="file"
+            id="bFileInput"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            style="display:none;"
+            onchange="handleBannerFilePick(event)"
           />
-          <button
-            type="button"
-            onclick="removeBannerImage(event)"
-            style="position:absolute;top:8px;right:8px;background:rgba(220,38,38,0.92);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.25);"
-          >✕ Remove</button>
+
+          <div id="bannerPreviewWrap" style="${ed?.image_url ? '' : 'display:none;'}position:relative;margin-bottom:10px;">
+            <img
+              id="bannerPreviewImg"
+              src="${esc(ed?.image_url || '')}"
+              alt="Preview"
+              style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--border);display:block;"
+            />
+            <button
+              type="button"
+              onclick="removeBannerImage(event)"
+              style="position:absolute;top:8px;right:8px;background:rgba(220,38,38,0.92);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.25);"
+            >✕ Remove</button>
+          </div>
+
+          <div id="bannerDropPrompt" style="${ed?.image_url ? 'display:none;' : ''}">
+            <div style="font-size:24px;color:#7c3aed;margin-bottom:4px;">☁️</div>
+            <div style="font-size:13px;font-weight:700;color:var(--text-dark);" id="bannerFileLabel">Click or drag image file here</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Supports JPG, PNG, GIF, WEBP (Max 5MB)</div>
+          </div>
         </div>
-        <div style="font-size:13px;font-weight:700;color:var(--purple-2);" id="bannerFileLabel">
-          📤 Click to Choose Image from Device
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;margin:2px 0;">
+        <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+        <span style="font-size:10px;font-weight:800;color:#94a3b8;letter-spacing:0.6px;">OR PASTE IMAGE URL</span>
+        <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+      </div>
+
+      <div>
+        <label class="field-label">IMAGE URL</label>
+        <input
+          id="bImg"
+          class="input-field"
+          value="${esc(ed?.image_url || '')}"
+          placeholder="https://example.com/banner.jpg"
+          oninput="previewBannerUrl(this.value)"
+        />
+      </div>
+
+      <div>
+        <label class="field-label">TAP ACTION LINK (OPTIONAL)</label>
+        <input
+          id="bTarget"
+          class="input-field"
+          value="${esc(ed?.action_target || '')}"
+          placeholder="https://youtube.com/watch?v=... or wallet"
+        />
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div id="visIconBox" style="width:32px;height:32px;border-radius:9px;background:${isActive ? '#d1fae5' : '#fee2e2'};color:${isActive ? '#059669' : '#dc2626'};display:flex;align-items:center;justify-content:center;font-size:15px;">👁️</div>
+          <div>
+            <div style="font-size:13px;font-weight:800;color:var(--text-dark);">Visibility Status</div>
+            <div id="visSubText" style="font-size:11px;color:var(--text-muted);">${isActive ? 'Visible to all users in app' : 'Hidden from users in app'}</div>
+          </div>
         </div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">
-          PNG, JPG, WEBP (Recommended 16:9 • Max 5MB)
-        </div>
+        <label style="position:relative;display:inline-block;width:44px;height:24px;cursor:pointer;flex-shrink:0;">
+          <input type="checkbox" id="bVisible" ${isActive ? 'checked' : ''} onchange="updateVisibilityUI(this.checked)" style="opacity:0;width:0;height:0;" />
+          <span id="visTrack" style="position:absolute;inset:0;border-radius:999px;background:${isActive ? '#10b981' : '#cbd5e1'};transition:background 0.2s;"></span>
+          <span id="visThumb" style="position:absolute;top:3px;left:${isActive ? '23px' : '3px'};width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.2);transition:left 0.2s;"></span>
+        </label>
       </div>
     </div>
+  `;
+  modal.classList.add('open');
+}
 
-    <div>
-      <label class="field-label">Or Paste Image URL (Optional)</label>
-      <input
-        id="bImg"
-        class="input-field"
-        value="${esc(ed?.image_url || '')}"
-        placeholder="https://... (auto-filled when you upload an image)"
-        oninput="previewBannerUrl(this.value)"
-      />
+function closeBannerModal() {
+  const modal = document.getElementById('adminModal');
+  modal.classList.remove('open');
+  // Restore standard modal structure for other admin pages
+  const box = modal.querySelector('.modal-box');
+  box.innerHTML = `
+    <div class="modal-head">
+      <span id="adminModalTitle">Modal</span>
+      <button style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;" onclick="closeModal()">✕</button>
     </div>
+    <div class="modal-body" id="adminModalBody"></div>
+  `;
+}
 
-    <div>
-      <label class="field-label">Redirect Link (Optional)</label>
-      <input id="bTarget" class="input-field" value="${esc(ed?.action_target || '')}" placeholder="https://... or leave blank for No link" />
-    </div>
+function updateVisibilityUI(checked) {
+  const track = document.getElementById('visTrack');
+  const thumb = document.getElementById('visThumb');
+  const iconBox = document.getElementById('visIconBox');
+  const sub = document.getElementById('visSubText');
+  if (track) track.style.background = checked ? '#10b981' : '#cbd5e1';
+  if (thumb) thumb.style.left = checked ? '23px' : '3px';
+  if (iconBox) {
+    iconBox.style.background = checked ? '#d1fae5' : '#fee2e2';
+    iconBox.style.color = checked ? '#059669' : '#dc2626';
+  }
+  if (sub) sub.textContent = checked ? 'Visible to all users in app' : 'Hidden from users in app';
+}
 
-    <div class="form-grid-2" style="margin-bottom:0;">
-      <div>
-        <label class="field-label">Title</label>
-        <input id="bTitle" class="input-field" value="${esc(ed?.title || '')}" placeholder="e.g. SUNDAY MEGA SCRIM" />
-      </div>
-      <div>
-        <label class="field-label">Subtitle</label>
-        <input id="bSub" class="input-field" value="${esc(ed?.subtitle || '')}" placeholder="Short subtitle" />
-      </div>
-    </div>
+function handleBannerDrag(evt, over) {
+  evt.preventDefault();
+  const zone = document.getElementById('bannerUploadZone');
+  if (zone) {
+    zone.style.borderColor = over ? '#7c3aed' : '#cbd5e1';
+    zone.style.background = over ? '#f3e8ff' : '#f8fafc';
+  }
+}
 
-    <div class="form-grid-3" style="margin-bottom:0;">
-      <div>
-        <label class="field-label">Tag</label>
-        <input id="bTag" class="input-field" value="${esc(ed?.tag || 'PROMO')}" />
-      </div>
-      <div>
-        <label class="field-label">Action Type</label>
-        <select id="bAction" class="select-field">
-          ${['url', 'info', 'wallet', 'earn', 'support', 'game'].map((a) => `<option value="${a}" ${(ed?.action_type || 'url') === a ? 'selected' : ''}>${a.toUpperCase()}</option>`).join('')}
-        </select>
-      </div>
-      <div>
-        <label class="field-label">Sort Order</label>
-        <input id="bOrder" type="number" class="input-field" value="${ed?.sort_order ?? state.banners.length + 1}" />
-      </div>
-    </div>
-
-    <div>
-      <label class="field-label">Fallback Gradient CSS</label>
-      <input id="bGrad" class="input-field" value="${esc(ed?.gradient_css || 'linear-gradient(135deg, #f97316, #b91c1c)')}" />
-    </div>
-
-    <button id="saveBannerBtn" class="btn-purple" onclick="saveBanner()">${ed ? '💾 Update Banner' : '+ Add Banner'}</button>
-  `);
+function handleBannerDrop(evt) {
+  evt.preventDefault();
+  handleBannerDrag(evt, false);
+  const file = evt.dataTransfer?.files?.[0];
+  if (file) processBannerFile(file);
 }
 
 function handleBannerFilePick(evt) {
   const file = evt.target.files && evt.target.files[0];
-  if (!file) return;
+  if (file) processBannerFile(file);
+}
 
+function processBannerFile(file) {
   if (!file.type.startsWith('image/')) {
-    showToast('Please select a valid image file (PNG, JPG, WEBP).', 'err');
-    return;
+    return showToast('Please select a valid image (JPG, PNG, GIF, WEBP).', 'err');
   }
   if (file.size > 5 * 1024 * 1024) {
-    showToast('Image size must be under 5 MB.', 'err');
-    return;
+    return showToast('Image size must be under 5 MB.', 'err');
   }
 
   _pendingBannerFile = file;
   const previewUrl = URL.createObjectURL(file);
   const img = document.getElementById('bannerPreviewImg');
   const wrap = document.getElementById('bannerPreviewWrap');
-  const label = document.getElementById('bannerFileLabel');
+  const prompt = document.getElementById('bannerDropPrompt');
   if (img) img.src = previewUrl;
   if (wrap) wrap.style.display = 'block';
-  if (label) label.textContent = `✓ Selected: ${file.name} (Click to change)`;
+  if (prompt) prompt.style.display = 'none';
 }
 
 function removeBannerImage(evt) {
@@ -221,24 +282,27 @@ function removeBannerImage(evt) {
   const urlInput = document.getElementById('bImg');
   const img = document.getElementById('bannerPreviewImg');
   const wrap = document.getElementById('bannerPreviewWrap');
-  const label = document.getElementById('bannerFileLabel');
+  const prompt = document.getElementById('bannerDropPrompt');
 
   if (fileInput) fileInput.value = '';
   if (urlInput) urlInput.value = '';
   if (img) img.src = '';
   if (wrap) wrap.style.display = 'none';
-  if (label) label.textContent = '📤 Click to Choose Image from Device';
+  if (prompt) prompt.style.display = 'block';
 }
 
 function previewBannerUrl(val) {
   const url = val.trim();
   const img = document.getElementById('bannerPreviewImg');
   const wrap = document.getElementById('bannerPreviewWrap');
+  const prompt = document.getElementById('bannerDropPrompt');
   if (url && !_pendingBannerFile) {
     if (img) img.src = url;
     if (wrap) wrap.style.display = 'block';
+    if (prompt) prompt.style.display = 'none';
   } else if (!url && !_pendingBannerFile) {
     if (wrap) wrap.style.display = 'none';
+    if (prompt) prompt.style.display = 'block';
   }
 }
 
@@ -246,7 +310,7 @@ async function saveBanner() {
   const btn = document.getElementById('saveBannerBtn');
   if (btn) {
     btn.disabled = true;
-    btn.textContent = _pendingBannerFile ? 'Uploading image...' : 'Saving...';
+    btn.textContent = _pendingBannerFile ? 'Uploading...' : 'Saving...';
   }
 
   try {
@@ -276,17 +340,24 @@ async function saveBanner() {
       imageUrl = pubData.publicUrl;
     }
 
+    const existing = state.editingBannerId
+      ? state.banners.find((b) => b.id === state.editingBannerId)
+      : null;
+
     const target = document.getElementById('bTarget').value.trim();
-    const actionVal = document.getElementById('bAction').value;
+    const titleVal = document.getElementById('bTitle').value.trim();
+    const isVisible = document.getElementById('bVisible').checked;
+
     const payload = {
-      tag: document.getElementById('bTag').value.trim() || 'PROMO',
-      title: document.getElementById('bTitle').value.trim() || 'Promo Banner',
-      subtitle: document.getElementById('bSub').value.trim(),
-      action_type: target ? actionVal : (actionVal === 'url' ? 'info' : actionVal),
+      title: titleVal || existing?.title || 'Promo Banner',
+      subtitle: existing?.subtitle || '',
+      tag: existing?.tag || 'PROMO',
+      action_type: target ? (target.startsWith('http') ? 'url' : target.toLowerCase()) : 'info',
       action_target: target,
       image_url: imageUrl,
-      gradient_css: document.getElementById('bGrad').value.trim() || 'linear-gradient(135deg, #f97316, #b91c1c)',
-      sort_order: parseInt(document.getElementById('bOrder').value, 10) || 1,
+      gradient_css: existing?.gradient_css || 'linear-gradient(135deg, #7c3aed, #f97316)',
+      sort_order: existing?.sort_order ?? (state.banners.length + 1),
+      is_active: isVisible,
     };
 
     const { error } = state.editingBannerId
@@ -297,7 +368,7 @@ async function saveBanner() {
 
     _pendingBannerFile = null;
     state.editingBannerId = null;
-    closeModal();
+    closeBannerModal();
     showToast('Banner saved!');
     logActivity('content', `Saved banner: ${payload.title}`, 'Banners');
     syncAllData(false);
@@ -305,7 +376,7 @@ async function saveBanner() {
     showToast(err.message || 'Failed to save banner.', 'err');
     if (btn) {
       btn.disabled = false;
-      btn.textContent = state.editingBannerId ? '💾 Update Banner' : '+ Add Banner';
+      btn.textContent = '✓ Save Banner';
     }
   }
 }
