@@ -50,7 +50,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'game-cards', label: 'Game Cards', icon: '🎮', sub: 'CUSTOMIZE HOME PAGE ARENA CARDS', perms: ['games_manage'] },
   { section: 'MAIN', id: 'game-modes', label: 'Game Modes', icon: '📚', sub: 'MANAGE ARENA GAME MODES', perms: ['games_manage'] },
   { section: 'MAIN', id: 'rewards', label: 'Rewards', pageTitle: 'REWARD BANNERS', icon: '🎁', sub: 'MANAGE CONTENT DISPLAYED ON THE REWARDS PAGE', perms: ['rewards_manage'] },
-  { section: 'MAIN', id: 'tournaments', label: 'Tournaments', icon: '🏆', sub: 'CREATE, ROOM ID & STATUS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
+  { section: 'MAIN', id: 'tournaments', label: 'Tournaments', icon: '🏆', sub: 'MANAGE GAME TOURNAMENTS AND PLAYERS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
   { section: 'MAIN', id: 'tournament-mgmt', label: 'Tournament Management', icon: '🧩', sub: 'REGISTRATIONS, GROUPS & RESULTS', perms: ['tournament_mgmt'] },
   { section: 'MAIN', id: 'leaderboard', label: 'Leaderboard Management', icon: '🥇', sub: 'TOP PLAYERS RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
   { section: 'MAIN', id: 'users', label: 'Users', icon: '👥', sub: 'PLAYERS, KYC & WALLET', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
@@ -84,6 +84,21 @@ const SZ_SVG = {
   link: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
   layers: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
   shuffle: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
+  search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  sliders: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>`,
+  trophy: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+  clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`,
+  calendar: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+  users: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  userCheck: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>`,
+  userX: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg>`,
+  copy: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  key: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`,
+  lock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  rotate: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+  target: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>`,
+  ticket: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>`,
+  door: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/></svg>`,
 };
 
 const state = {
@@ -112,6 +127,17 @@ const state = {
   editingCardId: null,
   editingModeId: null,
   selectedModeGameId: null,
+  tourSelectedGameId: null,
+  tourView: 'list',
+  tourPlayersMatchId: null,
+  tourPlayersSlotFilter: 'all',
+  tourSearch: '',
+  tourFilterOpen: false,
+  tourStatusFilter: 'ALL',
+  tourModeTypeFilter: 'ALL',
+  tourDateFrom: '',
+  tourDateTo: '',
+  tourSelectedIds: [],
   editingTaskId: null,
   editingRewardBannerId: null,
 
@@ -157,26 +183,58 @@ function showToast(msg, type = 'ok') {
 
 function fmtDate(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  const d = typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? new Date(iso + 'T00:00:00')
+    : new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
 }
 
 function fmtFullDate(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: '2-digit',
+  const d = typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? new Date(iso + 'T00:00:00')
+    : new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString('en-US', {
     month: 'short',
+    day: '2-digit',
     year: 'numeric',
   });
 }
 
+function fmtTime12(val) {
+  if (!val) return '—';
+  const s = String(val).trim();
+  const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (m) {
+    let h = parseInt(m[1], 10);
+    const min = m[2];
+    const ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${min} ${ap}`;
+  }
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) {
+    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+  }
+  return s;
+}
+
 function fmtDateTime(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  return `${fmtFullDate(d)} • ${fmtTime12(d)}`;
+}
+
+function getAutoId(row, list) {
+  if (!row) return 0;
+  if (row.display_id != null && row.display_id !== '') return Number(row.display_id);
+  if (!Array.isArray(list) || list.length === 0) return 1;
+  const sorted = [...list].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  const idx = sorted.findIndex((x) => x.id === row.id);
+  return idx >= 0 ? idx + 1 : 1;
 }
 
 function isOnlineNow(lastSeenIso) {
@@ -564,6 +622,7 @@ function navigate(pageId) {
   const meta = MENU_ITEMS.find((m) => m.id === pageId);
   if (!meta || !canAccessPage(meta)) return showToast('Permission denied for this section.', 'err');
   state.activePage = pageId;
+  if (pageId === 'tournaments') { state.tourView = 'list'; state.editingTourId = null; state.tourPlayersMatchId = null; }
   toggleSidebar(false);
   renderSidebar();
   renderPage();

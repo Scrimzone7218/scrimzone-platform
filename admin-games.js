@@ -77,7 +77,10 @@ function renderGameCardsPage(el) {
                     <tr>
                       <td style="padding:10px 10px 10px 16px;width:86px;">${thumbHtml}</td>
                       <td>
-                        <div style="font-size:12px;font-weight:800;color:var(--text-dark);text-transform:uppercase;letter-spacing:0.2px;">${esc(g.name)}</div>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <span style="background:#f3e8ff;color:#7c3aed;font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;">#${getAutoId(g, list)}</span>
+                          <span style="font-size:12px;font-weight:800;color:var(--text-dark);text-transform:uppercase;letter-spacing:0.2px;">${esc(g.name)}</span>
+                        </div>
                         ${subtitleText ? `<div style="font-size:10px;color:#94a3b8;font-weight:600;margin-top:2px;">${esc(subtitleText)}</div>` : ''}
                       </td>
                       <td>
@@ -528,6 +531,7 @@ function renderGameModesPage(el) {
                     <tr>
                       <td style="padding-left:16px;">
                         <div style="display:flex;align-items:center;gap:8px;">
+                          <span style="background:#f3e8ff;color:#7c3aed;font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;">#${getAutoId(m, state.gameModes)}</span>
                           <span style="font-size:12px;font-weight:800;color:var(--text-dark);text-transform:uppercase;">${esc(m.name)}</span>
                           ${!isActive ? `<span class="status-pill status-inactive"><span class="status-dot"></span>INACTIVE</span>` : ''}
                         </div>
