@@ -1,7 +1,7 @@
 // ============================================================================
 // SCRIMZONE ADMIN MODULE — BANNERS (VIDEO LAYOUT + DIRECT IMAGE UPLOAD)
 // Supports uploading images directly to Supabase Storage ('media' bucket)
-// Preserves all existing Supabase banners untouched
+// Includes instant preview & 1-click Remove Image button
 // ============================================================================
 
 let _pendingBannerFile = null;
@@ -113,13 +113,18 @@ function openBannerModal(bannerId) {
           style="display:none;"
           onchange="handleBannerFilePick(event)"
         />
-        <div id="bannerPreviewWrap" style="${ed?.image_url ? '' : 'display:none;'}margin-bottom:10px;">
+        <div id="bannerPreviewWrap" style="${ed?.image_url ? '' : 'display:none;'}position:relative;margin-bottom:10px;">
           <img
             id="bannerPreviewImg"
             src="${esc(ed?.image_url || '')}"
             alt="Preview"
             style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--border);display:block;"
           />
+          <button
+            type="button"
+            onclick="removeBannerImage(event)"
+            style="position:absolute;top:8px;right:8px;background:rgba(220,38,38,0.92);color:#fff;border:none;border-radius:8px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.25);"
+          >✕ Remove</button>
         </div>
         <div style="font-size:13px;font-weight:700;color:var(--purple-2);" id="bannerFileLabel">
           📤 Click to Choose Image from Device
@@ -206,6 +211,25 @@ function handleBannerFilePick(evt) {
   if (label) label.textContent = `✓ Selected: ${file.name} (Click to change)`;
 }
 
+function removeBannerImage(evt) {
+  if (evt) {
+    evt.preventDefault();
+    evt.stopPropagation();
+  }
+  _pendingBannerFile = null;
+  const fileInput = document.getElementById('bFileInput');
+  const urlInput = document.getElementById('bImg');
+  const img = document.getElementById('bannerPreviewImg');
+  const wrap = document.getElementById('bannerPreviewWrap');
+  const label = document.getElementById('bannerFileLabel');
+
+  if (fileInput) fileInput.value = '';
+  if (urlInput) urlInput.value = '';
+  if (img) img.src = '';
+  if (wrap) wrap.style.display = 'none';
+  if (label) label.textContent = '📤 Click to Choose Image from Device';
+}
+
 function previewBannerUrl(val) {
   const url = val.trim();
   const img = document.getElementById('bannerPreviewImg');
@@ -274,7 +298,7 @@ async function saveBanner() {
     _pendingBannerFile = null;
     state.editingBannerId = null;
     closeModal();
-    showToast('Banner saved with image!');
+    showToast('Banner saved!');
     logActivity('content', `Saved banner: ${payload.title}`, 'Banners');
     syncAllData(false);
   } catch (err) {
