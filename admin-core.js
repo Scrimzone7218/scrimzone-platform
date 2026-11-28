@@ -242,18 +242,23 @@ async function handleAdminLogin() {
   const btn = document.getElementById('loginBtn');
 
   if (!email || !password) return showToast('Enter email and password.', 'err');
+  if (typeof window.sb === 'undefined' || !window.sb) {
+    return showToast('Connection not ready. Please refresh the page (Ctrl + Shift + R).', 'err');
+  }
+
   btn.disabled = true;
   btn.textContent = 'Verifying...';
 
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) {
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    state.session = data.session;
+    await checkMfaAndBoot();
+  } catch (err) {
     btn.disabled = false;
     btn.textContent = 'Sign In Securely';
-    return showToast(error.message, 'err');
+    showToast(err?.message || 'Sign in failed. Please try again.', 'err');
   }
-
-  state.session = data.session;
-  await checkMfaAndBoot();
 }
 
 async function checkMfaAndBoot() {
@@ -516,11 +521,20 @@ function renderPage() {
 
 // -------------------- Bootstrap Session --------------------
 window.addEventListener('DOMContentLoaded', async () => {
-  const { data: { session } } = await sb.auth.getSession();
-  if (session) {
-    state.session = session;
-    await checkMfaAndBoot();
-  } else {
+  try {
+    if (typeof window.sb === 'undefined' || !window.sb) {
+      showLoginScreen();
+      return showToast('Supabase client failed to load. Refresh page.', 'err');
+    }
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+      state.session = session;
+      await checkMfaAndBoot();
+    } else {
+      showLoginScreen();
+    }
+  } catch (err) {
     showLoginScreen();
+    showToast(err?.message || 'Session check failed.', 'err');
   }
 });

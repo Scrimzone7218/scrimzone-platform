@@ -1,7 +1,10 @@
 // ============================================================================
-// SCRIMZONE ADMIN MODULE — BANNERS (EXACT VIDEO LAYOUT + MODAL FORM)
+// SCRIMZONE ADMIN MODULE — BANNERS (VIDEO LAYOUT + DIRECT IMAGE UPLOAD)
+// Supports uploading images directly to Supabase Storage ('media' bucket)
 // Preserves all existing Supabase banners untouched
 // ============================================================================
+
+let _pendingBannerFile = null;
 
 function renderBannersPage(el) {
   const totalCount = state.banners.length;
@@ -93,16 +96,56 @@ function renderBannersPage(el) {
 function openBannerModal(bannerId) {
   const ed = bannerId ? state.banners.find((b) => b.id === bannerId) : null;
   state.editingBannerId = ed ? ed.id : null;
+  _pendingBannerFile = null;
 
   openModal(ed ? 'Edit Banner' : 'Add New Banner', `
     <div>
-      <label class="field-label">Banner Image URL</label>
-      <input id="bImg" class="input-field" value="${esc(ed?.image_url || '')}" placeholder="https://... (leave blank for gradient banner)" />
+      <label class="field-label">Upload Banner Image</label>
+      <div
+        id="bannerUploadZone"
+        onclick="document.getElementById('bFileInput').click()"
+        style="border:2px dashed #c4b5fd;background:#faf8ff;border-radius:12px;padding:16px;text-align:center;cursor:pointer;transition:border-color 0.15s;"
+      >
+        <input
+          type="file"
+          id="bFileInput"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          style="display:none;"
+          onchange="handleBannerFilePick(event)"
+        />
+        <div id="bannerPreviewWrap" style="${ed?.image_url ? '' : 'display:none;'}margin-bottom:10px;">
+          <img
+            id="bannerPreviewImg"
+            src="${esc(ed?.image_url || '')}"
+            alt="Preview"
+            style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;border:1px solid var(--border);display:block;"
+          />
+        </div>
+        <div style="font-size:13px;font-weight:700;color:var(--purple-2);" id="bannerFileLabel">
+          📤 Click to Choose Image from Device
+        </div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">
+          PNG, JPG, WEBP (Recommended 16:9 • Max 5MB)
+        </div>
+      </div>
     </div>
+
+    <div>
+      <label class="field-label">Or Paste Image URL (Optional)</label>
+      <input
+        id="bImg"
+        class="input-field"
+        value="${esc(ed?.image_url || '')}"
+        placeholder="https://... (auto-filled when you upload an image)"
+        oninput="previewBannerUrl(this.value)"
+      />
+    </div>
+
     <div>
       <label class="field-label">Redirect Link (Optional)</label>
       <input id="bTarget" class="input-field" value="${esc(ed?.action_target || '')}" placeholder="https://... or leave blank for No link" />
     </div>
+
     <div class="form-grid-2" style="margin-bottom:0;">
       <div>
         <label class="field-label">Title</label>
@@ -113,6 +156,7 @@ function openBannerModal(bannerId) {
         <input id="bSub" class="input-field" value="${esc(ed?.subtitle || '')}" placeholder="Short subtitle" />
       </div>
     </div>
+
     <div class="form-grid-3" style="margin-bottom:0;">
       <div>
         <label class="field-label">Tag</label>
@@ -129,34 +173,115 @@ function openBannerModal(bannerId) {
         <input id="bOrder" type="number" class="input-field" value="${ed?.sort_order ?? state.banners.length + 1}" />
       </div>
     </div>
+
     <div>
       <label class="field-label">Fallback Gradient CSS</label>
       <input id="bGrad" class="input-field" value="${esc(ed?.gradient_css || 'linear-gradient(135deg, #f97316, #b91c1c)')}" />
     </div>
-    <button class="btn-purple" onclick="saveBanner()">${ed ? '💾 Update Banner' : '+ Add Banner'}</button>
+
+    <button id="saveBannerBtn" class="btn-purple" onclick="saveBanner()">${ed ? '💾 Update Banner' : '+ Add Banner'}</button>
   `);
 }
 
+function handleBannerFilePick(evt) {
+  const file = evt.target.files && evt.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    showToast('Please select a valid image file (PNG, JPG, WEBP).', 'err');
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    showToast('Image size must be under 5 MB.', 'err');
+    return;
+  }
+
+  _pendingBannerFile = file;
+  const previewUrl = URL.createObjectURL(file);
+  const img = document.getElementById('bannerPreviewImg');
+  const wrap = document.getElementById('bannerPreviewWrap');
+  const label = document.getElementById('bannerFileLabel');
+  if (img) img.src = previewUrl;
+  if (wrap) wrap.style.display = 'block';
+  if (label) label.textContent = `✓ Selected: ${file.name} (Click to change)`;
+}
+
+function previewBannerUrl(val) {
+  const url = val.trim();
+  const img = document.getElementById('bannerPreviewImg');
+  const wrap = document.getElementById('bannerPreviewWrap');
+  if (url && !_pendingBannerFile) {
+    if (img) img.src = url;
+    if (wrap) wrap.style.display = 'block';
+  } else if (!url && !_pendingBannerFile) {
+    if (wrap) wrap.style.display = 'none';
+  }
+}
+
 async function saveBanner() {
-  const target = document.getElementById('bTarget').value.trim();
-  const actionVal = document.getElementById('bAction').value;
-  const payload = {
-    tag: document.getElementById('bTag').value.trim() || 'PROMO',
-    title: document.getElementById('bTitle').value.trim() || 'Promo Banner',
-    subtitle: document.getElementById('bSub').value.trim(),
-    action_type: target ? actionVal : (actionVal === 'url' ? 'info' : actionVal),
-    action_target: target,
-    image_url: document.getElementById('bImg').value.trim(),
-    gradient_css: document.getElementById('bGrad').value.trim() || 'linear-gradient(135deg, #f97316, #b91c1c)',
-    sort_order: parseInt(document.getElementById('bOrder').value, 10) || 1,
-  };
-  const { error } = state.editingBannerId
-    ? await sb.from('banners').update(payload).eq('id', state.editingBannerId)
-    : await sb.from('banners').insert(payload);
-  if (error) return showToast(error.message, 'err');
-  state.editingBannerId = null;
-  closeModal();
-  showToast('Banner saved!');
-  logActivity('content', `Saved banner: ${payload.title}`, 'Banners');
-  syncAllData(false);
+  const btn = document.getElementById('saveBannerBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = _pendingBannerFile ? 'Uploading image...' : 'Saving...';
+  }
+
+  try {
+    let imageUrl = document.getElementById('bImg').value.trim();
+
+    if (_pendingBannerFile) {
+      const ext = (_pendingBannerFile.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const filePath = `banners/banner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+      const { error: upErr } = await sb.storage
+        .from('media')
+        .upload(filePath, _pendingBannerFile, {
+          cacheControl: '3600',
+          upsert: false,
+          contentType: _pendingBannerFile.type,
+        });
+
+      if (upErr) {
+        throw new Error(
+          upErr.message.includes('Bucket not found')
+            ? 'Supabase "media" storage bucket not created yet. Run the 1-time Storage SQL first.'
+            : upErr.message
+        );
+      }
+
+      const { data: pubData } = sb.storage.from('media').getPublicUrl(filePath);
+      imageUrl = pubData.publicUrl;
+    }
+
+    const target = document.getElementById('bTarget').value.trim();
+    const actionVal = document.getElementById('bAction').value;
+    const payload = {
+      tag: document.getElementById('bTag').value.trim() || 'PROMO',
+      title: document.getElementById('bTitle').value.trim() || 'Promo Banner',
+      subtitle: document.getElementById('bSub').value.trim(),
+      action_type: target ? actionVal : (actionVal === 'url' ? 'info' : actionVal),
+      action_target: target,
+      image_url: imageUrl,
+      gradient_css: document.getElementById('bGrad').value.trim() || 'linear-gradient(135deg, #f97316, #b91c1c)',
+      sort_order: parseInt(document.getElementById('bOrder').value, 10) || 1,
+    };
+
+    const { error } = state.editingBannerId
+      ? await sb.from('banners').update(payload).eq('id', state.editingBannerId)
+      : await sb.from('banners').insert(payload);
+
+    if (error) throw error;
+
+    _pendingBannerFile = null;
+    state.editingBannerId = null;
+    closeModal();
+    showToast('Banner saved with image!');
+    logActivity('content', `Saved banner: ${payload.title}`, 'Banners');
+    syncAllData(false);
+  } catch (err) {
+    showToast(err.message || 'Failed to save banner.', 'err');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = state.editingBannerId ? '💾 Update Banner' : '+ Add Banner';
+    }
+  }
 }
