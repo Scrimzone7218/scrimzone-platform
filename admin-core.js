@@ -58,7 +58,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'notifications', label: 'Notifications', icon: '🔔', sub: 'PUSH ALERTS TO PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
   { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'MANAGE DEPOSIT REQUESTS', perms: ['deposits_manage'] },
   { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'UPI & BANK PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
-  { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'PLAYER HELP DESK', perms: ['support_manage'] },
+  { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'LIVE PLAYER HELP DESK & RESOLUTION', perms: ['support_manage'] },
   { section: 'MAIN', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL PLATFORM CONTROLS', superOnly: true },
 
   { section: 'ADMIN TOOLS', id: 'staff-control', label: 'Staff Control', icon: '🛡️', sub: 'CREATE STAFF & GRANULAR PERMISSIONS', superOnly: true },
@@ -130,6 +130,10 @@ const SZ_SVG = {
   inbox: `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
   alertTri: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
   handPay: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`,
+  headset: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>`,
+  noteLock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>`,
+  star: `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  spark: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>`,
 };
 
 const state = {
@@ -207,6 +211,14 @@ const state = {
     allow_links: false,
   },
   supportTickets: [],
+  supportMessages: [],
+  supportCannedReplies: [],
+  supportSelectedTicketId: null,
+  supportStatusFilter: 'active',
+  supportCatFilter: 'all',
+  supportPrioFilter: 'all',
+  supportSearch: '',
+  supportReplyMode: 'reply',
   staffAccounts: [],
   activityLogs: [],
 
@@ -612,6 +624,8 @@ async function syncAllData(notify = false, opts = {}) {
 
   const prevPendingDep = (state.deposits || []).filter((d) => String(d.status || '').toLowerCase() === 'pending').length;
   const prevPendingWd = (state.withdrawals || []).filter((w) => String(w.status || '').toLowerCase() === 'pending').length;
+  const prevUnreadSup = (state.supportTickets || []).filter((t) => t.unread_admin || String(t.status || '').toLowerCase() === 'open').length;
+  const prevSupMsgCount = (state.supportMessages || []).length;
   const hadLoadedOnce = Boolean(state._initialSyncDone);
 
   try {
@@ -632,11 +646,13 @@ async function syncAllData(notify = false, opts = {}) {
       sb.from('reward_banners').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
       sb.from('community_bans').select('*').order('created_at', { ascending: false }),
       sb.from('community_settings').select('*').eq('id', 1).maybeSingle(),
+      sb.from('support_messages').select('*').order('created_at', { ascending: true }),
+      sb.from('support_canned_replies').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
     ];
 
     const [
       setRes, banRes, cardRes, modeRes, tourRes, entRes,
-      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes
+      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes
     ] = await Promise.all(queries);
 
     if (setRes.data) {
@@ -658,6 +674,8 @@ async function syncAllData(notify = false, opts = {}) {
     if (!rewBanRes.error) state.rewardBanners = rewBanRes.data || [];
     if (!comBanRes.error) state.communityBans = comBanRes.data || [];
     if (!comSetRes.error && comSetRes.data) state.communitySettings = { ...state.communitySettings, ...comSetRes.data };
+    if (!supMsgRes.error) state.supportMessages = supMsgRes.data || [];
+    if (!supCanRes.error) state.supportCannedReplies = supCanRes.data || [];
 
     if (state.isSuperAdmin) {
       const [stRes, logRes] = await Promise.all([
@@ -672,12 +690,16 @@ async function syncAllData(notify = false, opts = {}) {
 
     const newPendingDep = (state.deposits || []).filter((d) => String(d.status || '').toLowerCase() === 'pending').length;
     const newPendingWd = (state.withdrawals || []).filter((w) => String(w.status || '').toLowerCase() === 'pending').length;
+    const newUnreadSup = (state.supportTickets || []).filter((t) => t.unread_admin || String(t.status || '').toLowerCase() === 'open').length;
+    const newSupMsgCount = (state.supportMessages || []).length;
 
     if (isBg && hadLoadedOnce) {
       if (newPendingDep > prevPendingDep) {
         showToast(`New Deposit Request received! (${newPendingDep} pending)`);
       } else if (newPendingWd > prevPendingWd) {
         showToast(`New Withdrawal Request received! (${newPendingWd} pending)`);
+      } else if (newUnreadSup > prevUnreadSup || newSupMsgCount > prevSupMsgCount) {
+        showToast('New Support Ticket / Player Reply received!');
       }
     }
 
@@ -685,6 +707,9 @@ async function syncAllData(notify = false, opts = {}) {
     renderSidebar();
     if (!isBg || !_isUserTypingOrModalOpen()) {
       renderPage();
+    } else if (state.activePage === 'support' && typeof refreshSupportLivePanes === 'function') {
+      const modalOpen = document.getElementById('adminModal')?.classList.contains('open');
+      if (!modalOpen) refreshSupportLivePanes();
     }
   } finally {
     state.syncInFlight = false;
@@ -724,6 +749,8 @@ function _startRealtimeChannel() {
     'community_bans',
     'community_settings',
     'support_tickets',
+    'support_messages',
+    'support_canned_replies',
     'notifications',
     'app_settings',
   ];
@@ -789,7 +816,7 @@ function setupRealtime() {
 function renderSidebar() {
   const pendingDep = state.deposits.filter((d) => d.status === 'pending').length;
   const pendingWd = state.withdrawals.filter((w) => w.status === 'pending').length;
-  const openTickets = state.supportTickets.filter((s) => s.status === 'open').length;
+  const openTickets = state.supportTickets.filter((s) => ['open', 'in_progress', 'waiting_user'].includes(String(s.status || 'open').toLowerCase())).length;
 
   let html = '';
   let lastSection = '';
