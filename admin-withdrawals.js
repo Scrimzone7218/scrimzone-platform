@@ -14,14 +14,63 @@ function _normWdStatus(st) {
   return 'pending';
 }
 
+function _hasBankObjectData(bd) {
+  if (!bd) return false;
+  if (typeof bd === 'string') {
+    const s = bd.trim();
+    if (!s || s === '{}' || s === 'null') return false;
+    try {
+      const parsed = JSON.parse(s);
+      if (parsed && typeof parsed === 'object') return Object.values(parsed).some((v) => String(v ?? '').trim() !== '');
+    } catch {}
+    return true;
+  }
+  if (typeof bd === 'object') {
+    return Object.values(bd).some((v) => String(v ?? '').trim() !== '');
+  }
+  return false;
+}
+
+function _formatBankObject(bd) {
+  if (!bd) return '';
+  let obj = bd;
+  if (typeof bd === 'string') {
+    const s = bd.trim();
+    if (!s || s === '{}' || s === 'null') return '';
+    try { obj = JSON.parse(s); } catch { return s; }
+  }
+  if (typeof obj !== 'object' || obj === null) return String(obj || '').trim();
+  const holder = String(obj.holder_name || obj.account_holder || obj.name || '').trim();
+  const acc = String(obj.account_no || obj.account_number || obj.acc_no || '').trim();
+  const ifsc = String(obj.ifsc || obj.ifsc_code || '').trim().toUpperCase();
+  const parts = [];
+  if (holder) parts.push(holder);
+  if (acc) parts.push(`A/C: ${acc}`);
+  if (ifsc) parts.push(`IFSC: ${ifsc}`);
+  if (parts.length > 0) return parts.join(' • ');
+  return Object.entries(obj)
+    .filter(([, v]) => String(v ?? '').trim() !== '')
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(' • ');
+}
+
 function _normWdMethod(w) {
+  const hasBank = _hasBankObjectData(w?.bank_details) || Boolean(String(w?.account_number || w?.account_no || '').trim());
+  const hasUpi = Boolean(String(w?.upi_id || '').trim());
+  if (hasBank && !hasUpi) return 'bank';
   const raw = String(w?.payout_method || w?.method || w?.gateway || w?.type || '').toLowerCase().trim();
-  if (raw.includes('bank') || raw.includes('imps') || raw.includes('neft') || w?.bank_details || w?.account_number) return 'bank';
+  if (raw.includes('bank') || raw.includes('imps') || raw.includes('neft')) return 'bank';
   return 'upi';
 }
 
 function _getWdWdDetails(w) {
-  return String(w?.upi_id || w?.bank_details || w?.payout_details || w?.account_info || '').trim();
+  const upi = String(w?.upi_id || '').trim();
+  if (upi) return upi;
+  const bankFmt = _formatBankObject(w?.bank_details);
+  if (bankFmt) return bankFmt;
+  const fallback = w?.payout_details || w?.account_info || '';
+  if (typeof fallback === 'object') return _formatBankObject(fallback);
+  return String(fallback || '').trim();
 }
 
 function _getWdTxnId(w) {
