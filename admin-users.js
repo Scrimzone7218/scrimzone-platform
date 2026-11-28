@@ -1058,21 +1058,39 @@ async function saveEditUserProfile(userId) {
       avatar_url: avatarUrl,
     };
 
-    let { error } = await sb.from('profiles').update(payload).eq('id', userId);
-    if (error && /avatar_url|phone/i.test(error.message || '')) {
-      const { avatar_url, phone, ...slim } = payload;
-      const retry = await sb.from('profiles').update(slim).eq('id', userId);
-      error = retry.error;
-      if (!error) showToast('Saved basic info! Run the 1-time Users SQL to store Phone & Profile Photo.');
-    }
-    if (error) throw error;
+    // Primary: SECURITY DEFINER RPC (bypasses RLS silent-0-row trap)
+    let { data: rpcData, error: rpcErr } = await sb.rpc('admin_update_user_profile', {
+      p_user_id: userId,
+      p_full_name: payload.full_name,
+      p_email: payload.email,
+      p_phone: payload.phone,
+      p_referral_code: payload.referral_code,
+      p_avatar_url: payload.avatar_url,
+    });
 
+    if (rpcErr && /admin_update_user_profile/i.test(rpcErr.message || '')) {
+      // Fallback to direct update with .select() verification so 0-row RLS blocks throw a real error
+      const { data: rows, error } = await sb
+        .from('profiles')
+        .update(payload)
+        .eq('id', userId)
+        .select('id');
+      if (error) throw error;
+      if (!rows || rows.length === 0) {
+        throw new Error('Database blocked this update (RLS). Run the 1-time Ban & Profile Fix SQL in Supabase.');
+      }
+    } else if (rpcErr) {
+      throw rpcErr;
+    }
+
+    Object.assign(u, payload);
     _pendingUserPhotoFile = null;
     _editUserPhotoRemoved = false;
     closeModal();
+    renderPage();
     showToast('User profile updated!');
     logActivity('users', `Updated profile for ${payload.full_name}`, 'Users');
-    syncAllData(false);
+    await syncAllData(false);
   } catch (err) {
     showToast(err.message || 'Failed to update user.', 'err');
     if (btn) {
@@ -1292,15 +1310,47 @@ async function toggleUserBanStatus(userId, banFlag) {
   if (u.id === state.profile?.id) return showToast('You cannot ban your own account.', 'err');
   if (u.role === 'super_admin') return showToast('Cannot ban a Super Admin account.', 'err');
 
-  const verb = banFlag ? 'Ban' : 'Unban';
+  const desiredBan = Boolean(banFlag);
+  const verb = desiredBan ? 'Ban' : 'Unban';
   if (!confirm(`${verb} user "${_getUserName(u)}"?`)) return;
 
-  const { error } = await sb.from('profiles').update({ is_banned: banFlag }).eq('id', userId);
-  if (error) return showToast(error.message, 'err');
+  try {
+    // Primary: SECURITY DEFINER RPC (guaranteed to bypass RLS and verify the row changed)
+    let { data: rpcData, error: rpcErr } = await sb.rpc('admin_set_user_ban', {
+      p_user_id: userId,
+      p_is_banned: desiredBan,
+    });
 
-  showToast(`User ${banFlag ? 'banned' : 'unbanned'} successfully.`);
-  logActivity('users', `${verb}ned user ${_getUserName(u)}`, 'Users');
-  syncAllData(false);
+    if (rpcErr && /admin_set_user_ban/i.test(rpcErr.message || '')) {
+      // Fallback: direct update WITH .select() so 0-row RLS blocks are caught immediately
+      const { data: rows, error } = await sb
+        .from('profiles')
+        .update({ is_banned: desiredBan })
+        .eq('id', userId)
+        .select('id, is_banned');
+
+      if (error) throw error;
+      if (!rows || rows.length === 0) {
+        throw new Error('Status NOT updated: Supabase RLS blocked the change. Run the 1-time Ban/Unban SQL fix first.');
+      }
+      if (Boolean(rows[0].is_banned) !== desiredBan) {
+        throw new Error('Database did not accept the new ban status. Run the 1-time Ban/Unban SQL fix.');
+      }
+    } else if (rpcErr) {
+      throw rpcErr;
+    } else if (rpcData && Boolean(rpcData.is_banned) !== desiredBan) {
+      throw new Error('Status verification failed after RPC.');
+    }
+
+    // Update local state immediately for instant UI feedback, then sync from DB
+    u.is_banned = desiredBan;
+    renderPage();
+    showToast(`User ${desiredBan ? 'banned' : 'unbanned'} successfully.`);
+    logActivity('users', `${verb}ned user ${_getUserName(u)}`, 'Users');
+    await syncAllData(false);
+  } catch (err) {
+    showToast(err.message || `Failed to ${verb.toLowerCase()} user.`, 'err');
+  }
 }
 
 async function deleteUserAccount(userId) {
@@ -1315,12 +1365,31 @@ async function deleteUserAccount(userId) {
     : `Permanently delete user "${_getUserName(u)}"? This cannot be undone.`;
   if (!confirm(warn)) return;
 
-  const { error } = await sb.from('profiles').delete().eq('id', userId);
-  if (error) return showToast(error.message, 'err');
+  try {
+    let { error: rpcErr } = await sb.rpc('admin_delete_user', { p_user_id: userId });
 
-  state.usersView = 'list';
-  state.selectedUserId = null;
-  showToast('User deleted.');
-  logActivity('users', `Deleted user ${_getUserName(u)}`, 'Users');
-  syncAllData(false);
+    if (rpcErr && /admin_delete_user/i.test(rpcErr.message || '')) {
+      const { data: rows, error } = await sb
+        .from('profiles')
+        .delete()
+        .eq('id', userId)
+        .select('id');
+      if (error) throw error;
+      if (!rows || rows.length === 0) {
+        throw new Error('User NOT deleted: Supabase RLS blocked delete. Run the 1-time Users SQL fix first.');
+      }
+    } else if (rpcErr) {
+      throw rpcErr;
+    }
+
+    state.profiles = state.profiles.filter((p) => p.id !== userId);
+    state.usersView = 'list';
+    state.selectedUserId = null;
+    renderPage();
+    showToast('User deleted.');
+    logActivity('users', `Deleted user ${_getUserName(u)}`, 'Users');
+    await syncAllData(false);
+  } catch (err) {
+    showToast(err.message || 'Failed to delete user.', 'err');
+  }
 }
