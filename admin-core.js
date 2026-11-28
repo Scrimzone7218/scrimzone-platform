@@ -48,7 +48,7 @@ const MENU_ITEMS = [
   { section: 'MAIN', id: 'dashboard', label: 'Dashboard', icon: '📊', sub: 'OVERVIEW & ANALYTICS', perms: ['dashboard_view'] },
   { section: 'MAIN', id: 'banners', label: 'Banners', icon: '🖼️', sub: 'MANAGE HOME PAGE BANNERS', perms: ['banners_manage'] },
   { section: 'MAIN', id: 'game-cards', label: 'Game Cards', icon: '🎮', sub: 'CUSTOMIZE HOME PAGE ARENA CARDS', perms: ['games_manage'] },
-  { section: 'MAIN', id: 'game-modes', label: 'Game Modes', icon: '⚔️', sub: 'SOLO / DUO / SQUAD', perms: ['games_manage'] },
+  { section: 'MAIN', id: 'game-modes', label: 'Game Modes', icon: '📚', sub: 'MANAGE ARENA GAME MODES', perms: ['games_manage'] },
   { section: 'MAIN', id: 'rewards', label: 'Rewards', pageTitle: 'REWARD BANNERS', icon: '🎁', sub: 'MANAGE CONTENT DISPLAYED ON THE REWARDS PAGE', perms: ['rewards_manage'] },
   { section: 'MAIN', id: 'tournaments', label: 'Tournaments', icon: '🏆', sub: 'CREATE, ROOM ID & STATUS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
   { section: 'MAIN', id: 'tournament-mgmt', label: 'Tournament Management', icon: '🧩', sub: 'REGISTRATIONS, GROUPS & RESULTS', perms: ['tournament_mgmt'] },
@@ -82,6 +82,8 @@ const SZ_SVG = {
   eyeOff: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`,
   editBox: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
   link: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+  layers: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+  shuffle: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
 };
 
 const state = {
@@ -108,6 +110,8 @@ const state = {
   editingTourId: null,
   editingBannerId: null,
   editingCardId: null,
+  editingModeId: null,
+  selectedModeGameId: null,
   editingTaskId: null,
   editingRewardBannerId: null,
 
@@ -454,7 +458,7 @@ async function syncAllData(notify = false) {
     sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('banners').select('*').order('sort_order', { ascending: true }),
     sb.from('game_cards').select('*').order('sort_order', { ascending: true }),
-    sb.from('game_modes').select('*').order('team_size', { ascending: true }),
+    sb.from('game_modes').select('*').order('created_at', { ascending: true }),
     sb.from('tournaments').select('*').order('created_at', { ascending: false }),
     sb.from('tournament_entries').select('*').order('created_at', { ascending: false }),
     sb.from('profiles').select('*').order('created_at', { ascending: false }),
@@ -520,6 +524,8 @@ function setupRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, bump)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_activity_logs' }, bump)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reward_banners' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'game_cards' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'game_modes' }, bump)
     .subscribe();
 }
 

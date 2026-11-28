@@ -389,54 +389,304 @@ async function saveGameCard() {
   }
 }
 
-// ==================== GAME MODES ====================
+// ==================== GAME MODES (EXACT SELECTABLE GAME CARDS + MODAL) ====================
+function _getModesForGame(gameCardId) {
+  return (state.gameModes || [])
+    .filter((m) => m.game_card_id === gameCardId)
+    .sort((a, b) => {
+      const oa = Number(a.sort_order ?? 9999);
+      const ob = Number(b.sort_order ?? 9999);
+      if (oa !== ob) return oa - ob;
+      return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    });
+}
+
+function _getNextFreeModeOrder(modes) {
+  const used = new Set(modes.map((m) => parseInt(m.sort_order, 10)).filter((n) => n > 0));
+  let n = 1;
+  while (used.has(n)) n++;
+  return n;
+}
+
+function _inferTeamSizeFromTitle(title) {
+  const up = (title || '').toUpperCase();
+  if (/\bSOLO\b|\b1V1\b/.test(up)) return 1;
+  if (/\bDUO\b|\b2V2\b/.test(up)) return 2;
+  return 4;
+}
+
+function selectModeGameCard(gameCardId) {
+  state.selectedModeGameId = gameCardId;
+  renderPage();
+}
+
 function renderGameModesPage(el) {
+  const cards = state.gameCards || [];
+
+  if (cards.length === 0) {
+    el.innerHTML = `
+      <div class="panel-card" style="text-align:center;padding:42px 20px;">
+        <div style="width:48px;height:48px;border-radius:13px;background:#f3e8ff;color:#7c3aed;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">${SZ_SVG.gamepad}</div>
+        <div style="font-size:15px;font-weight:800;color:var(--text-dark);margin-bottom:6px;">No Game Cards Found</div>
+        <div style="font-size:12px;color:#94a3b8;margin-bottom:14px;">First add a Game Card, then it will automatically appear here to manage its modes.</div>
+        <button class="btn-purple btn-sm" onclick="navigate('game-cards')">Go to Game Cards</button>
+      </div>`;
+    return;
+  }
+
+  if (!state.selectedModeGameId || !cards.some((c) => c.id === state.selectedModeGameId)) {
+    state.selectedModeGameId = cards[0].id;
+  }
+
+  const activeGame = cards.find((c) => c.id === state.selectedModeGameId) || cards[0];
+  const modes = _getModesForGame(activeGame.id);
+  const totalModes = modes.length;
+  const activeModes = modes.filter((m) => m.is_active !== false).length;
+
   el.innerHTML = `
-    <div class="panel-card">
-      <div class="panel-head"><div class="panel-title">➕ Add Game Mode</div></div>
-      <div class="form-grid-3">
-        <div><label class="field-label">Mode Name</label><input id="gmName" class="input-field" placeholder="e.g. SOLO / DUO / SQUAD" /></div>
-        <div><label class="field-label">Slug</label><input id="gmSlug" class="input-field" placeholder="e.g. solo-tpp" /></div>
-        <div><label class="field-label">Team Size</label>
-          <select id="gmSize" class="select-field"><option value="1">1 (SOLO)</option><option value="2">2 (DUO)</option><option value="4">4 (SQUAD)</option></select>
+    <div style="display:flex;flex-wrap:wrap;gap:11px;margin-bottom:14px;">
+      ${cards.map((g) => {
+        const isSel = g.id === activeGame.id;
+        const count = _getModesForGame(g.id).length;
+        const subText = g.subtitle || '';
+        const thumb = g.image_url
+          ? `<img src="${esc(g.image_url)}" alt="${esc(g.name)}" style="width:40px;height:40px;object-fit:cover;border-radius:9px;border:1px solid var(--border);flex-shrink:0;display:block;" />`
+          : `<div style="width:40px;height:40px;border-radius:9px;background:${esc(g.gradient_css || 'linear-gradient(135deg,#92400e,#1e1b4b)')};display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:800;flex-shrink:0;">${esc((g.game_type || 'SZ').slice(0, 4))}</div>`;
+        return `
+          <button
+            type="button"
+            onclick="selectModeGameCard('${g.id}')"
+            style="
+              display:flex;align-items:center;justify-content:space-between;gap:12px;
+              min-width:225px;max-width:300px;padding:10px 13px;border-radius:13px;
+              cursor:pointer;text-align:left;transition:all 0.15s;
+              border:${isSel ? '1.8px solid #7c3aed' : '1px solid var(--border)'};
+              background:${isSel ? '#f7f4ff' : '#fff'};
+              box-shadow:${isSel ? '0 4px 14px rgba(124,58,237,0.12)' : '0 2px 6px rgba(15,23,42,0.025)'};
+            "
+          >
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              ${thumb}
+              <div style="min-width:0;">
+                <div style="font-size:11.5px;font-weight:800;color:var(--text-dark);text-transform:uppercase;line-height:1.25;">${esc(g.name)}</div>
+                ${subText ? `<div style="font-size:9.5px;color:#94a3b8;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(subText)}</div>` : ''}
+              </div>
+            </div>
+            <span style="background:#ede9fe;color:#6d28d9;font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;flex-shrink:0;">${count} mode${count === 1 ? '' : 's'}</span>
+          </button>`;
+      }).join('')}
+    </div>
+
+    <div class="form-grid-3">
+      <div class="kpi-card kpi-card-row">
+        <div class="kpi-ico" style="background:#f3e8ff;color:#7c3aed;">${SZ_SVG.layers}</div>
+        <div>
+          <div class="kpi-value" style="margin-top:0;">${totalModes}</div>
+          <div class="kpi-label">TOTAL MODES</div>
         </div>
       </div>
-      <button class="btn-purple btn-sm" onclick="saveGameMode()">➕ Add Mode</button>
+
+      <div class="kpi-card kpi-card-row">
+        <div class="kpi-ico" style="background:#ecfdf5;color:#059669;">${SZ_SVG.checkCircle}</div>
+        <div>
+          <div class="kpi-value" style="margin-top:0;">${activeModes}</div>
+          <div class="kpi-label">ACTIVE</div>
+        </div>
+      </div>
+
+      <div class="kpi-card kpi-card-row">
+        <div class="kpi-ico" style="background:#eff6ff;color:#2563eb;">${SZ_SVG.gamepad}</div>
+        <div style="min-width:0;">
+          <div class="kpi-value" style="margin-top:0;font-size:14px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(activeGame.name)}</div>
+          <div class="kpi-label">CURRENT GAME</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-head" style="margin-bottom:10px;">
+      <div class="section-heading">${esc(activeGame.name)} Modes</div>
+      <button class="btn-purple btn-sm" onclick="openGameModeModal(null)">+ ADD MODE</button>
     </div>
 
     <div class="panel-card" style="padding:0;overflow:hidden;">
       <div class="table-wrap">
         <table>
-          <thead><tr><th style="padding-left:16px;">NAME</th><th>SLUG</th><th>TEAM SIZE</th><th>STATUS</th><th style="padding-right:16px;">ACTION</th></tr></thead>
+          <thead>
+            <tr>
+              <th style="padding-left:16px;">MODE</th>
+              <th style="width:110px;">ORDER</th>
+              <th style="width:155px;padding-right:16px;">ACTIONS</th>
+            </tr>
+          </thead>
           <tbody>
-            ${state.gameModes.map((m) => `
-              <tr>
-                <td style="padding-left:16px;"><strong>${esc(m.name)}</strong></td>
-                <td><span class="slug-pill">${esc(m.slug)}</span></td>
-                <td>${m.team_size} player(s)</td>
-                <td><span class="status-pill ${m.is_active ? 'status-active' : 'status-inactive'}"><span class="status-dot"></span>${m.is_active ? 'ACTIVE' : 'DISABLED'}</span></td>
-                <td style="padding-right:16px;">
-                  <div style="display:flex;gap:6px;">
-                    <button class="act-pill ${m.is_active ? 'act-disable' : 'act-enable'}" onclick="toggleRowActive('game_modes','${m.id}',${!m.is_active})">${m.is_active ? SZ_SVG.toggleOn + ' Disable' : SZ_SVG.toggleOff + ' Enable'}</button>
-                    <button class="act-pill act-delete" onclick="deleteRow('game_modes','${m.id}','Game Mode')">${SZ_SVG.trash} Delete</button>
-                  </div>
-                </td>
-              </tr>`).join('')}
+            ${modes.length === 0
+              ? `<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:30px;">No modes added for <strong>${esc(activeGame.name)}</strong> yet. Click "+ ADD MODE" to create one.</td></tr>`
+              : modes.map((m, idx) => {
+                  const ord = m.sort_order ?? (idx + 1);
+                  const isActive = m.is_active !== false;
+                  return `
+                    <tr>
+                      <td style="padding-left:16px;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                          <span style="font-size:12px;font-weight:800;color:var(--text-dark);text-transform:uppercase;">${esc(m.name)}</span>
+                          ${!isActive ? `<span class="status-pill status-inactive"><span class="status-dot"></span>INACTIVE</span>` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:7px;background:#f1f5f9;color:#4f46e5;font-size:11px;font-weight:800;">${ord}</span>
+                      </td>
+                      <td style="padding-right:16px;white-space:nowrap;">
+                        <div style="display:flex;gap:6px;align-items:center;">
+                          <button class="act-pill act-edit" onclick="openGameModeModal('${m.id}')">${SZ_SVG.edit} Edit</button>
+                          <button class="act-pill act-delete" title="Delete Mode" style="padding:5px 8px;" onclick="deleteRow('game_modes','${m.id}','Game Mode')">${SZ_SVG.trash}</button>
+                        </div>
+                      </td>
+                    </tr>`;
+                }).join('')
+            }
           </tbody>
         </table>
       </div>
-    </div>`;
+    </div>
+  `;
+}
+
+function openGameModeModal(modeId) {
+  const ed = modeId ? (state.gameModes || []).find((m) => m.id === modeId) : null;
+  state.editingModeId = ed ? ed.id : null;
+
+  const gameId = ed?.game_card_id || state.selectedModeGameId;
+  const modesForGame = _getModesForGame(gameId);
+  const nextFree = _getNextFreeModeOrder(modesForGame);
+  const currentOrder = ed ? (ed.sort_order ?? nextFree) : nextFree;
+
+  openCustomModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #f1f5f9;background:#fff;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.layers}</span>
+        <span style="font-size:12.5px;font-weight:900;letter-spacing:0.4px;color:var(--text-dark);text-transform:uppercase;">${ed ? 'EDIT MODE' : 'ADD MODE'}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:7px;">
+        <button type="button" onclick="closeModal()" title="Close" style="width:28px;height:28px;border-radius:8px;border:none;background:#fee2e2;color:#ef4444;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>
+        <button id="saveGmBtn" class="btn-purple btn-sm" style="padding:7px 15px;" onclick="saveGameMode()">✓ SAVE</button>
+      </div>
+    </div>
+
+    <div class="modal-body" style="padding:16px 18px;gap:14px;background:#fff;">
+      <div>
+        <label class="field-label"><span style="color:#7c3aed;">H</span> MODE TITLE</label>
+        <input id="gmTitle" class="input-field" value="${esc(ed?.name || '')}" placeholder="BR DUO" onkeydown="if(event.key==='Enter') saveGameMode()" />
+        <div class="field-help">Mode name shown on the card</div>
+      </div>
+
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">
+          <label class="field-label" style="margin-bottom:0;">ORDER</label>
+          <span style="font-size:9.5px;font-weight:800;color:#059669;letter-spacing:0.4px;">AUTO</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input id="gmOrder" type="number" min="1" class="input-field" value="${currentOrder}" placeholder="${nextFree}" />
+          <button type="button" class="btn-purple btn-sm" style="padding:8px 13px;white-space:nowrap;flex-shrink:0;" onclick="setAutoModeOrder(${nextFree})">${SZ_SVG.shuffle} AUTO</button>
+        </div>
+        <div class="field-help" style="margin-top:6px;line-height:1.45;">
+          Number khali chhodo to next free order auto lag jayega. Number dobara use karoge to us mode ke order ke saath <strong>swap</strong> ho jayega.
+        </div>
+      </div>
+    </div>
+  `);
+
+  setTimeout(() => document.getElementById('gmTitle')?.focus(), 50);
+}
+
+function setAutoModeOrder(nextFree) {
+  const inp = document.getElementById('gmOrder');
+  if (inp) inp.value = nextFree;
 }
 
 async function saveGameMode() {
-  const name = document.getElementById('gmName').value.trim().toUpperCase();
-  const slug = document.getElementById('gmSlug').value.trim().toLowerCase() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const team_size = parseInt(document.getElementById('gmSize').value, 10) || 1;
-  if (!name) return showToast('Enter a mode name.', 'err');
-  const { error } = await sb.from('game_modes').insert({ name, slug, team_size });
-  if (error) return showToast(error.message, 'err');
-  showToast('Game mode added!');
-  syncAllData(false);
+  const titleInput = document.getElementById('gmTitle');
+  const orderInput = document.getElementById('gmOrder');
+  const name = (titleInput?.value || '').trim().toUpperCase();
+  if (!name) return showToast('Enter a Mode Title.', 'err');
+
+  const btn = document.getElementById('saveGmBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+  }
+
+  try {
+    const ed = state.editingModeId ? (state.gameModes || []).find((m) => m.id === state.editingModeId) : null;
+    const gameId = ed?.game_card_id || state.selectedModeGameId;
+    const gameCard = (state.gameCards || []).find((g) => g.id === gameId);
+    const modesForGame = _getModesForGame(gameId);
+    const nextFree = _getNextFreeModeOrder(modesForGame);
+
+    const rawOrd = (orderInput?.value || '').trim();
+    const desiredOrder = rawOrd ? Math.max(1, parseInt(rawOrd, 10) || nextFree) : nextFree;
+    const conflictMode = modesForGame.find(
+      (m) => m.id !== state.editingModeId && parseInt(m.sort_order, 10) === desiredOrder
+    );
+
+    const team_size = _inferTeamSizeFromTitle(name);
+    const baseSlug = `${(gameCard?.slug || 'game')}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`.replace(/-+/g, '-').replace(/^-|-$/g, '');
+
+    if (ed) {
+      const oldOrder = parseInt(ed.sort_order, 10) || nextFree;
+      if (conflictMode) {
+        const { error: swapErr } = await sb
+          .from('game_modes')
+          .update({ sort_order: oldOrder })
+          .eq('id', conflictMode.id);
+        if (swapErr) throw swapErr;
+      }
+
+      const { error } = await sb
+        .from('game_modes')
+        .update({ name, team_size, sort_order: desiredOrder, game_card_id: gameId })
+        .eq('id', ed.id);
+      if (error) throw error;
+    } else {
+      if (conflictMode) {
+        const { error: swapErr } = await sb
+          .from('game_modes')
+          .update({ sort_order: nextFree })
+          .eq('id', conflictMode.id);
+        if (swapErr) throw swapErr;
+      }
+
+      const slugExists = (state.gameModes || []).some((m) => m.slug === baseSlug);
+      const uniqueSlug = slugExists ? `${baseSlug}-${Math.random().toString(36).slice(2, 6)}` : baseSlug;
+
+      const { error } = await sb.from('game_modes').insert({
+        name,
+        slug: uniqueSlug,
+        team_size,
+        game_card_id: gameId,
+        sort_order: desiredOrder,
+        is_active: true,
+      });
+      if (error) throw error;
+    }
+
+    state.editingModeId = null;
+    closeModal();
+    showToast(conflictMode ? 'Mode saved & order swapped!' : 'Game mode saved!');
+    logActivity('content', `Saved game mode: ${name}`, 'Game Modes');
+    syncAllData(false);
+  } catch (err) {
+    const msg = err?.message || 'Failed to save game mode.';
+    showToast(
+      /game_card_id|sort_order/i.test(msg)
+        ? 'Run the 1-time Game Modes SQL in Supabase first.'
+        : msg,
+      'err'
+    );
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '✓ SAVE';
+    }
+  }
 }
 
 // ==================== REWARDS -> EXACT REWARD BANNERS (COMPACT) ====================
