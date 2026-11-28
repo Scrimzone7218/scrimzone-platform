@@ -1,0 +1,526 @@
+// ============================================================================
+// SCRIMZONE ADMIN CORE — AUTH, PERMISSIONS, REALTIME SYNC & ROUTER
+// ============================================================================
+
+const PERMISSION_GROUPS = [
+  {
+    title: 'Core & Content',
+    items: [
+      { key: 'dashboard_view', label: 'View Dashboard & KPIs' },
+      { key: 'banners_manage', label: 'Manage Banners' },
+      { key: 'games_manage', label: 'Manage Game Cards & Modes' },
+      { key: 'rewards_manage', label: 'Manage Bonus Tasks' },
+      { key: 'community_manage', label: 'Manage Live Community' },
+      { key: 'notifications_send', label: 'Send Global Notifications' },
+      { key: 'support_manage', label: 'Handle Support Tickets' },
+    ],
+  },
+  {
+    title: 'Tournaments (Granular)',
+    items: [
+      { key: 'tournaments_view', label: 'View Tournaments' },
+      { key: 'tournaments_add', label: 'Add Matches' },
+      { key: 'tournaments_edit_details', label: 'Edit Match Details' },
+      { key: 'tournaments_room_only', label: 'Room ID / Password Only' },
+      { key: 'tournaments_status_only', label: 'Update Match Status Only' },
+      { key: 'tournaments_cancel', label: 'Cancel Match & Auto-Refund' },
+      { key: 'tournaments_notify', label: 'Notify Joined Players' },
+      { key: 'tournament_mgmt', label: 'Registrations, Groups & Results' },
+      { key: 'all_game_modes', label: 'Access ALL Game Modes' },
+    ],
+  },
+  {
+    title: 'Users & Finance',
+    items: [
+      { key: 'users_view', label: 'View Users & Wallets' },
+      { key: 'users_edit_profile', label: 'Edit User Profile / KYC' },
+      { key: 'users_adjust_wallet', label: 'Adjust User Coins' },
+      { key: 'users_ban', label: 'Ban / Unban Players' },
+      { key: 'users_delete', label: 'Delete Players' },
+      { key: 'deposits_manage', label: 'Approve / Reject Deposits' },
+      { key: 'withdrawals_manage', label: 'Approve / Reject UPI Withdrawals' },
+      { key: 'bank_transfers_manage', label: 'Approve / Reject Bank Transfers' },
+    ],
+  },
+];
+
+const MENU_ITEMS = [
+  { section: 'MAIN', id: 'dashboard', label: 'Dashboard', icon: '📊', sub: 'OVERVIEW & ANALYTICS', perms: ['dashboard_view'] },
+  { section: 'MAIN', id: 'banners', label: 'Banners', icon: '🖼️', sub: 'MANAGE HOME PAGE BANNERS', perms: ['banners_manage'] },
+  { section: 'MAIN', id: 'game-cards', label: 'Game Cards', icon: '🎮', sub: 'ESPORT GAMES GRID', perms: ['games_manage'] },
+  { section: 'MAIN', id: 'game-modes', label: 'Game Modes', icon: '⚔️', sub: 'SOLO / DUO / SQUAD', perms: ['games_manage'] },
+  { section: 'MAIN', id: 'rewards', label: 'Rewards', icon: '🎁', sub: 'BONUS TASKS', perms: ['rewards_manage'] },
+  { section: 'MAIN', id: 'tournaments', label: 'Tournaments', icon: '🏆', sub: 'CREATE, ROOM ID & STATUS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
+  { section: 'MAIN', id: 'tournament-mgmt', label: 'Tournament Management', icon: '🧩', sub: 'REGISTRATIONS, GROUPS & RESULTS', perms: ['tournament_mgmt'] },
+  { section: 'MAIN', id: 'leaderboard', label: 'Leaderboard Management', icon: '🥇', sub: 'TOP PLAYERS RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
+  { section: 'MAIN', id: 'users', label: 'Users', icon: '👥', sub: 'PLAYERS, KYC & WALLET', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
+  { section: 'MAIN', id: 'community', label: 'Live Community', icon: '💬', sub: 'PINNED ANNOUNCEMENTS', perms: ['community_manage'] },
+  { section: 'MAIN', id: 'notifications', label: 'Notifications', icon: '🔔', sub: 'PUSH ALERTS TO PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
+  { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'UPI DEPOSIT VERIFICATION', perms: ['deposits_manage'] },
+  { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'UPI & BANK PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
+  { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'PLAYER HELP DESK', perms: ['support_manage'] },
+  { section: 'MAIN', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL PLATFORM CONTROLS', superOnly: true },
+
+  { section: 'ADMIN TOOLS', id: 'staff-control', label: 'Staff Control', icon: '🛡️', sub: 'CREATE STAFF & GRANULAR PERMISSIONS', superOnly: true },
+  { section: 'ADMIN TOOLS', id: 'staff-activity', label: 'Staff Activity', icon: '📡', sub: 'LIVE ONLINE STATUS & IP LOGS', superOnly: true },
+  { section: 'ADMIN TOOLS', id: 'security', label: 'Security & 2FA', icon: '🔐', sub: 'AUTHENTICATOR 2FA & PASSWORD', always: true },
+];
+
+const state = {
+  session: null,
+  profile: null,
+  staffRecord: null,
+  isSuperAdmin: false,
+  permissions: {},
+  allowedGameModes: [],
+  pendingMfaFactorId: null,
+
+  activePage: 'dashboard',
+  tmTab: 'registrations',
+  tmMatchFilter: 'ALL',
+  tmResultMatchId: '',
+  groupSize: 4,
+  depositFilter: 'pending',
+  withdrawFilter: 'pending',
+  withdrawMethodFilter: 'all',
+  userSearch: '',
+  lbPeriod: 'fulltime',
+  activityFilter: 'ALL',
+
+  editingTourId: null,
+  editingBannerId: null,
+  editingCardId: null,
+  editingTaskId: null,
+
+  settings: {},
+  profiles: [],
+  banners: [],
+  gameCards: [],
+  gameModes: [],
+  tournaments: [],
+  entries: [],
+  deposits: [],
+  withdrawals: [],
+  bonusTasks: [],
+  notifications: [],
+  communityPosts: [],
+  supportTickets: [],
+  staffAccounts: [],
+  activityLogs: [],
+
+  realtimeStarted: false,
+  realtimeTimer: null,
+  heartbeatTimer: null,
+};
+
+// -------------------- Shared Helpers --------------------
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showToast(msg, type = 'ok') {
+  const box = document.getElementById('toastBox');
+  box.textContent = msg;
+  box.className = `toast show ${type}`;
+  clearTimeout(window._tTimer);
+  window._tTimer = setTimeout(() => box.classList.remove('show'), 2800);
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+}
+
+function fmtFullDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function isOnlineNow(lastSeenIso) {
+  if (!lastSeenIso) return false;
+  return Date.now() - new Date(lastSeenIso).getTime() < 15 * 60 * 1000;
+}
+
+function can(permKey) {
+  if (state.isSuperAdmin) return true;
+  return Boolean(state.permissions && state.permissions[permKey]);
+}
+
+function canAny(permList) {
+  if (state.isSuperAdmin) return true;
+  return (permList || []).some((k) => Boolean(state.permissions[k]));
+}
+
+function canGameMode(modeId) {
+  if (state.isSuperAdmin || can('all_game_modes') || !modeId) return true;
+  return state.allowedGameModes.includes(modeId);
+}
+
+function canAccessPage(item) {
+  if (item.always) return true;
+  if (item.superOnly) return state.isSuperAdmin;
+  return canAny(item.perms);
+}
+
+function getProfileById(uid) {
+  return state.profiles.find((p) => p.id === uid) || null;
+}
+
+function getTourById(tid) {
+  return state.tournaments.find((t) => t.id === tid) || null;
+}
+
+function openModal(title, html) {
+  document.getElementById('adminModalTitle').textContent = title;
+  document.getElementById('adminModalBody').innerHTML = html;
+  document.getElementById('adminModal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('adminModal').classList.remove('open');
+}
+
+function toggleSidebar(open) {
+  document.getElementById('sidebar').classList.toggle('open', open);
+  document.getElementById('sidebarOverlay').classList.toggle('open', open);
+}
+
+async function logActivity(actionType, activity, page) {
+  if (!state.session?.access_token) return;
+  try {
+    await fetch('/api/activity', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.session.access_token}`,
+      },
+      body: JSON.stringify({ action_type: actionType, activity, page }),
+    });
+  } catch {
+    // Non-blocking audit log
+  }
+}
+
+async function toggleRowActive(table, id, nextVal) {
+  const { error } = await sb.from(table).update({ is_active: nextVal }).eq('id', id);
+  if (error) return showToast(error.message, 'err');
+  showToast('Updated status!');
+  syncAllData(false);
+}
+
+async function deleteRow(table, id, label) {
+  if (!confirm(`Delete this ${label}?`)) return;
+  const { error } = await sb.from(table).delete().eq('id', id);
+  if (error) return showToast(error.message, 'err');
+  showToast(`${label} deleted.`);
+  syncAllData(false);
+}
+
+// -------------------- Auth, Role Verification & 2FA --------------------
+async function handleAdminLogin() {
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  const password = document.getElementById('loginPass').value;
+  const btn = document.getElementById('loginBtn');
+
+  if (!email || !password) return showToast('Enter email and password.', 'err');
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    btn.disabled = false;
+    btn.textContent = 'Sign In Securely';
+    return showToast(error.message, 'err');
+  }
+
+  state.session = data.session;
+  await checkMfaAndBoot();
+}
+
+async function checkMfaAndBoot() {
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+    const { data: factors } = await sb.auth.mfa.listFactors();
+    const totp = (factors?.totp || []).find((f) => f.status === 'verified');
+    if (totp) {
+      state.pendingMfaFactorId = totp.id;
+      document.getElementById('loginFormBox').classList.add('hidden');
+      document.getElementById('mfaBox').classList.remove('hidden');
+      document.getElementById('mfaCodeInput').focus();
+      return;
+    }
+  }
+  await bootAuthorizedShell();
+}
+
+async function verifyMfaChallenge() {
+  const code = document.getElementById('mfaCodeInput').value.trim();
+  const btn = document.getElementById('mfaVerifyBtn');
+  if (code.length !== 6) return showToast('Enter the 6-digit code from your authenticator app.', 'err');
+
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+  try {
+    const { data: challenge, error: chErr } = await sb.auth.mfa.challenge({
+      factorId: state.pendingMfaFactorId,
+    });
+    if (chErr) throw chErr;
+
+    const { error: verErr } = await sb.auth.mfa.verify({
+      factorId: state.pendingMfaFactorId,
+      challengeId: challenge.id,
+      code,
+    });
+    if (verErr) throw verErr;
+
+    const { data: sessData } = await sb.auth.getSession();
+    state.session = sessData.session;
+    await bootAuthorizedShell();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Verify & Unlock';
+    showToast(err.message || 'Invalid 2FA code.', 'err');
+  }
+}
+
+async function bootAuthorizedShell() {
+  const uid = state.session?.user?.id;
+  if (!uid) return showLoginScreen();
+
+  const { data: prof, error } = await sb.from('profiles').select('*').eq('id', uid).maybeSingle();
+  if (error || !prof || prof.is_banned || !['super_admin', 'staff'].includes(prof.role)) {
+    await sb.auth.signOut();
+    showLoginScreen();
+    return showToast('Access denied. Super Admin or active Staff account required.', 'err');
+  }
+
+  state.profile = prof;
+  state.isSuperAdmin = prof.role === 'super_admin';
+
+  if (!state.isSuperAdmin) {
+    const { data: st } = await sb.from('staff_accounts').select('*').eq('user_id', uid).maybeSingle();
+    if (!st || !st.is_active) {
+      await sb.auth.signOut();
+      showLoginScreen();
+      return showToast('Your staff account is inactive. Contact Super Admin.', 'err');
+    }
+    state.staffRecord = st;
+    state.permissions = st.permissions || {};
+    state.allowedGameModes = Array.isArray(st.allowed_game_modes) ? st.allowed_game_modes : [];
+  } else {
+    state.permissions = {};
+    state.allowedGameModes = [];
+  }
+
+  const firstAllowed = MENU_ITEMS.find((m) => canAccessPage(m));
+  if (!canAccessPage(MENU_ITEMS.find((m) => m.id === state.activePage) || MENU_ITEMS[0])) {
+    state.activePage = firstAllowed ? firstAllowed.id : 'security';
+  }
+
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('adminShell').classList.remove('hidden');
+  document.getElementById('footerEmail').textContent = prof.email || '—';
+  document.getElementById('footerRole').textContent = state.isSuperAdmin ? 'Super Admin' : 'Staff Member';
+  document.getElementById('sidebarRoleLabel').textContent = state.isSuperAdmin ? 'ADMIN PANEL' : 'STAFF PANEL';
+
+  renderSidebar();
+  await syncAllData(false);
+  setupRealtime();
+  logActivity('login', 'Opened ScrimZone Control Panel', 'Login');
+
+  clearInterval(state.heartbeatTimer);
+  state.heartbeatTimer = setInterval(() => {
+    sb.rpc('staff_heartbeat');
+  }, 4 * 60 * 1000);
+  sb.rpc('staff_heartbeat');
+}
+
+function showLoginScreen() {
+  document.getElementById('adminShell').classList.add('hidden');
+  document.getElementById('loginScreen').classList.remove('hidden');
+  document.getElementById('loginFormBox').classList.remove('hidden');
+  document.getElementById('mfaBox').classList.add('hidden');
+  const btn = document.getElementById('loginBtn');
+  if (btn) { btn.disabled = false; btn.textContent = 'Sign In Securely'; }
+}
+
+async function handleLogout() {
+  clearInterval(state.heartbeatTimer);
+  await sb.auth.signOut();
+  state.session = null;
+  state.profile = null;
+  showLoginScreen();
+}
+
+// -------------------- Live Supabase Sync & Realtime --------------------
+async function syncAllData(notify = false) {
+  const queries = [
+    sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+    sb.from('banners').select('*').order('sort_order', { ascending: true }),
+    sb.from('game_cards').select('*').order('sort_order', { ascending: true }),
+    sb.from('game_modes').select('*').order('team_size', { ascending: true }),
+    sb.from('tournaments').select('*').order('created_at', { ascending: false }),
+    sb.from('tournament_entries').select('*').order('created_at', { ascending: false }),
+    sb.from('profiles').select('*').order('created_at', { ascending: false }),
+    sb.from('deposit_requests').select('*').order('created_at', { ascending: false }),
+    sb.from('withdrawal_requests').select('*').order('created_at', { ascending: false }),
+    sb.from('bonus_tasks').select('*').order('sort_order', { ascending: true }),
+    sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50),
+    sb.from('community_posts').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }),
+    sb.from('support_tickets').select('*').order('created_at', { ascending: false }),
+  ];
+
+  const [
+    setRes, banRes, cardRes, modeRes, tourRes, entRes,
+    profRes, depRes, wdRes, taskRes, notRes, comRes, supRes
+  ] = await Promise.all(queries);
+
+  if (setRes.data) {
+    state.settings = setRes.data;
+    document.getElementById('sidebarBrandName').textContent = setRes.data.brand_name || 'ScrimZone';
+  }
+  if (!banRes.error) state.banners = banRes.data || [];
+  if (!cardRes.error) state.gameCards = cardRes.data || [];
+  if (!modeRes.error) state.gameModes = modeRes.data || [];
+  if (!tourRes.error) state.tournaments = tourRes.data || [];
+  if (!entRes.error) state.entries = entRes.data || [];
+  if (!profRes.error) state.profiles = profRes.data || [];
+  if (!depRes.error) state.deposits = depRes.data || [];
+  if (!wdRes.error) state.withdrawals = wdRes.data || [];
+  if (!taskRes.error) state.bonusTasks = taskRes.data || [];
+  if (!notRes.error) state.notifications = notRes.data || [];
+  if (!comRes.error) state.communityPosts = comRes.data || [];
+  if (!supRes.error) state.supportTickets = supRes.data || [];
+
+  if (state.isSuperAdmin) {
+    const [stRes, logRes] = await Promise.all([
+      sb.from('staff_accounts').select('*').order('created_at', { ascending: false }),
+      sb.from('staff_activity_logs').select('*').order('created_at', { ascending: false }).limit(150),
+    ]);
+    if (!stRes.error) state.staffAccounts = stRes.data || [];
+    if (!logRes.error) state.activityLogs = logRes.data || [];
+  }
+
+  if (notify) showToast('Synced live data from Supabase!');
+  renderSidebar();
+  renderPage();
+}
+
+function setupRealtime() {
+  if (state.realtimeStarted) return;
+  state.realtimeStarted = true;
+  const bump = () => {
+    clearTimeout(state.realtimeTimer);
+    state.realtimeTimer = setTimeout(() => syncAllData(false), 400);
+  };
+
+  sb.channel('scrimzone-admin-realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tournaments' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_entries' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, bump)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_activity_logs' }, bump)
+    .subscribe();
+}
+
+// -------------------- Sidebar & Router --------------------
+function renderSidebar() {
+  const pendingDep = state.deposits.filter((d) => d.status === 'pending').length;
+  const pendingWd = state.withdrawals.filter((w) => w.status === 'pending').length;
+  const openTickets = state.supportTickets.filter((s) => s.status === 'open').length;
+
+  let html = '';
+  let lastSection = '';
+  MENU_ITEMS.forEach((item) => {
+    if (!canAccessPage(item)) return;
+    if (item.section !== lastSection) {
+      html += `<div class="nav-section-label">${item.section}</div>`;
+      lastSection = item.section;
+    }
+    let badge = '';
+    if (item.id === 'deposits' && pendingDep > 0) badge = `<span class="nav-count">${pendingDep}</span>`;
+    if (item.id === 'withdrawals' && pendingWd > 0) badge = `<span class="nav-count">${pendingWd}</span>`;
+    if (item.id === 'support' && openTickets > 0) badge = `<span class="nav-count">${openTickets}</span>`;
+
+    html += `
+      <button class="nav-btn ${state.activePage === item.id ? 'active' : ''}" onclick="navigate('${item.id}')">
+        <span class="nav-btn-left">
+          <span class="nav-icon">${item.icon}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.label}</span>
+        </span>
+        ${badge}
+      </button>`;
+  });
+  document.getElementById('sidebarNav').innerHTML = html;
+}
+
+function navigate(pageId) {
+  const meta = MENU_ITEMS.find((m) => m.id === pageId);
+  if (!meta || !canAccessPage(meta)) return showToast('Permission denied for this section.', 'err');
+  state.activePage = pageId;
+  toggleSidebar(false);
+  renderSidebar();
+  renderPage();
+  logActivity('view', `Opened ${meta.label}`, meta.label);
+}
+
+function renderPage() {
+  const meta = MENU_ITEMS.find((m) => m.id === state.activePage) || MENU_ITEMS[0];
+  document.getElementById('topIcon').textContent = meta.icon;
+  document.getElementById('topTitle').textContent = meta.label.toUpperCase();
+  document.getElementById('topSub').textContent = meta.sub;
+
+  const el = document.getElementById('pageContent');
+  const map = {
+    dashboard: renderDashboard,
+    banners: renderBannersPage,
+    'game-cards': renderGameCardsPage,
+    'game-modes': renderGameModesPage,
+    rewards: renderRewardsPage,
+    tournaments: renderTournamentsPage,
+    'tournament-mgmt': renderTournamentMgmtPage,
+    leaderboard: renderLeaderboardPage,
+    users: renderUsersPage,
+    community: renderCommunityPage,
+    notifications: renderNotificationsPage,
+    deposits: renderDepositsPage,
+    withdrawals: renderWithdrawalsPage,
+    support: renderSupportPage,
+    settings: renderSettingsPage,
+    'staff-control': renderStaffControlPage,
+    'staff-activity': renderStaffActivityPage,
+    security: renderSecurityPage,
+  };
+  (map[state.activePage] || renderDashboard)(el);
+}
+
+// -------------------- Bootstrap Session --------------------
+window.addEventListener('DOMContentLoaded', async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) {
+    state.session = session;
+    await checkMfaAndBoot();
+  } else {
+    showLoginScreen();
+  }
+});
