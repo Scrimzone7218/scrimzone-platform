@@ -365,24 +365,3 @@ async function saveBanner() {
     }
   }
 }
-Exact Changes Applied
-Banners Page & Table: 3 KPI cards (TOTAL BANNERS, ACTIVE BANNERS, INACTIVE BANNERS) with matching icons, All Banners + + Add Banner header, and clean 5-column table (IMAGE, LINK, DATE, STATUS, ACTION — without extra title clutter under No link).
-
-ADD NEW BANNER Modal Header: Purple image icon + uppercase ADD NEW BANNER (EDIT BANNER on edit) on the left; soft-red ✕ close button followed by purple + SAVE button on the right.
-
-Upload Zone (Top of Modal — No Title Field): Dashed lavender dropzone (Click or drag image here • JPG, PNG, GIF, WEBP) with live image preview and a red ✕ Remove button on the preview.
-
-Inputs & Helper Text: — OR PASTE URL — divider, IMAGE URL (Direct link to the banner image), and REDIRECT LINK (OPTIONAL) (Where users go when they tap the banner).
-
-Bottom Toggle Card: Eye icon + Visible on Homepage (Users will see this banner) with the working green toggle switch.   
-image_30f760.jpg
-+ 1
-
-Upload (10 Seconds)
-Download admin-banners.js above.
-
-Upload just this file to your scrimzone-platform root folder on GitHub → Commit changes.
-
-Wait 30 seconds and press Ctrl + Shift + R on [https://scrimzone.pages.dev/admin](https://scrimzone.pages.dev/admin).
-
-Once you check Banners and confirm it matches, send the screenshots for the next tab (Game Cards or Game Modes) and we will do that one next.
