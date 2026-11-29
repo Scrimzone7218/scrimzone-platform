@@ -1,1137 +1,176 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#121218" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ScrimZone — eSports Tournament Platform</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js"></script>
   <style>
-    /* =====================================================================
-       1. CSS DESIGN TOKENS & RESET
-       ===================================================================== */
     :root {
-      --bg-outer: #09090d;
-      --bg-app: #121218;
-      --bg-card: #1e1e2a;
-      --bg-elevated: #272736;
-      --border-subtle: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-
+      --bg-app: #0f172a;
+      --bg-card: #1e293b;
+      --border: #334155;
+      --border-subtle: #263244;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --purple-start: #7c3aed;
+      --purple-end: #6d28d9;
       --orange-start: #f97316;
       --orange-end: #ea580c;
-      --purple-start: #6d28d9;
-      --purple-end: #5b21b6;
       --gold: #fbbf24;
-      --gold-dark: #d97706;
       --green: #10b981;
       --red: #ef4444;
-
-      --text-primary: #f8fafc;
-      --text-secondary: #94a3b8;
-      --text-muted: #64748b;
-
-      --radius-sm: 10px;
-      --radius-md: 14px;
-      --radius-lg: 18px;
-      --radius-full: 9999px;
-      --font-main: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html, body {
-      font-family: var(--font-main);
-      background-color: var(--bg-outer);
-      color: var(--text-primary);
-      line-height: 1.4;
-      overflow-x: hidden;
-      min-height: 100vh;
-    }
-
-    button {
-      font-family: inherit;
-      border: none;
-      background: none;
-      color: inherit;
-      cursor: pointer;
-      outline: none;
-    }
-
-    input, textarea, select {
-      font-family: inherit;
-      outline: none;
-    }
-
-    svg { display: block; flex-shrink: 0; }
-
-    /* =====================================================================
-       2. MOBILE APP SHELL & LAYOUT
-       ===================================================================== */
-    .app-shell {
-      width: 100%;
-      max-width: 430px;
-      min-height: 100vh;
-      margin: 0 auto;
-      background-color: var(--bg-app);
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      box-shadow: 0 0 60px rgba(0, 0, 0, 0.85);
-      border-left: 1px solid var(--border-subtle);
-      border-right: 1px solid var(--border-subtle);
-      overflow-x: hidden;
-    }
-
-    ::-webkit-scrollbar { width: 4px; height: 4px; }
-    ::-webkit-scrollbar-track { background: var(--bg-app); }
-    ::-webkit-scrollbar-thumb { background: #333346; border-radius: var(--radius-full); }
-
-    /* =====================================================================
-       3. STICKY TOP HEADER
-       ===================================================================== */
-    .top-header {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      background: rgba(18, 18, 24, 0.94);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border-subtle);
-      padding: 10px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .brand-group { display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
-
-    .brand-badge {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, var(--orange-start), var(--purple-start));
-      padding: 2px;
-      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.3);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .brand-badge-inner {
-      width: 100%;
-      height: 100%;
-      border-radius: 10px;
-      background: #161622;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .brand-text-sub {
-      font-size: 10px;
-      color: var(--text-secondary);
-      font-weight: 500;
-      letter-spacing: 0.3px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 140px;
-    }
-
-    .brand-text-title {
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      background: linear-gradient(90deg, #ffffff, #fed7aa);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-
-    .icon-btn {
-      width: 36px;
-      height: 36px;
-      border-radius: var(--radius-full);
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      transition: transform 0.15s ease;
-    }
-    .icon-btn:active { transform: scale(0.92); }
-
-    .notif-dot {
-      position: absolute;
-      top: -3px;
-      right: -3px;
-      min-width: 17px;
-      height: 17px;
-      padding: 0 4px;
-      border-radius: 999px;
-      background: var(--orange-start);
-      color: #ffffff;
-      font-size: 9.5px;
-      font-weight: 900;
-      line-height: 17px;
-      text-align: center;
-      box-shadow: 0 0 0 2px var(--bg-elevated);
-      display: none;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg-app); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
+    header { background: rgba(15,23,42,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 12px 16px; position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 900; background: linear-gradient(135deg, var(--orange-start), var(--purple-start)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .coin-pill { background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.3); padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .coin-badge { width: 16px; height: 16px; border-radius: 50%; background: var(--gold); color: #000; font-size: 10px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; }
+    .bell-btn { position: relative; background: var(--bg-card); border: 1px solid var(--border); width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-main); cursor: pointer; }
+    .notif-dot { position: absolute; top: -4px; right: -4px; background: var(--red); color: #fff; font-size: 9px; font-weight: 900; padding: 1px 5px; border-radius: 999px; display: none; }
     .notif-dot.visible { display: inline-block; }
-    .match-id-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-      color: #cbd5e1;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      padding: 2px 7px;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    .match-id-pill:active { transform: scale(0.95); border-color: var(--orange-start); }
-
-    .coin-pill {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: linear-gradient(135deg, rgba(251, 191, 36, 0.15), rgba(217, 119, 6, 0.1));
-      border: 1px solid rgba(251, 191, 36, 0.4);
-      border-radius: var(--radius-full);
-      padding: 5px 11px 5px 6px;
-      transition: transform 0.15s ease;
-    }
-    .coin-pill:active { transform: scale(0.94); }
-
-    .login-pill {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
-      color: #fff;
-      font-size: 12px;
-      font-weight: 800;
-      border-radius: var(--radius-full);
-      padding: 7px 14px;
-      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35);
-    }
-
-    .coin-badge {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: linear-gradient(145deg, #fde047, #f59e0b);
-      color: #78350f;
-      font-size: 11px;
-      font-weight: 900;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border: 1.5px solid #fef08a;
-      box-shadow: 0 1px 4px rgba(251, 191, 36, 0.45);
-      flex-shrink: 0;
-    }
-    .coin-badge-sm { width: 16px; height: 16px; font-size: 9px; border-width: 1px; }
-    .coin-amount { font-size: 13px; font-weight: 800; color: var(--gold); }
-
-    /* =====================================================================
-       4. MAIN CONTENT & SHARED SECTIONS
-       ===================================================================== */
-    .main-content {
-      flex: 1;
-      padding: 12px 14px 92px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-      animation: fadeIn 0.2s ease-out;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(5px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .section-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 10px;
-    }
-
-    .section-title { font-size: 14px; font-weight: 800; color: var(--text-primary); letter-spacing: 0.2px; }
-
-    .live-pill {
-      font-size: 10px;
-      font-weight: 700;
-      color: #fdba74;
-      background: rgba(249, 115, 22, 0.14);
-      border: 1px solid rgba(249, 115, 22, 0.35);
-      padding: 3px 9px;
-      border-radius: var(--radius-full);
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .live-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--orange-start);
-      animation: pulse 1.4s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.8); }
-    }
-
-    /* =====================================================================
-       5. MARQUEE, ACCOUNT GRID, CAROUSEL & CONTEST CARDS
-       ===================================================================== */
-    .marquee-bar {
-      display: flex;
-      align-items: center;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      overflow: hidden;
-      height: 38px;
-    }
-
-    .marquee-icon {
-      width: 40px;
-      height: 100%;
-      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .marquee-track-wrap { flex: 1; overflow: hidden; white-space: nowrap; padding: 0 10px; }
-
-    .marquee-text {
-      display: inline-block;
-      padding-left: 100%;
-      font-size: 12px;
-      font-weight: 600;
-      color: #fde68a;
-      animation: marqueeScroll 20s linear infinite;
-    }
-
-    @keyframes marqueeScroll {
-      0% { transform: translateX(0); }
-      100% { transform: translateX(-100%); }
-    }
-
-    .account-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-
-    .account-btn {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 7px;
-      transition: transform 0.15s ease;
-    }
-    .account-btn:active { transform: scale(0.93); }
-
-    .account-icon-circle {
-      width: 54px;
-      height: 54px;
-      border-radius: 16px;
-      background: linear-gradient(145deg, var(--orange-start), var(--orange-end));
-      box-shadow: 0 6px 16px rgba(234, 88, 12, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.3);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #ffffff;
-    }
-
-    .account-label { font-size: 11px; font-weight: 600; color: #e2e8f0; text-align: center; }
-
-    .carousel-wrap {
-      position: relative;
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-      border: 1px solid var(--border-subtle);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-    }
-
-    .carousel-track { display: flex; transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.25, 1); }
-
-    .banner-slide {
-      width: 100%;
-      flex-shrink: 0;
-      padding: 18px 16px;
-      min-height: 132px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      position: relative;
-      cursor: pointer;
-      overflow: hidden;
-      background-size: cover;
-      background-position: center;
-    }
-
-    .banner-slide::after {
-      content: "";
-      position: absolute;
-      width: 130px;
-      height: 130px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.08);
-      right: -28px;
-      bottom: -36px;
-      pointer-events: none;
-    }
-
-    .banner-tag {
-      display: inline-block;
-      font-size: 9px;
-      font-weight: 800;
-      letter-spacing: 0.7px;
-      color: #fef08a;
-      background: rgba(0, 0, 0, 0.38);
-      padding: 3px 8px;
-      border-radius: var(--radius-full);
-      margin-bottom: 6px;
-    }
-
-    .banner-title { font-size: 17px; font-weight: 900; color: #ffffff; line-height: 1.2; margin-bottom: 4px; }
-    .banner-sub { font-size: 11px; color: rgba(255, 255, 255, 0.9); font-weight: 500; }
-
-    .banner-icon-box {
-      width: 56px;
-      height: 56px;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      z-index: 2;
-    }
-
-    .carousel-dots { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
-    .carousel-dot { height: 6px; width: 6px; border-radius: var(--radius-full); background: #3f3f52; transition: all 0.25s ease; }
-    .carousel-dot.active { width: 22px; background: var(--orange-start); }
-
-    .contest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-
-    .contest-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 14px 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      position: relative;
-      transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .contest-card.has-items { border-color: rgba(249, 115, 22, 0.35); }
-    .contest-card:active { transform: scale(0.95); border-color: var(--purple-start); }
-
-    .contest-count {
-      position: absolute;
-      top: 7px;
-      right: 7px;
-      font-size: 12px;
-      font-weight: 900;
-      font-variant-numeric: tabular-nums;
-      line-height: 1;
-      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
-      color: #ffffff;
-      border: 1.5px solid rgba(255, 255, 255, 0.25);
-      box-shadow: 0 3px 10px rgba(249, 115, 22, 0.45);
-      min-width: 24px;
-      height: 24px;
-      padding: 0 6px;
-      border-radius: var(--radius-full);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .contest-count.is-zero {
-      background: var(--bg-elevated);
-      color: var(--text-muted);
-      border: 1px solid var(--border-subtle);
-      box-shadow: none;
-    }
-
-    .contest-icon {
-      width: 38px;
-      height: 38px;
-      border-radius: 12px;
-      background: rgba(109, 40, 217, 0.18);
-      color: #c4b5fd;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .contest-label { font-size: 12px; font-weight: 700; color: var(--text-primary); }
-
-    /* =====================================================================
-       6. ESPORT GAMES GRID
-       ===================================================================== */
-    .games-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-
-    .game-card {
-      border-radius: var(--radius-md);
-      overflow: hidden;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      display: flex;
-      flex-direction: column;
-      text-align: left;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-      transition: transform 0.16s ease, border-color 0.16s ease;
-    }
-    .game-card:active { transform: scale(0.96); border-color: var(--orange-start); }
-    .game-card:last-child:nth-child(odd) { grid-column: span 2; }
-
-    .game-art {
-      height: 96px;
-      padding: 12px;
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      overflow: hidden;
-      background-size: cover;
-      background-position: center;
-    }
-
-    .game-art-pattern {
-      position: absolute;
-      inset: 0;
-      background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
-      background-size: 12px 12px;
-      opacity: 0.45;
-      pointer-events: none;
-    }
-
-    .game-badge-row { display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 2; }
-    .game-tag { font-size: 9px; font-weight: 800; letter-spacing: 0.5px; background: rgba(0, 0, 0, 0.5); color: #fde68a; padding: 3px 7px; border-radius: 6px; }
-    .game-live-count { font-size: 9px; font-weight: 700; background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 6px; border-radius: 6px; }
-    .game-live-count.zero { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.25); }
-    .game-svg-wrap { position: relative; z-index: 2; display: flex; align-items: center; justify-content: flex-end; }
-    .game-footer { padding: 10px 12px; background: var(--bg-elevated); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .game-name { font-size: 12px; font-weight: 800; color: #ffffff; letter-spacing: 0.2px; }
-    .game-play-arrow { width: 24px; height: 24px; border-radius: 8px; background: linear-gradient(135deg, var(--orange-start), var(--orange-end)); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-
-    /* =====================================================================
-       7. CARDS, BUTTONS, TABS, WALLET & MENU
-       ===================================================================== */
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 16px;
-    }
-
-    .refer-hero {
-      background: linear-gradient(135deg, var(--purple-start), #3b0764);
-      border: 1px solid rgba(196, 181, 253, 0.25);
-      border-radius: var(--radius-lg);
-      padding: 18px;
-      text-align: center;
-    }
-
-    .promo-box {
-      margin-top: 14px;
-      background: rgba(0, 0, 0, 0.32);
-      border: 1.5px dashed rgba(251, 191, 36, 0.65);
-      border-radius: var(--radius-md);
-      padding: 10px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .promo-code { font-size: 17px; font-weight: 900; letter-spacing: 2px; color: var(--gold); }
-
-    .btn-primary {
-      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
-      color: #ffffff;
-      font-size: 13px;
-      font-weight: 800;
-      padding: 11px 16px;
-      border-radius: var(--radius-md);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.35);
-      transition: transform 0.15s ease, opacity 0.15s ease;
-    }
-    .btn-primary:active { transform: scale(0.96); }
-    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    .btn-purple {
-      background: linear-gradient(135deg, var(--purple-start), var(--purple-end));
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 10px 14px;
-      border-radius: var(--radius-sm);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: transform 0.15s ease;
-    }
-    .btn-purple:active { transform: scale(0.96); }
-    .btn-purple:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    .btn-ghost {
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-strong);
-      color: var(--text-primary);
-      font-size: 12px;
-      font-weight: 700;
-      padding: 9px 14px;
-      border-radius: var(--radius-sm);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .btn-danger {
-      background: rgba(239, 68, 68, 0.15);
-      border: 1px solid rgba(239, 68, 68, 0.4);
-      color: #fca5a5;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 10px 14px;
-      border-radius: var(--radius-sm);
-    }
-
-    .task-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 12px;
-    }
-
-    .progress-track { width: 100%; height: 7px; background: #121218; border-radius: var(--radius-full); overflow: hidden; }
-    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--orange-start), var(--purple-start)); border-radius: var(--radius-full); transition: width 0.3s ease; }
-
-    .seg-tabs {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 4px;
-      gap: 4px;
-    }
-    .seg-tabs-3 { grid-template-columns: repeat(3, 1fr); }
-
-    .seg-btn { padding: 9px 6px; border-radius: 10px; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); transition: all 0.2s ease; }
-    .seg-btn.active { background: linear-gradient(135deg, var(--purple-start), var(--purple-end)); color: #ffffff; box-shadow: 0 3px 10px rgba(109, 40, 217, 0.35); }
-
-    .wallet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .wallet-box { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 8px; text-align: center; }
-
-    .menu-list { display: flex; flex-direction: column; gap: 8px; }
-    .menu-item {
-      width: 100%;
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 13px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .menu-item:active { background: var(--bg-elevated); }
-    .menu-left { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; }
-    .menu-icon-wrap { width: 34px; height: 34px; border-radius: 10px; background: rgba(249, 115, 22, 0.14); color: var(--orange-start); display: flex; align-items: center; justify-content: center; }
-
-    /* =====================================================================
-       8. OVERLAY, MATCH CARDS & ROOM CREDENTIALS BOX
-       ===================================================================== */
-    .overlay-screen {
-      position: fixed;
-      inset: 0;
-      z-index: 45;
-      background: rgba(0, 0, 0, 0.72);
-      display: none;
-      justify-content: center;
-    }
-    .overlay-screen.open { display: flex; }
-
-    .overlay-panel {
-      width: 100%;
-      max-width: 430px;
-      height: 100%;
-      background: var(--bg-app);
-      display: flex;
-      flex-direction: column;
-      animation: slideIn 0.2s ease-out;
-    }
-
-    @keyframes slideIn {
-      from { transform: translateX(26px); opacity: 0.6; }
-      to { transform: translateX(0); opacity: 1; }
-    }
-
-    .overlay-header {
-      background: linear-gradient(135deg, var(--purple-start), var(--purple-end));
-      padding: 12px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .overlay-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-
-    .match-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .match-stats-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      background: var(--bg-app);
-      border-radius: var(--radius-sm);
-      padding: 10px 6px;
-      text-align: center;
-    }
-
-    .match-meta-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { font-size: 10px; font-weight: 700; color: var(--text-secondary); background: var(--bg-elevated); padding: 4px 8px; border-radius: 6px; }
-
-    .room-cred-box {
-      background: rgba(109, 40, 217, 0.16);
-      border: 1px dashed rgba(167, 139, 250, 0.55);
-      border-radius: 10px;
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    /* =====================================================================
-       9. BOTTOM NAV, MODAL, TOAST & SLOT SELECTION
-       ===================================================================== */
-    .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 100%;
-      max-width: 430px;
-      z-index: 35;
-      background: rgba(24, 24, 34, 0.96);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-top: 1px solid var(--border-subtle);
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      padding: 6px 4px 8px;
-    }
-
-    .nav-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      color: var(--text-secondary);
-      font-size: 10px;
-      font-weight: 600;
-      padding: 4px 0;
-    }
-    .nav-item.active { color: var(--orange-start); }
-
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 60;
-      background: rgba(0, 0, 0, 0.78);
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-      padding: 12px;
-    }
-    .modal-backdrop.open { display: flex; }
-    @media (min-width: 480px) { .modal-backdrop { align-items: center; } }
-
-    .modal-card {
-      width: 100%;
-      max-width: 396px;
-      background: var(--bg-card);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
-      animation: fadeIn 0.2s ease-out;
-    }
-
-    .modal-head {
-      background: linear-gradient(135deg, var(--purple-start), var(--purple-end));
-      padding: 13px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .modal-body {
-      padding: 16px;
-      max-height: 76vh;
-      overflow-y: auto;
-      overflow-x: hidden;
-      font-size: 13px;
-      color: #e2e8f0;
-    }
-
-    .form-input {
-      width: 100%;
-      background: var(--bg-app);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-      color: #ffffff;
-      font-size: 13.5px;
-      margin-top: 5px;
-    }
-    .form-input:focus { border-color: var(--orange-start); }
-
-    .toast-wrap {
-      position: fixed;
-      top: 64px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 90;
-      width: 90%;
-      max-width: 370px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      pointer-events: none;
-    }
-
-    .toast {
-      pointer-events: auto;
-      padding: 10px 14px;
-      border-radius: var(--radius-md);
-      font-size: 12px;
-      font-weight: 700;
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-      animation: fadeIn 0.2s ease-out;
-    }
-    .toast-success { background: #059669; border: 1px solid #34d399; }
-    .toast-error { background: #dc2626; border: 1px solid #f87171; }
-    .toast-info { background: #5b21b6; border: 1px solid #a78bfa; }
-
-    /* Slot Selection */
-    .badge-bgmi { font-size: 9px; font-weight: 800; color: #fdba74; background: rgba(249, 115, 22, 0.18); border: 1px solid rgba(249, 115, 22, 0.45); padding: 2px 7px; border-radius: 6px; }
-    .badge-ff { font-size: 9px; font-weight: 800; color: #ddd6fe; background: rgba(109, 40, 217, 0.28); border: 1px solid rgba(167, 139, 250, 0.45); padding: 2px 7px; border-radius: 6px; }
-    .badge-mode { font-size: 9px; font-weight: 800; color: var(--gold); background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.38); padding: 2px 7px; border-radius: 6px; }
-
-    .slot-top-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; background: var(--bg-app); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
-    .slot-legend-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-secondary); padding: 0 2px; }
-    .slot-legend-items { display: flex; align-items: center; gap: 10px; }
-    .legend-item { display: flex; align-items: center; gap: 4px; font-weight: 600; }
-    .legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
-    .legend-dot.avail { background: var(--bg-elevated); border: 1px solid var(--border-strong); }
-    .legend-dot.selected { background: var(--orange-start); }
-    .legend-dot.booked { background: #14141d; border: 1px solid rgba(255, 255, 255, 0.12); }
-    .legend-dot.mine { background: var(--green); }
-
-    .slot-scroll-box { max-height: 225px; overflow-y: auto; overflow-x: hidden; background: var(--bg-app); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 8px; }
-    .solo-slot-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-    .team-slot-list { display: flex; flex-direction: column; gap: 6px; }
-    .team-row { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 7px 9px; display: flex; align-items: center; gap: 8px; }
-    .team-row.team-active { border-color: rgba(249, 115, 22, 0.7); background: rgba(249, 115, 22, 0.08); }
-    .team-label { font-size: 11px; font-weight: 800; color: var(--text-secondary); width: 48px; flex-shrink: 0; }
-    .team-seats-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex: 1; }
-    .team-seats-squad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; flex: 1; }
-
-    .slot-btn {
-      height: 34px;
-      border-radius: 8px;
-      font-size: 11px;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-strong);
-      color: var(--text-primary);
-    }
-    .slot-btn:active:not(:disabled) { transform: scale(0.94); }
-    .slot-btn.selected { background: linear-gradient(135deg, var(--orange-start), var(--orange-end)); border-color: #fdba74; color: #fff; }
-    .slot-btn.booked { background: rgba(15, 15, 22, 0.85); border-color: rgba(255, 255, 255, 0.05); color: var(--text-muted); cursor: not-allowed; opacity: 0.5; }
-    .slot-btn.mine { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.55); color: #6ee7b7; cursor: default; }
-
-    .slot-footer-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
-    .slot-step-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: var(--bg-app); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
-    .slot-confirmed-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; color: #6ee7b7; background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.38); padding: 3px 8px; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }
-    .slot-player-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-    .slot-player-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 5px 8px; }
-    .slot-player-name { font-size: 12px; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .status-pill { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; }
-    .st-pending { background: rgba(251, 191, 36, 0.16); color: #fde047; border: 1px solid rgba(251, 191, 36, 0.35); }
-    .st-approved, .st-completed { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
-    .st-rejected, .st-cancelled { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
-
-    /* Helpers */
+    .match-id-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; background: rgba(124,58,237,0.15); color: #c4b5fd; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(124,58,237,0.3); cursor: pointer; }
+    .match-id-pill:active { transform: scale(0.95); }
+    main { flex: 1; padding: 16px; max-width: 600px; width: 100%; margin: 0 auto; overflow-y: auto; padding-bottom: 80px; }
+    nav.bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(15,23,42,0.95); backdrop-filter: blur(8px); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px; z-index: 50; max-width: 600px; margin: 0 auto; }
+    .nav-item { background: none; border: none; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; cursor: pointer; padding: 4px; border-radius: 8px; transition: all 0.15s; }
+    .nav-item.active { color: #c4b5fd; background: rgba(124,58,237,0.12); }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .btn-primary { background: linear-gradient(135deg, var(--purple-start), var(--purple-end)); color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; text-transform: uppercase; letter-spacing: 0.3px; width: 100%; box-shadow: 0 4px 12px rgba(124,58,237,0.25); }
+    .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text-main); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .text-xs { font-size: 11px; }
+    .text-muted { color: var(--text-muted); }
+    .text-gold { color: var(--gold); }
+    .text-green { color: var(--green); }
+    .font-bold { font-weight: 800; }
+    .font-black { font-weight: 900; }
+    .mt-6 { margin-top: 6px; }
     .flex-between { display: flex; align-items: center; justify-content: space-between; }
     .flex-center { display: flex; align-items: center; justify-content: center; }
     .gap-6 { gap: 6px; }
     .gap-8 { gap: 8px; }
     .gap-10 { gap: 10px; }
-    .mt-6 { margin-top: 6px; }
-    .mt-10 { margin-top: 10px; }
-    .mt-14 { margin-top: 14px; }
     .w-full { width: 100%; }
-    .text-gold { color: var(--gold); }
-    .text-green { color: var(--green); }
-    .text-red { color: var(--red); }
-    .text-muted { color: var(--text-secondary); }
-    .text-xs { font-size: 11px; }
-    .font-bold { font-weight: 700; }
-    .font-black { font-weight: 900; }
+    .live-pill { background: rgba(16,185,129,0.15); color: var(--green); border: 1px solid rgba(16,185,129,0.3); font-size: 9.5px; font-weight: 900; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; }
+    .chip { background: rgba(255,255,255,0.06); border: 1px solid var(--border-subtle); padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; color: var(--text-muted); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); z-index: 100; display: none; align-items: flex-end; justify-content: center; }
+    .modal-overlay.open { display: flex; }
+    .modal-card { background: var(--bg-card); border: 1px solid var(--border); border-top-left-radius: 20px; border-top-right-radius: 20px; width: 100%; max-width: 600px; max-height: 85vh; overflow-y: auto; padding: 20px; animation: slideUp 0.2s ease; }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .form-input { background: var(--bg-app); border: 1px solid var(--border); color: var(--text-main); padding: 10px 12px; border-radius: 10px; font-size: 12.5px; width: 100%; outline: none; }
+    .form-input:focus { border-color: var(--purple-start); }
+    .toast-wrap { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; width: 90%; max-width: 400px; pointer-events: none; }
+    .toast { background: #1e293b; color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 12px; font-weight: 800; border: 1px solid var(--border); box-shadow: 0 10px 25px rgba(0,0,0,0.4); pointer-events: auto; display: flex; align-items: center; gap: 8px; animation: fadeInOut 2.8s ease forwards; }
+    .toast-success { border-color: rgba(16,185,129,0.4); background: #064e3b; color: #d1fae5; }
+    .toast-error { border-color: rgba(239,68,68,0.4); background: #7f1d1d; color: #fee2e2; }
+    @keyframes fadeInOut { 0% { opacity: 0; transform: translateY(-10px); } 15% { opacity: 1; transform: translateY(0); } 85% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-10px); } }
+    .game-hero-card { border-radius: 14px; padding: 18px; margin-bottom: 12px; border: 1px solid; cursor: pointer; transition: transform 0.15s; }
+    .game-hero-card:active { transform: scale(0.98); }
+    .match-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .match-stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: rgba(0,0,0,0.2); border-radius: 10px; padding: 10px; text-align: center; }
+    .match-meta-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .slot-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 260px; overflow-y: auto; padding: 4px; }
+    .slot-btn { background: var(--bg-app); border: 1px solid var(--border); border-radius: 8px; padding: 10px 4px; text-align: center; font-size: 11.5px; font-weight: 800; color: var(--text-main); cursor: pointer; }
+    .slot-btn.booked { background: #334155; color: #64748b; border-color: #334155; cursor: not-allowed; text-decoration: line-through; }
+    .slot-btn.selected { background: var(--purple-start); color: #fff; border-color: var(--purple-end); }
+    .room-cred-box { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .refer-hero { background: linear-gradient(135deg, #7c3aed, #4f46e5); border-radius: 16px; padding: 22px 16px; text-align: center; color: #fff; margin-bottom: 14px; }
+    .promo-box { background: rgba(0,0,0,0.25); border: 1px dashed rgba(255,255,255,0.3); border-radius: 12px; padding: 12px; display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
   </style>
 </head>
 <body>
 
-  <div class="app-shell">
-    <!-- 1. TOP STICKY HEADER -->
-    <header class="top-header">
-      <div class="brand-group" onclick="switchTab('home')">
-        <div class="brand-badge">
-          <div class="brand-badge-inner" id="brandLogoSvg"></div>
-        </div>
-        <div>
-          <div class="brand-text-sub" id="headerSub">Welcome to</div>
-          <div class="brand-text-title" id="headerBrand">ScrimZone</div>
-        </div>
-      </div>
-
-      <div class="header-actions">
-        <button class="icon-btn" onclick="openNotificationsModal()" aria-label="Notifications">
-          <span id="bellIconSvg"></span>
-          <span class="notif-dot" id="notifDot"></span>
-        </button>
-        <div id="headerAuthArea"></div>
-      </div>
-    </header>
-
-    <!-- 2. MAIN DYNAMIC VIEWPORT -->
-    <main id="mainContent" class="main-content">
-      <div class="card" style="text-align:center;padding:34px 16px;">
-        <div class="font-bold text-gold">Loading ScrimZone...</div>
-        <div class="text-xs text-muted mt-6">Syncing live tournaments &amp; wallet</div>
-      </div>
-    </main>
-
-    <!-- 3. FIXED BOTTOM NAVIGATION -->
-    <nav class="bottom-nav">
-      <button class="nav-item active" id="nav-home" onclick="switchTab('home')">
-        <span id="navIconHome"></span>
-        <span>Home</span>
-      </button>
-      <button class="nav-item" id="nav-earn" onclick="switchTab('earn')">
-        <span id="navIconEarn"></span>
-        <span>Earn</span>
-      </button>
-      <button class="nav-item" id="nav-history" onclick="switchTab('history')">
-        <span id="navIconHistory"></span>
-        <span>History</span>
-      </button>
-      <button class="nav-item" id="nav-me" onclick="switchTab('me')">
-        <span id="navIconMe"></span>
-        <span>Me</span>
-      </button>
-    </nav>
-
-    <!-- 4. SLIDE-IN MATCH LIST OVERLAY -->
-    <div class="overlay-screen" id="overlayScreen">
-      <div class="overlay-panel">
-        <div class="overlay-header">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <button class="icon-btn" style="background:rgba(255,255,255,0.16);border:none;" onclick="closeOverlay()" aria-label="Back">
-              <span id="backIconSvg"></span>
-            </button>
-            <h2 id="overlayTitle" style="font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Matches</h2>
-          </div>
-          <div id="overlayCoinArea"></div>
-        </div>
-        <div class="overlay-body" id="overlayBody"></div>
-      </div>
+  <header>
+    <div class="brand">
+      <span id="headerBrand">ScrimZone</span>
     </div>
-
-    <!-- 5. REUSABLE MODAL DIALOG -->
-    <div class="modal-backdrop" id="modalBackdrop">
-      <div class="modal-card">
-        <div class="modal-head">
-          <h3 id="modalTitle" style="font-size:14px;font-weight:800;">Details</h3>
-          <button class="icon-btn" style="width:28px;height:28px;background:rgba(255,255,255,0.16);border:none;" onclick="closeModal()" aria-label="Close">
-            <span id="closeIconSvg"></span>
-          </button>
-        </div>
-        <div class="modal-body" id="modalBody"></div>
+    <div class="header-right">
+      <div class="coin-pill" onclick="openWalletModal()">
+        <span class="coin-badge">C</span>
+        <span id="headerCoinBal">0</span>
       </div>
+      <button type="button" class="bell-btn" onclick="openNotificationsModal()" title="Notifications">
+        🔔
+        <span id="notifDot" class="notif-dot">0</span>
+      </button>
     </div>
+  </header>
 
-    <!-- 6. TOAST CONTAINER -->
-    <div class="toast-wrap" id="toastWrap"></div>
+  <main id="mainContent">
+    <!-- Dynamic View Loaded Here -->
+  </main>
+
+  <nav class="bottom-nav">
+    <button type="button" id="nav-home" class="nav-item active" onclick="switchTab('home')">
+      <span>🏠</span> Home
+    </button>
+    <button type="button" id="nav-earn" class="nav-item" onclick="switchTab('earn')">
+      <span>🎁</span> Earn
+    </button>
+    <button type="button" id="nav-history" class="nav-item" onclick="switchTab('history')">
+      <span>📜</span> History
+    </button>
+    <button type="button" id="nav-me" class="nav-item" onclick="switchTab('me')">
+      <span>👤</span> Profile
+    </button>
+  </nav>
+
+  <!-- Universal Modal -->
+  <div id="modalOverlay" class="modal-overlay" onclick="if(event.target===this)closeModal()">
+    <div class="modal-card">
+      <div class="flex-between" style="margin-bottom:14px;">
+        <span id="modalTitle" class="font-bold" style="font-size:15px;">Modal Title</span>
+        <button type="button" class="btn-ghost" style="padding:4px 8px;" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
   </div>
 
+  <div id="toastWrap" class="toast-wrap"></div>
+
   <script>
-    // =========================================================================
-    // 1. INLINE SVG ICON LIBRARY
-    // =========================================================================
-    const SVG = {
-      shieldSkull: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L4 5v6c0 5.5 3.4 10.5 8 11 4.6-.5 8-5.5 8-11V5l-8-3z" fill="rgba(249,115,22,0.18)"/><circle cx="9.5" cy="11" r="1.2" fill="#fbbf24" stroke="none"/><circle cx="14.5" cy="11" r="1.2" fill="#fbbf24" stroke="none"/><path d="M9.5 15.5h5" stroke="#fbbf24"/></svg>`,
-      bell: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
-      megaphone: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M16 8.8a5 5 0 0 1 0 6.4"/><path d="M19.5 6a9 9 0 0 1 0 12"/></svg>`,
-      user: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>`,
-      wallet: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M16 12h4"/><circle cx="16" cy="12" r="1" fill="currentColor"/></svg>`,
-      trophy: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4z"/><path d="M12 16v4"/><path d="M8 20h8"/></svg>`,
-      headset: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>`,
-      gamepad: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="#fff"/><circle cx="17.5" cy="13" r="1" fill="#fff"/></svg>`,
-      gift: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>`,
-      crosshair: `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>`,
-      flame: `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c2 4 6 6.5 6 11a6 6 0 1 1-12 0c0-2.5 1.5-5 3-6.5 0 2 1 3 2 3.5-1-2.5-.5-5.5 1-8z" fill="rgba(255,255,255,0.18)"/></svg>`,
-      swords: `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M9.5 17.5L21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/></svg>`,
-      bolt: `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="rgba(255,255,255,0.18)"/></svg>`,
-      arrowRight: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>`,
-      arrowLeft: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>`,
-      close: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>`,
-      home: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>`,
-      earn: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9h6M9 12h6M11 12l4 5M12 9a2.5 2.5 0 0 1 0 5"/></svg>`,
-      history: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
-      me: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>`,
-      doc: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></svg>`,
-      check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`,
-      lock: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
-      chat: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
-    };
+    const SUPABASE_URL = 'https://YOUR_SUPABASE_URL.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    // =========================================================================
-    // 2. LIVE APPLICATION STATE (100% SUPABASE-BACKED)
-    // =========================================================================
     const state = {
-      activeTab: 'home',
-      bannerIndex: 0,
-      bannerTimer: null,
-      historyFilter: 'matches', // 'matches' | 'tx' | 'requests'
-      leaderboardTab: 'fulltime',
-      openGameCardId: null,
-      openContestStatus: null,
-      realtimeTimer: null,
-      realtimeStarted: false,
-
       session: null,
       profile: null,
-      settings: {
-        brand_name: 'ScrimZone',
-        marquee_text: 'WELCOME TO SCRIMZONE — Daily BGMI & Free Fire Custom Rooms Live!',
-        support_email: 'support.scrimzone@gmail.com',
-        support_hours: '9:00 AM — 11:00 PM (Daily)',
-        telegram_url: '',
-        whatsapp_url: '',
-        upi_id: '',
-        upi_qr_url: '',
-        min_deposit: 10,
-        min_withdrawal: 10,
-        referral_bonus: 15,
-        maintenance_mode: false,
-        faq_items: [],
-        privacy_policy: '',
-        terms_conditions: '',
-      },
+      settings: { brand_name: 'ScrimZone', referral_bonus: 15, min_deposit: 10, min_withdrawal: 10, support_email: 'support@scrimzone.com' },
       banners: [],
       gameCards: [],
       tournaments: [],
-      myEntries: [],
-      transactions: [],
-      deposits: [],
-      withdrawals: [],
       bonusTasks: [],
       claimedTaskIds: [],
       notifications: [],
       roomCredsMap: {},
       communityPosts: [],
+      myEntries: [],
+      transactions: [],
+      deposits: [],
+      withdrawals: [],
       supportTickets: [],
-
-      joinSelection: {
-        tournamentId: null,
-        step: 1,
-        bookedSeats: [],
-        mySeats: [],
-        seats: [],
-        names: {},
-        busy: false,
-      },
+      activeTab: 'home',
+      historyFilter: 'matches',
+      openGameCardId: null,
+      openContestStatus: null,
+      joinSelection: { tournamentId: null, step: 1, bookedSeats: [], mySeats: [], seats: [], names: {}, busy: false }
     };
 
-    // =========================================================================
-    // 3. UTILITIES & HELPERS
-    // =========================================================================
+    const SVG = {
+      user: '<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>',
+      check: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+    };
+
     function esc(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function getTotalCoins() {
       if (!state.profile) return 0;
-      return (
-        (Number(state.profile.deposited_coins) || 0) +
-        (Number(state.profile.winning_coins) || 0) +
-        (Number(state.profile.bonus_coins) || 0)
-      );
+      return (Number(state.profile.deposited_coins) || 0) + (Number(state.profile.winning_coins) || 0) + (Number(state.profile.bonus_coins) || 0);
     }
 
     function getMatchShortId(id) {
@@ -1141,9 +180,7 @@
     function getMatchAutoNum(tour) {
       if (!tour) return 0;
       if (tour.display_id != null && tour.display_id !== '') return Number(tour.display_id);
-      const sorted = [...(state.tournaments || [])].sort(
-        (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0)
-      );
+      const sorted = [...(state.tournaments || [])].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
       const idx = sorted.findIndex((x) => String(x.id) === String(tour.id));
       return idx >= 0 ? idx + 1 : 0;
     }
@@ -1171,7 +208,8 @@
     }
 
     function markAllNotificationsRead() {
-      const seenKey = `sz_seen_notif_${state.profile?.id || 'guest'}`;
+      if (!state.profile) return;
+      const seenKey = `sz_seen_notif_${state.profile.id}`;
       const ids = (state.notifications || []).map((n) => String(n.id));
       try { localStorage.setItem(seenKey, JSON.stringify(ids)); } catch {}
       syncHeaderUI();
@@ -1180,123 +218,66 @@
     function openMatchIssueTicket(matchId, matchTitle) {
       const tour = (state.tournaments || []).find((t) => String(t.id) === String(matchId));
       const tag = tour ? formatMatchIdTag(tour) : `#${getMatchShortId(matchId)}`;
-      const prefillSubject = `Issue in Match ${tag} (${matchTitle || tour?.title || 'Tournament'})`;
-      openContactModal(prefillSubject);
+      openContactModal(`Issue in Match ${tag} (${matchTitle || tour?.title || 'Tournament'})`);
     }
 
     function formatDateTime(iso) {
       if (!iso) return '';
-      const d = new Date(iso);
-      return d.toLocaleString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
     }
 
     function showToast(msg, type = 'success') {
       const wrap = document.getElementById('toastWrap');
       const el = document.createElement('div');
-      el.className = `toast toast-${type}`;
-      el.innerHTML = `${type === 'success' ? SVG.check : ''}<span>${esc(msg)}</span>`;
+      el.className = `toast toast-${type === 'error' || type === 'err' ? 'error' : 'success'}`;
+      el.innerHTML = `${SVG.check}<span>${esc(msg)}</span>`;
       wrap.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        el.style.transition = 'opacity 0.25s ease';
-        setTimeout(() => el.remove(), 260);
-      }, 2800);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 260); }, 2800);
     }
 
     function copyText(text, successMsg) {
       if (!text) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard
-          .writeText(text)
-          .then(() => showToast(successMsg || 'Copied!', 'success'))
-          .catch(() => fallbackCopy(text, successMsg));
-      } else {
-        fallbackCopy(text, successMsg);
-      }
-    }
-
-    function fallbackCopy(text, successMsg) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast(successMsg || 'Copied!', 'success');
-      } catch {
-        showToast(text, 'info');
-      }
+      navigator.clipboard?.writeText(text).then(() => showToast(successMsg || 'Copied!', 'success')).catch(() => showToast(text, 'info'));
     }
 
     function openModal(title, html) {
       document.getElementById('modalTitle').textContent = title;
       document.getElementById('modalBody').innerHTML = html;
-      document.getElementById('modalBackdrop').classList.add('open');
+      document.getElementById('modalOverlay').classList.add('open');
     }
 
     function closeModal() {
-      state.openContestStatus = null;
-      document.getElementById('modalBackdrop').classList.remove('open');
-    }
-
-    document.getElementById('modalBackdrop').addEventListener('click', (e) => {
-      if (e.target.id === 'modalBackdrop') closeModal();
-    });
-
-    function openOverlay(title, html) {
-      document.getElementById('overlayTitle').textContent = title;
-      document.getElementById('overlayBody').innerHTML = html;
-      document.getElementById('overlayScreen').classList.add('open');
-      syncHeaderUI();
+      document.getElementById('modalOverlay').classList.remove('open');
     }
 
     function closeOverlay() {
-      state.openGameCardId = null;
-      document.getElementById('overlayScreen').classList.remove('open');
+      closeModal();
     }
 
-    function requireLogin(actionLabel) {
+    function requireLogin(hint) {
       if (state.session && state.profile) {
-        if (state.profile.is_banned) {
-          showToast('Account Banned. Contact support.', 'error');
-          return false;
-        }
+        if (state.profile.is_banned) { showToast('Account Banned. Contact support.', 'error'); return false; }
         return true;
       }
-      openAuthModal('login', actionLabel);
+      openAuthModal('login', hint);
       return false;
     }
 
-    // Group user's tournament_entries by tournament_id
     function getMyJoinedMatchesGrouped() {
       const map = new Map();
       state.myEntries.forEach((e) => {
-        const tour = state.tournaments.find((t) => t.id === e.tournament_id);
-        if (!tour) return;
-        if (!map.has(tour.id)) {
-          map.set(tour.id, {
-            tournament: tour,
-            entries: [],
-            totalFee: 0,
-            totalWon: 0,
-          });
+        if (!map.has(e.tournament_id)) {
+          const t = state.tournaments.find((x) => x.id === e.tournament_id);
+          if (t) map.set(e.tournament_id, { tournament: t, entries: [], totalFee: 0, totalWon: 0 });
         }
-        const grp = map.get(tour.id);
-        grp.entries.push(e);
-        grp.totalFee += Number(e.entry_fee_paid) || 0;
-        grp.totalWon += Number(e.total_prize) || 0;
+        const item = map.get(e.tournament_id);
+        if (item) {
+          item.entries.push(e);
+          item.totalFee += Number(e.entry_fee_paid) || 0;
+          item.totalWon += (Number(e.kills) || 0) * (Number(item.tournament.per_kill) || 0) + (Number(e.extra_amount) || 0);
+        }
       });
-      return Array.from(map.values()).sort(
-        (a, b) => new Date(b.tournament.created_at) - new Date(a.tournament.created_at)
-      );
+      return Array.from(map.values()).sort((a, b) => new Date(b.tournament.created_at || 0) - new Date(a.tournament.created_at || 0));
     }
 
     function getTournamentsForGameCard(card) {
@@ -1305,7 +286,6 @@
         const gt = String(c.game_type || '').toUpperCase();
         if (!firstCardByType.has(gt)) firstCardByType.set(gt, c.id);
       });
-
       return state.tournaments.filter((t) => {
         if (t.status === 'Cancelled' || t.status === 'Completed') return false;
         if (t.game_card_id) return t.game_card_id === card.id;
@@ -1314,20 +294,10 @@
       });
     }
 
-    // =========================================================================
-    // 4. SUPABASE DATA SYNC & REALTIME ENGINE
-    // =========================================================================
     async function syncAllData() {
       try {
         const publicTourCols = 'id,display_id,title,game_card_id,game_mode_id,game_type,mode,map,perspective,entry_fee,per_kill,prize_pool,total_slots,filled_slots,match_time_label,match_date,match_time,status,banner_url,rules,prize_distribution,show_room_password,is_locked,cancel_reason,created_at';
-        const [
-          settingsRes,
-          bannersRes,
-          cardsRes,
-          toursRes,
-          tasksRes,
-          commRes,
-        ] = await Promise.all([
+        const [settingsRes, bannersRes, cardsRes, toursRes, tasksRes, commRes] = await Promise.all([
           sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
           sb.from('banners').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
           sb.from('game_cards').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
@@ -1363,14 +333,11 @@
             roomCredsRes.data.forEach((rc) => { rcMap[String(rc.tournament_id)] = rc; });
           }
           state.roomCredsMap = rcMap;
-          state.notifications = (notifRes.data || []).filter(
-            (n) => !n.user_id || String(n.user_id) === String(uid)
-          );
+          state.notifications = (notifRes.data || []).filter((n) => !n.user_id || String(n.user_id) === String(uid));
 
           state.profile = profRes.data || null;
           state.myEntries = entriesRes.data || [];
 
-          // Merge wallet_transactions (primary ledger) + any legacy transactions rows seamlessly
           const wRows = (wTxRes.data || []).map((t) => {
             const amt = Number(t.amount) || 0;
             const tType = String(t.type || '').toLowerCase();
@@ -1386,16 +353,12 @@
             };
           });
           const seenIds = new Set(wRows.map((x) => String(x.id)));
-          const lRows = (legacyTxRes.data || [])
-            .filter((x) => !seenIds.has(String(x.id)))
-            .map((t) => ({
-              ...t,
-              remark: t.remark || t.reason || '',
-              ref_code: t.display_id != null && t.display_id !== '' ? String(t.display_id) : (t.ref_code || getMatchShortId(t.id)),
-            }));
-          state.transactions = [...wRows, ...lRows].sort(
-            (a, b) => new Date(b.created_at) - new Date(a.created_at)
-          );
+          const lRows = (legacyTxRes.data || []).filter((x) => !seenIds.has(String(x.id))).map((t) => ({
+            ...t,
+            remark: t.remark || t.reason || '',
+            ref_code: t.display_id != null && t.display_id !== '' ? String(t.display_id) : (t.ref_code || getMatchShortId(t.id)),
+          }));
+          state.transactions = [...wRows, ...lRows].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
           state.deposits = depRes.data || [];
           state.withdrawals = wdRes.data || [];
@@ -1414,6 +377,7 @@
         }
 
         renderCurrentView();
+        syncHeaderUI();
       } catch (err) {
         console.error('Sync error:', err);
       }
@@ -1427,17 +391,11 @@
     function setupRealtime() {
       if (state.realtimeStarted) return;
       state.realtimeStarted = true;
-
       sb.channel('scrimzone-user-realtime')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tournaments' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_entries' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'banners' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'game_cards' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_transactions' }, scheduleRealtimeSync)
         .subscribe();
     }
 
@@ -1445,427 +403,309 @@
       const brand = state.settings.brand_name || 'ScrimZone';
       document.title = `${brand} — eSports Tournament Platform`;
       document.getElementById('headerBrand').textContent = brand;
-      document.getElementById('headerSub').textContent = state.profile
-        ? `Hi, ${state.profile.in_game_name || state.profile.full_name || 'Player'}`
-        : 'Welcome to';
-
+      document.getElementById('headerCoinBal').textContent = getTotalCoins();
       const dot = document.getElementById('notifDot');
       if (dot) {
         const unread = getUnreadNotifCount();
         dot.textContent = unread > 9 ? '9+' : String(unread);
         dot.classList.toggle('visible', unread > 0);
       }
-
-      const authArea = document.getElementById('headerAuthArea');
-      const overlayCoins = document.getElementById('overlayCoinArea');
-      if (state.profile) {
-        const total = getTotalCoins();
-        const pillHtml = `
-          <button class="coin-pill" onclick="openWalletModal()" aria-label="Wallet">
-            <span class="coin-badge">C</span>
-            <span class="coin-amount">${total}</span>
-          </button>`;
-        authArea.innerHTML = pillHtml;
-        if (overlayCoins) {
-          overlayCoins.innerHTML = `
-            <button class="coin-pill" onclick="openWalletModal()">
-              <span class="coin-badge coin-badge-sm">C</span>
-              <span class="coin-amount">${total}</span>
-            </button>`;
-        }
-      } else {
-        authArea.innerHTML = `<button class="login-pill" onclick="openAuthModal('login')">Login</button>`;
-        if (overlayCoins) {
-          overlayCoins.innerHTML = `<button class="login-pill" style="padding:5px 12px;font-size:11px;" onclick="openAuthModal('login')">Login</button>`;
-        }
-      }
     }
 
     function renderCurrentView() {
-      syncHeaderUI();
-
-      if (state.settings.maintenance_mode && state.profile?.role !== 'super_admin') {
-        document.getElementById('mainContent').innerHTML = `
-          <div class="card" style="text-align:center;padding:36px 18px;margin-top:24px;">
-            <div style="font-size:32px;margin-bottom:10px;">🛠️</div>
-            <h2 style="font-size:17px;font-weight:900;">${esc(state.settings.brand_name)} Maintenance</h2>
-            <p class="text-xs text-muted mt-6">We are upgrading tournament servers. Please check back in a few minutes.</p>
-          </div>`;
-        return;
-      }
-
-      if (state.activeTab === 'home') renderHome();
-      else if (state.activeTab === 'earn') renderEarn();
-      else if (state.activeTab === 'history') renderHistory();
-      else if (state.activeTab === 'me') renderMe();
-
-      if (state.openGameCardId) {
-        openGameMatches(state.openGameCardId, true);
-      }
-      if (state.openContestStatus) {
-        openContestModal(state.openContestStatus);
-      }
-    }
-
-    function switchTab(tab) {
-      closeOverlay();
-      state.activeTab = tab;
-      clearInterval(state.bannerTimer);
-
+      const tab = state.activeTab;
       ['home', 'earn', 'history', 'me'].forEach((t) => {
         const el = document.getElementById(`nav-${t}`);
         if (el) el.classList.toggle('active', t === tab);
       });
 
+      if (tab === 'home') renderHome();
+      else if (tab === 'earn') renderEarn();
+      else if (tab === 'history') renderHistory();
+      else if (tab === 'me') renderMe();
+
+      if (state.openGameCardId) openGameMatches(state.openGameCardId, true);
+      if (state.openContestStatus) openContestModal(state.openContestStatus);
+    }
+
+    function switchTab(tab) {
+      closeOverlay();
+      state.activeTab = tab;
       document.getElementById('mainContent').scrollTop = 0;
       renderCurrentView();
     }
 
-    // =========================================================================
-    // 5. AUTHENTICATION (SIGN IN / CREATE ACCOUNT / LOGOUT / CHANGE PASSWORD)
-    // =========================================================================
-    function openAuthModal(mode = 'login', hint = '') {
-      const isLogin = mode === 'login';
-      openModal(isLogin ? 'Login to ScrimZone' : 'Create ScrimZone Account', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          ${hint ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);padding:8px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.3);">${esc(hint)}</div>` : ''}
-          <div class="seg-tabs">
-            <button class="seg-btn ${isLogin ? 'active' : ''}" onclick="openAuthModal('login', '${esc(hint)}')">Sign In</button>
-            <button class="seg-btn ${!isLogin ? 'active' : ''}" onclick="openAuthModal('signup', '${esc(hint)}')">Create Account</button>
-          </div>
-
-          ${!isLogin ? `
-            <div>
-              <label class="text-xs font-bold text-muted">FULL NAME</label>
-              <input id="authFullName" class="form-input" placeholder="Your full name" />
-            </div>
-            <div>
-              <label class="text-xs font-bold text-muted">IN-GAME NAME (BGMI / FREE FIRE)</label>
-              <input id="authIgn" class="form-input" placeholder="Exact In-Game Name" />
-            </div>
-          ` : ''}
-
-          <div>
-            <label class="text-xs font-bold text-muted">EMAIL ADDRESS</label>
-            <input id="authEmail" type="email" class="form-input" placeholder="player@example.com" />
-          </div>
-          <div>
-            <label class="text-xs font-bold text-muted">PASSWORD</label>
-            <input id="authPassword" type="password" class="form-input" placeholder="${isLogin ? 'Enter password' : 'Min 6 characters'}" onkeydown="if(event.key==='Enter') submitAuth('${mode}')" />
-          </div>
-
-          <button id="authSubmitBtn" class="btn-primary w-full" onclick="submitAuth('${mode}')">
-            ${isLogin ? 'Sign In' : 'Create Account'}
-          </button>
-        </div>
-      `);
-    }
-
-    async function submitAuth(mode) {
-      const email = (document.getElementById('authEmail')?.value || '').trim().toLowerCase();
-      const password = document.getElementById('authPassword')?.value || '';
-      const btn = document.getElementById('authSubmitBtn');
-
-      if (!email || !email.includes('@')) return showToast('Enter a valid email address.', 'error');
-      if (password.length < 6) return showToast('Password must be at least 6 characters.', 'error');
-
-      btn.disabled = true;
-      btn.textContent = mode === 'login' ? 'Signing in...' : 'Creating account...';
-
-      try {
-        if (mode === 'login') {
-          const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          state.session = data.session;
-          closeModal();
-          showToast('Logged in to ScrimZone!', 'success');
-          await syncAllData();
-        } else {
-          const fullName = (document.getElementById('authFullName')?.value || '').trim();
-          const ign = (document.getElementById('authIgn')?.value || '').trim();
-          if (!fullName || !ign) {
-            btn.disabled = false;
-            btn.textContent = 'Create Account';
-            return showToast('Enter both Full Name and In-Game Name.', 'error');
-          }
-
-          const { data, error } = await sb.auth.signUp({
-            email,
-            password,
-            options: {
-              data: { full_name: fullName, in_game_name: ign },
-            },
-          });
-          if (error) throw error;
-
-          if (data.session) {
-            state.session = data.session;
-            closeModal();
-            showToast('Welcome to ScrimZone! Account created.', 'success');
-            await syncAllData();
-          } else {
-            closeModal();
-            showToast('Account created! Check your email inbox to confirm.', 'info');
-          }
-        }
-      } catch (err) {
-        showToast(err.message || 'Authentication failed.', 'error');
-        btn.disabled = false;
-        btn.textContent = mode === 'login' ? 'Sign In' : 'Create Account';
-      }
-    }
-
-    async function logoutUser() {
-      await sb.auth.signOut();
-      state.session = null;
-      state.profile = null;
-      state.notifications = [];
-      state.roomCredsMap = {};
-      state.myEntries = [];
-      state.transactions = [];
-      state.deposits = [];
-      state.withdrawals = [];
-      state.claimedTaskIds = [];
-      state.supportTickets = [];
-      state.openGameCardId = null;
-      state.openContestStatus = null;
-      try { localStorage.removeItem('sz_seen_notif_guest'); } catch {}
-      closeOverlay();
-      closeModal();
-      showToast('Logged out successfully.', 'info');
-      await syncAllData();
-    }
-
-    function openChangePasswordModal() {
-      if (!requireLogin('Login to change your password.')) return;
-      openModal('Change Password', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <p class="text-xs text-muted">Protected with rate-limiting (max 5 attempts per 15 mins).</p>
-          <div>
-            <label class="text-xs font-bold text-muted">CURRENT PASSWORD</label>
-            <input id="cpCurrent" type="password" class="form-input" placeholder="Enter current password" />
-          </div>
-          <div>
-            <label class="text-xs font-bold text-muted">NEW PASSWORD (MIN 8 CHARS)</label>
-            <input id="cpNew" type="password" class="form-input" placeholder="Enter strong new password" />
-          </div>
-          <button id="cpBtn" class="btn-primary w-full" onclick="submitChangePassword()">Update Password</button>
-        </div>
-      `);
-    }
-
-    async function submitChangePassword() {
-      const current_password = document.getElementById('cpCurrent').value;
-      const new_password = document.getElementById('cpNew').value;
-      const btn = document.getElementById('cpBtn');
-      if (!current_password || new_password.length < 8) {
-        return showToast('Enter current password and a new password (min 8 chars).', 'error');
-      }
-      btn.disabled = true;
-      btn.textContent = 'Updating...';
-      try {
-        const res = await fetch('/api/activity', {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${state.session.access_token}`,
-          },
-          body: JSON.stringify({ current_password, new_password }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Password update failed.');
-        closeModal();
-        showToast('Password updated securely!', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-        btn.disabled = false;
-        btn.textContent = 'Update Password';
-      }
-    }
-
-    // =========================================================================
-    // 6. HOME SCREEN
-    // =========================================================================
-    function handleBannerClick(index) {
-      const b = state.banners[index];
-      if (!b) return;
-      if (b.action_type === 'wallet') openWalletModal();
-      else if (b.action_type === 'earn') switchTab('earn');
-      else if (b.action_type === 'support') openContactModal();
-      else if (b.action_type === 'url' && b.action_target) window.open(b.action_target, '_blank', 'noopener');
-      else if (b.action_type === 'game' && b.action_target) {
-        const found = state.gameCards.find((g) => g.slug === b.action_target || g.id === b.action_target);
-        if (found) openGameMatches(found.id);
-      } else {
-        showToast(b.subtitle || b.title, 'info');
-      }
-    }
-
+    // --- VIEWS ---
     function renderHome() {
-      clearInterval(state.bannerTimer);
       const grouped = getMyJoinedMatchesGrouped();
       const upcomingCount = grouped.filter((g) => g.tournament.status === 'Upcoming').length;
       const ongoingCount = grouped.filter((g) => g.tournament.status === 'Ongoing').length;
       const completedCount = grouped.filter((g) => g.tournament.status === 'Completed').length;
 
-      const bannersHtml = state.banners.length > 0
-        ? `
-          <section>
-            <div class="carousel-wrap">
-              <div class="carousel-track" id="bannerTrack">
-                ${state.banners.map((b, i) => {
-                  const bgStyle = b.image_url
-                    ? `background-image:linear-gradient(90deg, rgba(12,12,20,0.85), rgba(12,12,20,0.35)), url('${esc(b.image_url)}');`
-                    : `background:${esc(b.gradient_css || 'linear-gradient(135deg,#f97316,#b91c1c)')};`;
-                  const iconSvg = SVG[b.icon_key] || SVG.gamepad;
-                  return `
-                    <div class="banner-slide" style="${bgStyle}" onclick="handleBannerClick(${i})">
-                      <div style="z-index:2;max-width:74%;">
-                        <span class="banner-tag">${esc(b.tag || 'PROMO')}</span>
-                        <div class="banner-title">${esc(b.title)}</div>
-                        <div class="banner-sub">${esc(b.subtitle)}</div>
-                      </div>
-                      <div class="banner-icon-box">${iconSvg}</div>
-                    </div>`;
-                }).join('')}
-              </div>
-            </div>
-            ${state.banners.length > 1 ? `
-              <div class="carousel-dots" id="bannerDots">
-                ${state.banners.map((_, i) => `<button class="carousel-dot ${i === 0 ? 'active' : ''}" onclick="goToBanner(${i})" aria-label="Slide ${i + 1}"></button>`).join('')}
-              </div>` : ''}
-          </section>`
-        : '';
+      const html = `
+        ${state.banners.length > 0 ? `
+          <div style="margin-bottom:14px;border-radius:14px;overflow:hidden;">
+            <img src="${esc(state.banners[0].image_url)}" alt="Banner" style="width:100%;max-height:160px;object-fit:cover;display:block;" />
+          </div>` : ''}
 
-      document.getElementById('mainContent').innerHTML = `
-        <!-- Marquee -->
-        <div class="marquee-bar">
-          <div class="marquee-icon">${SVG.megaphone}</div>
-          <div class="marquee-track-wrap">
-            <div class="marquee-text">${esc(state.settings.marquee_text)}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;">
+          <div class="card" style="text-align:center;padding:10px;cursor:pointer;margin-bottom:0;" onclick="openContestModal('Upcoming')">
+            <div class="text-xs text-muted">UPCOMING</div>
+            <div class="font-black text-gold" style="font-size:16px;margin-top:4px;">${upcomingCount}</div>
+          </div>
+          <div class="card" style="text-align:center;padding:10px;cursor:pointer;margin-bottom:0;" onclick="openContestModal('Ongoing')">
+            <div class="text-xs text-muted">ONGOING</div>
+            <div class="font-black text-green" style="font-size:16px;margin-top:4px;">${ongoingCount}</div>
+          </div>
+          <div class="card" style="text-align:center;padding:10px;cursor:pointer;margin-bottom:0;" onclick="openContestModal('Completed')">
+            <div class="text-xs text-muted">COMPLETED</div>
+            <div class="font-black" style="font-size:16px;margin-top:4px;color:#c4b5fd;">${completedCount}</div>
           </div>
         </div>
 
-        <!-- Account Details -->
-        <section>
-          <div class="section-header"><h2 class="section-title">Account Details</h2></div>
-          <div class="account-grid">
-            <button class="account-btn" onclick="openProfileModal()">
-              <div class="account-icon-circle">${SVG.user}</div>
-              <span class="account-label">My Profile</span>
-            </button>
-            <button class="account-btn" onclick="openWalletModal()">
-              <div class="account-icon-circle">${SVG.wallet}</div>
-              <span class="account-label">My Wallet</span>
-            </button>
-            <button class="account-btn" onclick="openLeaderboardModal()">
-              <div class="account-icon-circle">${SVG.trophy}</div>
-              <span class="account-label">Top Players</span>
-            </button>
-            <button class="account-btn" onclick="openContactModal()">
-              <div class="account-icon-circle">${SVG.headset}</div>
-              <span class="account-label">Support</span>
-            </button>
-          </div>
-        </section>
-
-        ${bannersHtml}
-
-        <!-- My Contest -->
-        <section>
-          <div class="section-header"><h2 class="section-title">My Contest</h2></div>
-          <div class="contest-grid">
-            <button class="contest-card ${upcomingCount > 0 ? 'has-items' : ''}" onclick="openContestModal('Upcoming')">
-              <span class="contest-count ${upcomingCount === 0 ? 'is-zero' : ''}">${upcomingCount}</span>
-              <div class="contest-icon">${SVG.trophy}</div>
-              <span class="contest-label">Upcoming</span>
-            </button>
-            <button class="contest-card ${ongoingCount > 0 ? 'has-items' : ''}" onclick="openContestModal('Ongoing')">
-              <span class="contest-count ${ongoingCount === 0 ? 'is-zero' : ''}">${ongoingCount}</span>
-              <div class="contest-icon">${SVG.bolt}</div>
-              <span class="contest-label">Ongoing</span>
-            </button>
-            <button class="contest-card ${completedCount > 0 ? 'has-items' : ''}" onclick="openContestModal('Completed')">
-              <span class="contest-count ${completedCount === 0 ? 'is-zero' : ''}">${completedCount}</span>
-              <div class="contest-icon">${SVG.check}</div>
-              <span class="contest-label">Completed</span>
-            </button>
-          </div>
-        </section>
-
-        <!-- eSport Games -->
-        <section>
-          <div class="section-header">
-            <h2 class="section-title">eSport Games</h2>
-            <span class="live-pill"><span class="live-dot"></span>${state.gameCards.length} Modes</span>
-          </div>
+        <div style="font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:10px;">Select Game Mode</div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
           ${state.gameCards.length === 0
-            ? `<div class="card text-xs text-muted" style="text-align:center;">No active games right now.</div>`
-            : `<div class="games-grid">
-                ${state.gameCards.map((g) => {
-                  const liveCount = getTournamentsForGameCard(g).length;
-                  const iconSvg = SVG[g.icon_key] || SVG.crosshair;
-                  const bgStyle = g.image_url
-                    ? `background-image:linear-gradient(180deg, rgba(12,12,20,0.4), rgba(12,12,20,0.85)), url('${esc(g.image_url)}');`
-                    : `background:${esc(g.gradient_css || 'linear-gradient(135deg,#92400e,#1e1b4b)')};`;
-                  return `
-                    <button class="game-card" onclick="openGameMatches('${g.id}')">
-                      <div class="game-art" style="${bgStyle}">
-                        <div class="game-art-pattern"></div>
-                        <div class="game-badge-row">
-                          <span class="game-tag">${esc(g.tag)}</span>
-                          <span class="game-live-count ${liveCount === 0 ? 'zero' : ''}">${liveCount} Live</span>
-                        </div>
-                        <div class="game-svg-wrap" style="color:${esc(g.accent_color || '#fbbf24')};">${iconSvg}</div>
+            ? `<div class="card text-xs text-muted" style="text-align:center;padding:24px;">No game modes configured.</div>`
+            : state.gameCards.map((c) => {
+                const count = getTournamentsForGameCard(c).length;
+                return `
+                  <div class="game-hero-card" style="background:${esc(c.gradient_css)};border-color:rgba(255,255,255,0.14);" onclick="openGameMatches('${c.id}')">
+                    <div class="flex-between">
+                      <div>
+                        <span class="chip">${esc(c.game_type)}</span>
+                        <div style="font-size:16px;font-weight:900;margin-top:6px;">${esc(c.name)}</div>
+                        <div class="text-xs text-muted mt-6">${count} Active Tournament${count === 1 ? '' : 's'}</div>
                       </div>
-                      <div class="game-footer">
-                        <span class="game-name">${esc(g.name)}</span>
-                        <span class="game-play-arrow">${SVG.arrowRight}</span>
-                      </div>
-                    </button>`;
-                }).join('')}
-              </div>`
-          }
-        </section>
+                      <span style="font-size:22px;">🎮</span>
+                    </div>
+                  </div>`;
+              }).join('')}
+        </div>
       `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
 
-      state.bannerIndex = 0;
-      if (state.banners.length > 1) {
-        state.bannerTimer = setInterval(() => {
-          state.bannerIndex = (state.bannerIndex + 1) % state.banners.length;
-          updateBannerUI();
-        }, 3800);
+    function openGameMatches(gameCardId) {
+      const card = state.gameCards.find((g) => g.id === gameCardId);
+      if (!card) return;
+      state.openGameCardId = gameCardId;
+      const matches = getTournamentsForGameCard(card);
+
+      const html = `
+        <div style="margin-bottom:10px;">
+          <button type="button" class="btn-ghost" onclick="state.openGameCardId=null;renderHome()">← Back to Games</button>
+        </div>
+        <div style="font-size:15px;font-weight:900;margin-bottom:12px;">${esc(card.name)} Matches</div>
+        ${matches.length === 0
+          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No active matches for ${esc(card.name)} right now. Check back soon!</div>`
+          : matches.map((m) => {
+              const spotsFilled = Number(m.filled_slots) || 0;
+              const rawTotal = Number(m.total_slots);
+              const isUnlimited = rawTotal === 0;
+              const totalSlots = isUnlimited ? 0 : (rawTotal > 0 ? rawTotal : 48);
+              const spotsLeft = isUnlimited ? 9999 : Math.max(0, totalSlots - spotsFilled);
+              const prizeDist = Array.isArray(m.prize_distribution) ? m.prize_distribution.filter((r) => Number(r.amount) > 0) : [];
+              const hasDetails = prizeDist.length > 0 || Boolean((m.rules || '').trim());
+
+              return `
+                <div class="match-card">
+                  ${m.banner_url ? `<img src="${esc(m.banner_url)}" alt="${esc(m.title)}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid var(--border-subtle);margin-bottom:4px;" loading="lazy" />` : ''}
+                  <div class="flex-between gap-8">
+                    <div style="min-width:0;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span style="font-size:14px;font-weight:800;">${esc(m.title)}</span>
+                        <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(m))}', 'Match ID ${esc(formatMatchIdTag(m))} copied!')">${esc(formatMatchIdTag(m))}</button>
+                      </div>
+                      <div class="text-xs text-muted mt-6">${esc(m.match_time_label)}</div>
+                    </div>
+                    <span class="live-pill">${esc(m.perspective)} &bull; ${esc(m.mode)}</span>
+                  </div>
+
+                  <div class="match-stats-grid">
+                    <div>
+                      <div class="text-xs text-muted">PRIZE POOL</div>
+                      <div class="flex-center gap-6 mt-6 font-black text-gold"><span class="coin-badge coin-badge-sm">C</span>${m.prize_pool}</div>
+                    </div>
+                    <div>
+                      <div class="text-xs text-muted">PER KILL</div>
+                      <div class="flex-center gap-6 mt-6 font-black text-green"><span class="coin-badge coin-badge-sm">C</span>${m.per_kill}</div>
+                    </div>
+                    <div>
+                      <div class="text-xs text-muted">ENTRY FEE</div>
+                      <div class="flex-center gap-6 mt-6 font-black" style="color:#fb923c;"><span class="coin-badge coin-badge-sm">C</span>${m.entry_fee === 0 ? 'FREE' : m.entry_fee}</div>
+                    </div>
+                  </div>
+
+                  <div class="match-meta-chips">
+                    <span class="chip">${esc(m.game_type)}</span>
+                    <span class="chip">Map: ${esc(m.map)}</span>
+                    <span class="chip">Slots: ${isUnlimited ? `${spotsFilled}/∞` : `${spotsFilled}/${totalSlots}`}</span>
+                    <span class="chip">${isUnlimited ? 'Unlimited' : `${spotsLeft} Left`}</span>
+                    <span class="chip">${esc(m.status)}</span>
+                  </div>
+
+                  ${hasDetails ? `
+                    <details style="background:rgba(255,255,255,0.03);border:1px solid var(--border-subtle);border-radius:9px;padding:7px 10px;">
+                      <summary class="text-xs font-bold text-gold" style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;">
+                        <span>Prize Breakdown &amp; Rules</span>
+                        <span class="text-muted">View ▾</span>
+                      </summary>
+                      <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+                        ${prizeDist.length > 0 ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${prizeDist.map((r, ri) => `<span class="chip" style="border-color:rgba(251,191,36,0.35);color:var(--gold);">Rank #${r.rank || ri + 1}: ${r.amount} C</span>`).join('')}</div>` : ''}
+                        ${(m.rules || '').trim() ? `<div class="text-xs text-muted" style="white-space:pre-wrap;line-height:1.45;">${esc(m.rules)}</div>` : ''}
+                      </div>
+                    </details>` : ''}
+
+                  <button type="button" class="btn-primary w-full" onclick="openJoinModal('${m.id}')">Join Match (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' PlayCoins'})</button>
+                </div>`;
+            }).join('')}
+      `;
+      document.getElementById('mainContent').innerHTML = html;
+    }
+
+    async function openJoinModal(tournamentId) {
+      if (!requireLogin('Sign in to pick your custom room slot and join this match.')) return;
+      const m = state.tournaments.find((t) => t.id === tournamentId);
+      if (!m) return;
+
+      openModal(`Select Slot (${formatMatchIdTag(m)} • ${m.mode})`, `<div style="text-align:center;padding:24px;" class="text-xs text-muted">Loading live slots...</div>`);
+
+      const { data, error } = await sb.rpc('get_booked_seats', { p_tournament_id: tournamentId });
+      if (error) { closeModal(); return showToast('Could not load slots: ' + error.message, 'error'); }
+
+      const bookedSeats = (data || []).map((r) => r.seat_id);
+      const mySeats = (data || []).filter((r) => r.is_mine).map((r) => r.seat_id);
+
+      state.joinSelection = { tournamentId, step: 1, bookedSeats, mySeats, seats: [], names: {}, busy: false };
+      renderJoinSlotModalBody();
+    }
+
+    function renderJoinSlotModalBody() {
+      const container = document.getElementById('modalBody');
+      const sel = state.joinSelection;
+      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
+      if (!container || !m) return;
+
+      const totalSlots = Number(m.total_slots) || 48;
+      const selectedCount = sel.seats.length;
+      const totalFee = (Number(m.entry_fee) || 0) * selectedCount;
+
+      if (sel.step === 2) {
+        container.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:10px 12px;">
+              <div class="font-bold" style="font-size:13px;color:#fff;">Selected Slots: ${sel.seats.join(', ')}</div>
+              <div class="text-xs text-muted mt-6">Total Fee: <strong class="text-gold">${totalFee === 0 ? 'FREE' : totalFee + ' PlayCoins'}</strong></div>
+            </div>
+            <div>
+              <label class="text-xs font-bold text-muted">BGMI IN-GAME NAME (IGN)</label>
+              <input id="joinIgnInput" class="form-input mt-6" value="${esc(sel.names[sel.seats[0]] || state.profile?.in_game_name || '')}" placeholder="e.g. Legend#07 (NO numeric UID)" />
+              <div class="text-xs text-muted mt-6" style="color:#f87171;">⚠️ Enter your exact in-game name (IGN). Do NOT enter your numeric UID!</div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <button type="button" class="btn-ghost w-full" onclick="state.joinSelection.step=1;renderJoinSlotModalBody()">← Back</button>
+              <button type="button" id="confirmJoinBtn" class="btn-primary w-full" onclick="submitTournamentJoin()">Confirm &amp; Join</button>
+            </div>
+          </div>`;
+        return;
       }
+
+      let gridHtml = '';
+      for (let i = 1; i <= totalSlots; i++) {
+        const isBooked = sel.bookedSeats.includes(i);
+        const isMine = sel.mySeats.includes(i);
+        const isSelected = sel.seats.includes(i);
+        let cls = 'slot-btn';
+        if (isBooked) cls += isMine ? ' selected' : ' booked';
+        else if (isSelected) cls += ' selected';
+        gridHtml += `<button type="button" class="${cls}" ${isBooked && !isMine ? 'disabled' : ''} onclick="toggleSlotSelection(${i})">${isMine ? '✓ ' : ''}#${i}</button>`;
+      }
+
+      container.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="text-xs text-muted">Tap available slot numbers to pick your team position.</div>
+          <div class="slot-grid">${gridHtml}</div>
+          <div class="flex-between" style="border-top:1px solid var(--border);padding-top:10px;">
+            <div class="text-xs font-bold">Selected: <span class="text-gold">${selectedCount} slot(s)</span></div>
+            <button type="button" class="btn-primary" style="width:auto;padding:8px 18px;" ${selectedCount === 0 ? 'disabled' : ''} onclick="state.joinSelection.step=2;renderJoinSlotModalBody()">Proceed →</button>
+          </div>
+        </div>`;
     }
 
-    function goToBanner(idx) {
-      state.bannerIndex = idx;
-      updateBannerUI();
+    function toggleSlotSelection(seatId) {
+      const sel = state.joinSelection;
+      const idx = sel.seats.indexOf(seatId);
+      if (idx !== -1) sel.seats.splice(idx, 1);
+      else sel.seats.push(seatId);
+      renderJoinSlotModalBody();
     }
 
-    function updateBannerUI() {
-      const track = document.getElementById('bannerTrack');
-      const dots = document.getElementById('bannerDots');
-      if (!track || !dots) return;
-      track.style.transform = `translateX(-${state.bannerIndex * 100}%)`;
-      Array.from(dots.children).forEach((dot, i) => dot.classList.toggle('active', i === state.bannerIndex));
+    async function submitTournamentJoin() {
+      const sel = state.joinSelection;
+      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
+      const ign = document.getElementById('joinIgnInput')?.value.trim() || '';
+
+      if (!ign) return showToast('Enter your In-Game Name (IGN).', 'error');
+      if (/^\d+$/.test(ign)) return showToast('Please enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
+
+      const slotsPayload = sel.seats.map((s) => ({ seat_id: s, in_game_name: ign }));
+      const btn = document.getElementById('confirmJoinBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Joining...'; }
+
+      const { error } = await sb.rpc('join_tournament_slots', { p_tournament_id: m.id, p_slots: slotsPayload });
+      if (error) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Confirm & Join'; }
+        return showToast(error.message, 'error');
+      }
+
+      closeModal();
+      showToast(`Successfully joined ${m.title}!`, 'success');
+      await syncAllData();
     }
 
-    // =========================================================================
-    // 7. GAME MATCHES OVERLAY & ATOMIC 2-STEP SLOT SELECTION
-    // =========================================================================
+    function openContestModal(status) {
+      if (!requireLogin(`Sign in to view your ${status} contests & Room IDs.`)) return;
+      state.openContestStatus = status;
+      const list = getMyJoinedMatchesGrouped().filter((g) => g.tournament.status === status);
+
+      const html = list.length === 0
+        ? `<div style="text-align:center;padding:24px;"><div class="font-bold">No ${esc(status)} Contests</div></div>`
+        : `<div style="display:flex;flex-direction:column;gap:10px;">
+            ${list.map(({ tournament: t, entries, totalFee, totalWon }) => `
+              <div class="card" style="background:var(--bg-app);">
+                <div class="flex-between gap-6">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="font-bold">${esc(t.title)}</span>
+                    <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(t))}', 'Match ID ${esc(formatMatchIdTag(t))} copied!')">${esc(formatMatchIdTag(t))}</button>
+                  </div>
+                  <span class="live-pill">${esc(t.status)}</span>
+                </div>
+                <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • ${esc(t.match_time_label)}</div>
+                <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">
+                  ${entries.map((e) => `<div class="text-xs">Slot <strong>${esc(e.slot_label)}</strong>: ${esc(e.in_game_name)}</div>`).join('')}
+                </div>
+                ${t.status === 'Cancelled' && t.cancel_reason ? `<div class="text-xs text-gold font-bold mt-6" style="background:rgba(239,68,68,0.12);padding:6px;border-radius:6px;">Match Cancelled: ${esc(t.cancel_reason)}</div>` : ''}
+                ${t.status === 'Upcoming' || t.status === 'Ongoing' ? renderRoomCredBox(t, entries) : ''}
+                <div class="flex-between text-xs text-muted mt-6">
+                  <span>Entry: <strong class="text-gold">${totalFee} C</strong>${totalWon > 0 ? ` &bull; <strong class="text-green">Won: +${totalWon} C</strong>` : ''}</span>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
+                </div>
+              </div>`).join('')}
+          </div>`;
+      openModal(`${status} Contests`, html);
+    }
+
     function renderRoomCredBox(tour, entries) {
       const firstGrp = entries.find((e) => e.group_room_id || e.group_room_pass);
       const secureCred = state.roomCredsMap?.[String(tour.id)] || null;
-      const roomId = firstGrp?.group_room_id || secureCred?.room_id || tour.room_id || '';
+      const roomId = firstGrp?.group_room_id || secureCred?.room_id || '';
       const canShowPass = firstGrp?.group_room_pass ? true : Boolean(secureCred ? secureCred.show_room_password : tour.show_room_password);
-      const rawPass = firstGrp?.group_room_pass || secureCred?.room_password || tour.room_password || '';
+      const rawPass = firstGrp?.group_room_pass || secureCred?.room_password || '';
       const roomPass = canShowPass ? rawPass : '';
       const groupName = firstGrp?.group_name || '';
 
-      if (!roomId && !rawPass) {
-        return `<div class="text-xs text-muted" style="margin-top:6px;">Room ID &amp; Password will appear here 15 mins before match start.</div>`;
-      }
+      if (!roomId && !rawPass) return `<div class="text-xs text-muted" style="margin-top:6px;">Room ID &amp; Password will appear here 15 mins before match start.</div>`;
 
       return `
         <div class="room-cred-box mt-6">
@@ -1881,1203 +721,124 @@
             <span class="text-xs">Pass: <strong style="color:#fff;">${canShowPass ? esc(roomPass || 'TBA') : 'Hidden until start'}</strong></span>
             ${canShowPass && roomPass ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${esc(roomPass)}', 'Password copied!')">Copy Pass</button>` : ''}
           </div>
-        </div>
-      `;
+        </div>`;
     }
 
-    function openGameMatches(gameCardId, silentRefresh = false) {
-      const card = state.gameCards.find((g) => g.id === gameCardId);
-      if (!card) return;
-      state.openGameCardId = gameCardId;
-
-      const matches = getTournamentsForGameCard(card);
-      const iconSvg = SVG[card.icon_key] || SVG.crosshair;
-
-      const html = `
-        <div class="card" style="background:${esc(card.gradient_css)};border-color:rgba(255,255,255,0.16);">
-          <div class="flex-between">
-            <div>
-              <span class="game-tag">${esc(card.game_type)} &bull; ${esc(card.tag)}</span>
-              <div style="font-size:16px;font-weight:900;margin-top:6px;">${esc(card.name)}</div>
-              <div class="text-xs" style="color:rgba(255,255,255,0.85);margin-top:2px;">Room ID &amp; Pass unlock 15 mins before start</div>
-            </div>
-            <div style="color:${esc(card.accent_color || '#fbbf24')};">${iconSvg}</div>
-          </div>
-        </div>
-
-        ${matches.length === 0
-          ? `<div class="card" style="text-align:center;padding:30px 16px;">
-               <div class="font-bold">No Live Matches Right Now</div>
-               <p class="text-xs text-muted mt-6">New custom rooms for ${esc(card.name)} will be announced soon.</p>
-             </div>`
-          : matches.map((m) => {
-              const myMatchEntries = state.myEntries.filter((e) => e.tournament_id === m.id);
-              const spotsFilled = Number(m.filled_slots) || 0;
-              const rawTotal = Number(m.total_slots);
-              const isUnlimited = rawTotal === 0;
-              const totalSlots = isUnlimited ? 0 : (rawTotal > 0 ? rawTotal : 48);
-              const spotsLeft = isUnlimited ? 9999 : Math.max(0, totalSlots - spotsFilled);
-              const pct = isUnlimited ? 0 : Math.min(100, Math.round((spotsFilled / totalSlots) * 100));
-              const isUpcoming = m.status === 'Upcoming';
-              const prizeDist = Array.isArray(m.prize_distribution) ? m.prize_distribution.filter((r) => Number(r.amount) > 0) : [];
-              const hasDetails = prizeDist.length > 0 || Boolean((m.rules || '').trim());
-
-              return `
-                <div class="match-card">
-                  ${m.banner_url ? `<img src="${esc(m.banner_url)}" alt="${esc(m.title)}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid var(--border-subtle);margin-bottom:4px;" loading="lazy" />` : ''}
-                  <div class="flex-between gap-8">
-                    <div style="min-width:0;">
-                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                        <span style="font-size:14px;font-weight:800;">${esc(m.title)}</span>
-                        <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(m))}', 'Match ID ${esc(formatMatchIdTag(m))} copied!')" title="Tap to copy Match ID">${esc(formatMatchIdTag(m))}</button>
-                      </div>
-                      <div class="text-xs text-muted mt-6">${esc(m.match_time_label)}</div>
-                    </div>
-                    <span class="live-pill">${esc(m.perspective)} &bull; ${esc(m.mode)}</span>
-                  </div>
-
-                  <div class="match-stats-grid">
-                    <div>
-                      <div class="text-xs text-muted">PRIZE POOL</div>
-                      <div class="flex-center gap-6 mt-6 font-black text-gold">
-                        <span class="coin-badge coin-badge-sm">C</span>${m.prize_pool}
-                      </div>
-                    </div>
-                    <div>
-                      <div class="text-xs text-muted">PER KILL</div>
-                      <div class="flex-center gap-6 mt-6 font-black text-green">
-                        <span class="coin-badge coin-badge-sm">C</span>${m.per_kill}
-                      </div>
-                    </div>
-                    <div>
-                      <div class="text-xs text-muted">ENTRY FEE</div>
-                      <div class="flex-center gap-6 mt-6 font-black" style="color:#fb923c;">
-                        <span class="coin-badge coin-badge-sm">C</span>${m.entry_fee === 0 ? 'FREE' : m.entry_fee}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="match-meta-chips">
-                    <span class="chip">${esc(m.game_type)}</span>
-                    <span class="chip">Map: ${esc(m.map)}</span>
-                    <span class="chip">Slots: ${isUnlimited ? `${spotsFilled}/∞` : `${spotsFilled}/${totalSlots}`}</span>
-                    <span class="chip">${isUnlimited ? 'Unlimited' : `${spotsLeft} Left`}</span>
-                    <span class="chip">${esc(m.status)}</span>
-                  </div>
-                  ${hasDetails ? `
-                    <details style="background:rgba(255,255,255,0.03);border:1px solid var(--border-subtle);border-radius:9px;padding:7px 10px;">
-                      <summary class="text-xs font-bold text-gold" style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;">
-                        <span>Prize Breakdown &amp; Rules</span>
-                        <span class="text-muted">View ▾</span>
-                      </summary>
-                      <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
-                        ${prizeDist.length > 0 ? `
-                          <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                            ${prizeDist.map((r, ri) => `<span class="chip" style="border-color:rgba(251,191,36,0.35);color:var(--gold);">Rank #${r.rank || ri + 1}: ${r.amount} C</span>`).join('')}
-                          </div>` : ''}
-                        ${(m.rules || '').trim() ? `<div class="text-xs text-muted" style="white-space:pre-wrap;line-height:1.45;">${esc(m.rules)}</div>` : ''}
-                      </div>
-                    </details>` : ''}
-
-                  <div class="progress-track">
-                    <div class="progress-fill" style="width:${pct}%;"></div>
-                  </div>
-
-                  ${myMatchEntries.length > 0
-                    ? `<div style="padding:10px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.32);border-radius:10px;">
-                         <div class="flex-between">
-                           <span class="text-xs font-bold" style="color:#6ee7b7;">Your Booked Slots</span>
-                           <span class="text-xs font-bold text-muted">${myMatchEntries.length} slot${myMatchEntries.length === 1 ? '' : 's'}</span>
-                         </div>
-                         <div class="slot-player-list">
-                           ${myMatchEntries.map((e) => `
-                             <div class="slot-player-row">
-                               <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
-                               <span class="slot-player-name">${esc(e.in_game_name)}</span>
-                             </div>`).join('')}
-                         </div>
-                         ${renderRoomCredBox(m, myMatchEntries)}
-                       </div>`
-                    : ''
-                  }
-
-                  ${isUpcoming && spotsLeft > 0
-                    ? `<button class="btn-primary w-full" onclick="openJoinModal('${m.id}')">
-                         ${myMatchEntries.length > 0
-                           ? `+ Book More Slots (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' C / slot'})`
-                           : `Join Match (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' PlayCoins'})`}
-                       </button>`
-                    : `<button class="btn-ghost w-full" disabled>
-                         ${!isUpcoming ? `Match ${esc(m.status)}` : 'Match Full'}
-                       </button>`
-                  }
-                </div>`;
-            }).join('')
-        }
-      `;
-
-      if (silentRefresh && !document.getElementById('overlayScreen').classList.contains('open')) return;
-      openOverlay(card.name, html);
-    }
-
-    function sortSeatIds(mode, seats) {
-      if (mode === 'SOLO') return [...seats].sort((a, b) => Number(a) - Number(b));
-      return [...seats].sort((a, b) => {
-        const [ta, la] = a.split('-');
-        const [tb, lb] = b.split('-');
-        const diff = Number(ta.replace('T', '')) - Number(tb.replace('T', ''));
-        return diff !== 0 ? diff : la.localeCompare(lb);
-      });
-    }
-
-    function formatSeatDisplay(mode, seatId) {
-      if (mode === 'SOLO') return `Slot ${seatId}`;
-      const [tPart, letter] = seatId.split('-');
-      return `Slot ${tPart.replace('T', '')} ${letter}`;
-    }
-
-    function formatSlotLabel(mode, seats) {
-      if (!seats.length) return '';
-      if (mode === 'SOLO') {
-        const nums = sortSeatIds('SOLO', seats);
-        return nums.length === 1 ? `Slot ${nums[0]}` : `Slots ${nums.join(', ')}`;
-      }
-      const byTeam = {};
-      sortSeatIds(mode, seats).forEach((s) => {
-        const [tPart, letter] = s.split('-');
-        const tNum = Number(tPart.replace('T', ''));
-        if (!byTeam[tNum]) byTeam[tNum] = [];
-        byTeam[tNum].push(letter);
-      });
-      return Object.keys(byTeam)
-        .map(Number)
-        .sort((a, b) => a - b)
-        .map((tNum) => `Slot ${tNum} (${byTeam[tNum].join(', ')})`)
-        .join(' • ');
-    }
-
-    async function openJoinModal(tournamentId) {
-      if (!requireLogin('Sign in to pick your custom room slot and join this match.')) return;
-      const m = state.tournaments.find((t) => t.id === tournamentId);
-      if (!m) return;
-
-      openModal(`Select Slot (${m.mode})`, `<div id="joinSlotModalContainer" style="text-align:center;padding:24px;" class="text-xs text-muted">Loading live slots...</div>`);
-
-      const { data, error } = await sb.rpc('get_booked_seats', { p_tournament_id: tournamentId });
-      if (error) {
-        closeModal();
-        return showToast('Could not load slots: ' + error.message, 'error');
-      }
-
-      const bookedSeats = (data || []).map((r) => r.seat_id);
-      const mySeats = (data || []).filter((r) => r.is_mine).map((r) => r.seat_id);
-
-      state.joinSelection = {
-        tournamentId,
-        step: 1,
-        bookedSeats,
-        mySeats,
-        seats: [],
-        names: {},
-        busy: false,
-      };
-
-      document.getElementById('modalTitle').textContent =
-        mySeats.length > 0 ? `Book More Slots (${formatMatchIdTag(m)} • ${m.mode})` : `Select Slot (${formatMatchIdTag(m)} • ${m.mode})`;
-      renderJoinSlotModalBody();
-    }
-
-    function toggleSlotSelection(seatId) {
-      const sel = state.joinSelection;
-      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
-      if (!m || sel.bookedSeats.includes(seatId)) return;
-
-      const idx = sel.seats.indexOf(seatId);
-      if (idx !== -1) {
-        sel.seats.splice(idx, 1);
-      } else {
-        sel.seats.push(seatId);
-        sel.seats = sortSeatIds(m.mode, sel.seats);
-        if (sel.mySeats.length === 0 && sel.seats.length === 1 && !sel.names[seatId]) {
-          sel.names[seatId] = state.profile?.in_game_name || '';
-        }
-      }
-
-      const box = document.getElementById('slotScrollBox');
-      const prevTop = box ? box.scrollTop : 0;
-      renderJoinSlotModalBody();
-      const newBox = document.getElementById('slotScrollBox');
-      if (newBox) newBox.scrollTop = prevTop;
-    }
-
-    function setJoinStep(step) {
-      const sel = state.joinSelection;
-      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
-      if (!m) return;
-      if (step === 2 && sel.seats.length === 0) return showToast('Tap at least 1 open slot first!', 'error');
-      sel.step = step;
-      document.getElementById('modalTitle').textContent =
-        step === 1
-          ? (sel.mySeats.length > 0 ? `Book More Slots (${m.mode})` : `Select Slot (${m.mode})`)
-          : 'Enter In-Game Name';
-      renderJoinSlotModalBody();
-    }
-
-    function updateJoinPlayerName(seatId, val) {
-      state.joinSelection.names[seatId] = val;
-    }
-
-    function renderJoinSlotModalBody() {
-      const container = document.getElementById('joinSlotModalContainer');
-      const sel = state.joinSelection;
-      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
-      if (!container || !m) return;
-
-      const selectedCount = sel.seats.length;
-      const totalFee = (Number(m.entry_fee) || 0) * selectedCount;
-      const gameBadgeClass = String(m.game_type).toUpperCase() === 'BGMI' ? 'badge-bgmi' : 'badge-ff';
-
-      if (sel.step === 2) {
-        container.innerHTML = `
-          <div style="display:flex;flex-direction:column;gap:12px;">
-            <div class="slot-step-summary">
-              <div>
-                <div class="font-bold" style="font-size:13px;color:#fff;">${esc(formatSlotLabel(m.mode, sel.seats))}</div>
-                <div class="text-xs text-muted mt-6">
-                  Total: <strong class="text-gold">${totalFee === 0 ? 'FREE' : totalFee + ' PlayCoins'}</strong>
-                </div>
-              </div>
-              <button type="button" class="btn-ghost" style="padding:6px 10px;font-size:11px;" onclick="setJoinStep(1)">Change</button>
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              ${sel.seats.map((seatId, index) => {
-                if (sel.mySeats.length === 0 && index === 0 && sel.names[seatId] === undefined) {
-                  sel.names[seatId] = state.profile?.in_game_name || '';
-                }
-                const val = sel.names[seatId] ?? '';
-                return `
-                  <div>
-                    <label class="text-xs font-bold text-muted">${esc(formatSeatDisplay(m.mode, seatId))}</label>
-                    <input
-                      id="joinIgnInput-${esc(seatId)}"
-                      class="form-input"
-                      type="text"
-                      value="${esc(val)}"
-                      oninput="updateJoinPlayerName('${esc(seatId)}', this.value)"
-                      placeholder="${sel.mySeats.length > 0 ? "Friend's In-Game Name" : 'Exact In-Game Name'}"
-                    />
-                  </div>`;
-              }).join('')}
-            </div>
-
-            <button
-              type="button"
-              id="confirmJoinBtn"
-              class="btn-primary w-full"
-              ${sel.busy ? 'disabled' : ''}
-              onclick="confirmJoinMatch()"
-            >
-              ${sel.busy ? 'Booking Slot...' : (totalFee === 0 ? 'Confirm Free Slot' : `Pay ${totalFee} PlayCoins & Confirm`)}
-            </button>
-          </div>
-        `;
-        return;
-      }
-
-      let gridHtml = '';
-      const totalSlots = Number(m.total_slots) || 48;
-      if (m.mode === 'SOLO') {
-        const btns = [];
-        for (let i = 1; i <= totalSlots; i++) {
-          const seatId = String(i);
-          const isMine = sel.mySeats.includes(seatId);
-          const isBooked = sel.bookedSeats.includes(seatId);
-          const isSelected = sel.seats.includes(seatId);
-          btns.push(`
-            <button
-              type="button"
-              class="slot-btn ${isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : ''}"
-              ${isMine || isBooked ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
-            >${isMine ? SVG.check : isBooked ? SVG.lock : i}</button>`);
-        }
-        gridHtml = `<div class="solo-slot-grid">${btns.join('')}</div>`;
-      } else {
-        const teamSize = m.mode === 'DUO' ? 2 : 4;
-        const letters = teamSize === 2 ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
-        const totalTeams = Math.max(1, Math.floor(totalSlots / teamSize));
-        const rows = [];
-        for (let t = 1; t <= totalTeams; t++) {
-          const isTeamActive = sel.seats.some((s) => s.startsWith(`T${t}-`));
-          const seatBtns = letters.map((letter) => {
-            const seatId = `T${t}-${letter}`;
-            const isMine = sel.mySeats.includes(seatId);
-            const isBooked = sel.bookedSeats.includes(seatId);
-            const isSelected = sel.seats.includes(seatId);
-            return `
-              <button
-                type="button"
-                class="slot-btn ${isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : ''}"
-                ${isMine || isBooked ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
-              >${isMine ? SVG.check : isBooked ? SVG.lock : letter}</button>`;
-          }).join('');
-          rows.push(`
-            <div class="team-row ${isTeamActive ? 'team-active' : ''}">
-              <span class="team-label">Slot ${t}</span>
-              <div class="${m.mode === 'DUO' ? 'team-seats-duo' : 'team-seats-squad'}">${seatBtns}</div>
-            </div>`);
-        }
-        gridHtml = `<div class="team-slot-list">${rows.join('')}</div>`;
-      }
-
-      container.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <div class="slot-top-bar">
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span class="${gameBadgeClass}">${esc(m.game_type)}</span>
-              <span class="badge-mode">${esc(m.mode)}</span>
-              <span class="text-xs font-bold text-gold">${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' C / slot'}</span>
-            </div>
-            <span class="text-xs font-bold text-green">Bal: ${getTotalCoins()} C</span>
-          </div>
-
-          <div class="slot-legend-row">
-            <div class="slot-legend-items">
-              <span class="legend-item"><span class="legend-dot avail"></span>Open</span>
-              <span class="legend-item"><span class="legend-dot selected"></span>Picked</span>
-              ${sel.mySeats.length > 0 ? `<span class="legend-item"><span class="legend-dot mine"></span>Yours</span>` : ''}
-              <span class="legend-item"><span class="legend-dot booked"></span>Full</span>
-            </div>
-            <span class="text-xs font-bold" style="color:#c4b5fd;">Tap open slot(s)</span>
-          </div>
-
-          <div class="slot-scroll-box" id="slotScrollBox">${gridHtml}</div>
-
-          <div class="slot-footer-bar">
-            <div style="min-width:0;">
-              ${selectedCount > 0
-                ? `<div class="font-bold text-xs" style="color:#fff;">${esc(formatSlotLabel(m.mode, sel.seats))}</div>
-                   <div class="text-xs text-gold font-bold">Total: ${totalFee === 0 ? 'FREE' : totalFee + ' PlayCoins'}</div>`
-                : `<div class="text-xs text-muted">${sel.mySeats.length > 0 ? 'Booked: ' + esc(formatSlotLabel(m.mode, sel.mySeats)) : 'No slot selected'}</div>`
-              }
-            </div>
-            <button
-              type="button"
-              class="btn-primary"
-              style="padding:10px 18px;flex-shrink:0;"
-              ${selectedCount === 0 ? 'disabled' : ''}
-              onclick="setJoinStep(2)"
-            >Next ${SVG.arrowRight}</button>
-          </div>
-        </div>
-      `;
-    }
-
-    async function confirmJoinMatch() {
-      const sel = state.joinSelection;
-      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
-      if (!m || sel.busy) return;
-
-      const slotsPayload = [];
-      for (const seatId of sel.seats) {
-        const inputEl = document.getElementById(`joinIgnInput-${seatId}`);
-        const ign = (inputEl ? inputEl.value : sel.names[seatId] || '').trim();
-        if (!ign) {
-          showToast(`Enter In-Game Name for ${formatSeatDisplay(m.mode, seatId)}!`, 'error');
-          if (inputEl) inputEl.focus();
-          return;
-        }
-        slotsPayload.push({
-          seat_id: seatId,
-          slot_label: formatSeatDisplay(m.mode, seatId),
-          in_game_name: ign,
-        });
-      }
-
-      sel.busy = true;
-      renderJoinSlotModalBody();
-
-      try {
-        const { error } = await sb.rpc('join_tournament_slots', {
-          p_tournament_id: m.id,
-          p_slots: slotsPayload,
-        });
-        if (error) throw error;
-
-        closeModal();
-        showToast(`Confirmed ${formatSlotLabel(m.mode, sel.seats)} in ${m.title}!`, 'success');
-        await syncAllData();
-      } catch (err) {
-        sel.busy = false;
-        showToast(err.message || 'Slot booking failed.', 'error');
-        // Refresh seat availability if slot was just taken
-        if (String(err.message || '').toLowerCase().includes('just booked')) {
-          openJoinModal(m.id);
-        } else {
-          renderJoinSlotModalBody();
-        }
-      }
-    }
-
-    // =========================================================================
-    // 8. EARN TAB (REFERRAL CODE & ONE-TIME BONUS TASKS)
-    // =========================================================================
     function renderEarn() {
       const refCode = state.profile?.referral_code || 'LOGIN TO VIEW';
       const refBonus = state.settings.referral_bonus || 15;
-
       document.getElementById('mainContent').innerHTML = `
         <div class="refer-hero">
-          <div style="width:52px;height:52px;margin:0 auto 10px;border-radius:16px;background:rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;">
-            ${SVG.gift}
-          </div>
           <h2 style="font-size:18px;font-weight:900;">Refer &amp; Earn Unlimited</h2>
           <p class="text-xs" style="color:#e9d5ff;margin-top:4px;">Share your promo code with squad mates &amp; earn ${refBonus} PlayCoins!</p>
           <div class="promo-box">
             <div style="text-align:left;">
               <div style="font-size:9px;color:#cbd5e1;font-weight:700;">YOUR PROMO CODE</div>
-              <div class="promo-code">${esc(refCode)}</div>
+              <div class="font-black" style="font-size:16px;letter-spacing:1px;margin-top:2px;">${esc(refCode)}</div>
             </div>
-            ${state.profile
-              ? `<button class="btn-primary" style="padding:8px 14px;font-size:11px;" onclick="copyText('${esc(refCode)}', 'Promo Code copied!')">COPY</button>`
-              : `<button class="btn-primary" style="padding:8px 14px;font-size:11px;" onclick="openAuthModal('login')">LOGIN</button>`
-            }
+            <button class="btn-ghost" onclick="copyText('${esc(refCode)}', 'Referral code copied!')">Copy</button>
           </div>
         </div>
-
-        <section>
-          <div class="section-header"><h2 class="section-title">Bonus Tasks</h2></div>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            ${state.bonusTasks.length === 0
-              ? `<div class="card text-xs text-muted" style="text-align:center;">No active bonus tasks right now.</div>`
-              : state.bonusTasks.map((t) => {
-                  const done = state.claimedTaskIds.includes(t.id);
-                  return `
-                    <div class="task-row">
-                      <div>
-                        <div class="font-bold" style="font-size:13px;">${esc(t.title)}</div>
-                        <div class="text-xs text-muted">${esc(t.subtitle)}</div>
-                      </div>
-                      <button class="${done ? 'btn-ghost' : 'btn-purple'}" ${done ? 'disabled' : ''} onclick="claimBonusTask('${t.id}', '${esc(t.action_url || '')}')">
-                        ${done ? 'Claimed' : `+${t.reward_coins} C`}
-                      </button>
-                    </div>`;
-                }).join('')
-            }
-          </div>
-        </section>
       `;
     }
 
-    async function claimBonusTask(taskId, actionUrl) {
-      if (!requireLogin('Sign in to claim bonus PlayCoins.')) return;
-      if (actionUrl) window.open(actionUrl, '_blank', 'noopener');
-
-      const { data, error } = await sb.rpc('claim_bonus_task', { p_task_id: taskId });
-      if (error) return showToast(error.message, 'error');
-      showToast(`+${data?.reward_coins || 0} Bonus PlayCoins credited!`, 'success');
-      await syncAllData();
-    }
-
-    // =========================================================================
-    // 9. HISTORY TAB (JOINED MATCHES, COIN TRANSACTIONS, DEPOSIT/WITHDRAW STATUS)
-    // =========================================================================
     function renderHistory() {
-      if (!state.profile) {
-        document.getElementById('mainContent').innerHTML = `
-          <div class="card" style="text-align:center;padding:34px 16px;">
-            <div class="font-bold" style="font-size:15px;">Sign In to View History</div>
-            <p class="text-xs text-muted mt-6">Track your joined matches, room IDs, winnings, deposits, and withdrawals.</p>
-            <button class="btn-primary mt-14" onclick="openAuthModal('login')">Sign In / Create Account</button>
-          </div>`;
-        return;
-      }
-
-      const f = state.historyFilter;
-      const grouped = getMyJoinedMatchesGrouped();
-      const allReqs = [
-        ...state.deposits.map((d) => ({
-          reqId: getEntityNumId(d),
-          kind: 'Deposit',
-          amount: d.amount,
-          status: d.status,
-          detail: `UTR: ${d.utr_number}`,
-          note: d.admin_note,
-          created_at: d.created_at,
-        })),
-        ...state.withdrawals.map((w) => ({
-          reqId: getEntityNumId(w),
-          kind: `Withdraw (${w.method.toUpperCase()})`,
-          amount: w.amount,
-          status: w.status,
-          detail: w.upi_id || 'Bank Transfer',
-          note: w.admin_note,
-          created_at: w.created_at,
-        })),
-      ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-      let listHtml = '';
-      if (f === 'matches') {
-        listHtml = grouped.length === 0
-          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No joined matches yet.</div>`
-          : grouped.map(({ tournament: t, entries, totalFee, totalWon }) => `
-              <div class="card" style="display:flex;flex-direction:column;gap:8px;">
-                <div class="flex-between gap-8">
-                  <div>
-                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${esc(t.status)}</span>
-                      <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(t))}', 'Match ID ${esc(formatMatchIdTag(t))} copied!')" title="Tap to copy Match ID">${esc(formatMatchIdTag(t))}</button>
-                    </div>
-                    <div class="font-bold mt-6" style="font-size:13px;">${esc(t.title)}</div>
-                    <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • ${esc(t.match_time_label)}</div>
-                  </div>
-                  <div style="text-align:right;flex-shrink:0;">
-                    <div class="text-xs text-muted">Entry: ${totalFee} C</div>
-                    ${totalWon > 0 ? `<div class="font-bold text-green mt-6">+${totalWon} C Won</div>` : ''}
-                  </div>
-                </div>
-                <div class="slot-player-list">
-                  ${entries.map((e) => `
-                    <div class="slot-player-row">
-                      <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
-                      <span class="slot-player-name">${esc(e.in_game_name)}</span>
-                      ${e.kills > 0 || e.rank_pos > 0 ? `<span class="text-xs text-gold font-bold">${e.kills}K ${e.rank_pos ? '#' + e.rank_pos : ''}</span>` : ''}
-                    </div>`).join('')}
-                </div>
-                ${t.status === 'Cancelled' && t.cancel_reason ? `<div class="text-xs text-gold font-bold" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:6px 9px;">Match Cancelled: ${esc(t.cancel_reason)}</div>` : ''}
-                ${t.status === 'Upcoming' || t.status === 'Ongoing' ? renderRoomCredBox(t, entries) : ''}
-                <div class="flex-between" style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-subtle);">
-                  <span class="text-xs text-muted">Match ID: ${esc(formatMatchIdTag(t))}</span>
-                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
-                </div>
-              </div>`).join('');
-      } else if (f === 'tx') {
-        listHtml = state.transactions.length === 0
-          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No coin transactions yet.</div>`
-          : state.transactions.map((tx) => `
-              <div class="card flex-between gap-10">
-                <div style="min-width:0;">
-                  <div class="font-bold" style="font-size:12.5px;">${esc(tx.title)}</div>
-                  ${tx.remark ? `<div class="text-xs text-gold font-bold mt-6">Reason: ${esc(tx.remark)}</div>` : ''}
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
-                    ${tx.ref_code ? `<button type="button" class="match-id-pill" onclick="copyText('#${esc(tx.ref_code)}', 'Transaction ID #${esc(tx.ref_code)} copied!')">TXN #${esc(tx.ref_code)}</button>` : ''}
-                    <span class="text-xs text-muted">${formatDateTime(tx.created_at)}</span>
-                  </div>
-                </div>
-                <div style="text-align:right;flex-shrink:0;">
-                  <div class="font-black ${tx.direction === 'credit' ? 'text-green' : 'text-red'}" style="font-size:14px;">
-                    ${tx.direction === 'credit' ? '+' : '-'}${tx.amount} C
-                  </div>
-                  <div class="text-xs text-muted">${esc(tx.status)}</div>
-                </div>
-              </div>`).join('');
-      } else {
-        listHtml = allReqs.length === 0
-          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No deposit or withdrawal requests yet.</div>`
-          : allReqs.map((r) => `
-              <div class="card">
-                <div class="flex-between gap-6">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span class="font-bold" style="font-size:13px;">${esc(r.kind)} — ${r.amount} C</span>
-                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(r.reqId)}', 'Request ID #${esc(r.reqId)} copied!')">#${esc(r.reqId)}</button>
-                  </div>
-                  <span class="status-pill st-${esc(r.status)}">${esc(r.status)}</span>
-                </div>
-                <div class="text-xs text-muted mt-6">${esc(r.detail)} &bull; ${formatDateTime(r.created_at)}</div>
-                ${r.note ? `<div class="text-xs text-gold mt-6">Admin Note: ${esc(r.note)}</div>` : ''}
-                <div class="flex-between" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
-                  <span class="text-xs text-muted">Ref: #${esc(r.reqId)}</span>
-                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openContactModal('Issue with ${esc(r.kind)} #${esc(r.reqId)} (${r.amount} C)')">Report Issue</button>
-                </div>
-              </div>`).join('');
-      }
-
-      document.getElementById('mainContent').innerHTML = `
-        <div class="seg-tabs seg-tabs-3">
-          <button class="seg-btn ${f === 'matches' ? 'active' : ''}" onclick="setHistoryFilter('matches')">Matches (${grouped.length})</button>
-          <button class="seg-btn ${f === 'tx' ? 'active' : ''}" onclick="setHistoryFilter('tx')">Coins (${state.transactions.length})</button>
-          <button class="seg-btn ${f === 'requests' ? 'active' : ''}" onclick="setHistoryFilter('requests')">Requests (${allReqs.length})</button>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">${listHtml}</div>
-      `;
+      if (!requireLogin('Sign in to view your history.')) return;
+      document.getElementById('mainContent').innerHTML = `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">History view loaded.</div>`;
     }
 
-    function setHistoryFilter(filter) {
-      state.historyFilter = filter;
-      renderHistory();
-    }
-
-    // =========================================================================
-    // 10. ME (PROFILE, WALLET & MENU) TAB
-    // =========================================================================
     function renderMe() {
+      if (!requireLogin('Sign in to view your profile.')) return;
       const p = state.profile;
-      const isAdminOrStaff = p && (p.role === 'super_admin' || p.role === 'staff');
-
       document.getElementById('mainContent').innerHTML = `
-        ${p ? `
-          <div class="card flex-between gap-10" style="background:linear-gradient(135deg, #272736, #1e1e2a);">
-            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-              <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--orange-start),var(--purple-start));display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                ${SVG.user}
-              </div>
-              <div style="min-width:0;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span style="font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.full_name || 'Player')}</span>
-                  <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(p))}', 'Player ID #${esc(getEntityNumId(p))} copied!')">ID #${esc(getEntityNumId(p))}</button>
-                </div>
-                <div class="text-xs text-muted">IGN: ${esc(p.in_game_name || 'Not Set')}</div>
-                <div class="text-xs text-green font-bold mt-6">${esc(p.kyc_status)}</div>
-              </div>
-            </div>
-            <button class="btn-ghost" onclick="openProfileModal()">Edit</button>
+        <div class="card flex-between gap-10">
+          <div>
+            <div class="font-bold" style="font-size:15px;">${esc(p.full_name || 'Player')}</div>
+            <div class="text-xs text-muted">IGN: ${esc(p.in_game_name || 'Not Set')}</div>
           </div>
-
-          <div class="card" style="display:flex;flex-direction:column;gap:12px;">
-            <div class="flex-between">
-              <span class="section-title">Wallet Breakdown</span>
-              <span class="flex-center gap-6 font-black text-gold">
-                <span class="coin-badge coin-badge-sm">C</span>${getTotalCoins()} Total
-              </span>
-            </div>
-            <div class="wallet-grid">
-              <div class="wallet-box"><div class="font-black text-gold" style="font-size:16px;">${p.deposited_coins}</div><div class="text-xs text-muted mt-6">Deposited</div></div>
-              <div class="wallet-box"><div class="font-black text-green" style="font-size:16px;">${p.winning_coins}</div><div class="text-xs text-muted mt-6">Winning</div></div>
-              <div class="wallet-box"><div class="font-black" style="font-size:16px;color:#c4b5fd;">${p.bonus_coins}</div><div class="text-xs text-muted mt-6">Bonus</div></div>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              <button class="btn-primary" onclick="openDepositModal()">+ Add Coins</button>
-              <button class="btn-purple" onclick="openWithdrawModal()">Redeem Coins</button>
-            </div>
-          </div>
-        ` : `
-          <div class="card" style="text-align:center;padding:24px 16px;">
-            <div style="font-size:16px;font-weight:900;">Join ${esc(state.settings.brand_name)}</div>
-            <p class="text-xs text-muted mt-6">Sign in to join tournaments, book slots, and win PlayCoins.</p>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
-              <button class="btn-primary" onclick="openAuthModal('login')">Sign In</button>
-              <button class="btn-purple" onclick="openAuthModal('signup')">Create Account</button>
-            </div>
-          </div>
-        `}
-
-        <div class="menu-list">
-          ${isAdminOrStaff ? `
-            <button class="menu-item" onclick="window.location.href='/admin.html'">
-              <div class="menu-left"><span class="menu-icon-wrap" style="background:rgba(109,40,217,0.22);color:#c4b5fd;">${SVG.bolt}</span><span>Open Admin / Staff Panel</span></div>
-              ${SVG.arrowRight}
-            </button>` : ''}
-          <button class="menu-item" onclick="openLeaderboardModal()">
-            <div class="menu-left"><span class="menu-icon-wrap">${SVG.trophy}</span><span>Top Players Leaderboard</span></div>
-            ${SVG.arrowRight}
-          </button>
-          <button class="menu-item" onclick="openCommunityModal()">
-            <div class="menu-left"><span class="menu-icon-wrap">${SVG.chat}</span><span>Live Community Feed</span></div>
-            ${SVG.arrowRight}
-          </button>
-          <button class="menu-item" onclick="openContactModal()">
-            <div class="menu-left"><span class="menu-icon-wrap">${SVG.headset}</span><span>Customer Support &amp; Tickets</span></div>
-            ${SVG.arrowRight}
-          </button>
-          ${p ? `
-            <button class="menu-item" onclick="openChangePasswordModal()">
-              <div class="menu-left"><span class="menu-icon-wrap">${SVG.lock}</span><span>Change Password</span></div>
-              ${SVG.arrowRight}
-            </button>` : ''}
-          <button class="menu-item" onclick="openLegalModal('faq')">
-            <div class="menu-left"><span class="menu-icon-wrap">${SVG.doc}</span><span>FAQ &amp; Rules</span></div>
-            ${SVG.arrowRight}
-          </button>
-          <button class="menu-item" onclick="openLegalModal('privacy')">
-            <div class="menu-left"><span class="menu-icon-wrap">${SVG.doc}</span><span>Privacy Policy</span></div>
-            ${SVG.arrowRight}
-          </button>
-          <button class="menu-item" onclick="openLegalModal('terms')">
-            <div class="menu-left"><span class="menu-icon-wrap">${SVG.doc}</span><span>Terms &amp; Conditions</span></div>
-            ${SVG.arrowRight}
-          </button>
-        </div>
-
-        ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.8 Live</div>
-      `;
+          <button class="btn-ghost" onclick="logoutUser()">Logout</button>
+        </div>`;
     }
 
-    // =========================================================================
-    // 11. MODALS (CONTEST, PROFILE, WALLET, DEPOSIT, WITHDRAW, LEADERBOARD, SUPPORT)
-    // =========================================================================
-    function openContestModal(status) {
-      if (!requireLogin(`Sign in to view your ${status} contests & Room IDs.`)) return;
-      state.openContestStatus = status;
-      const list = getMyJoinedMatchesGrouped().filter((g) => g.tournament.status === status);
-
-      const html = list.length === 0
-        ? `<div style="text-align:center;padding:24px 8px;">
-             <div class="font-bold" style="font-size:15px;">No ${esc(status)} Contests</div>
-             <p class="text-xs text-muted mt-6">Join any eSport mode on the Home screen to see your matches here.</p>
-           </div>`
-        : `<div style="display:flex;flex-direction:column;gap:10px;">
-            ${list.map(({ tournament: t, entries, totalFee, totalWon }) => `
-              <div class="card" style="background:var(--bg-app);">
-                <div class="flex-between gap-6">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span class="font-bold">${esc(t.title)}</span>
-                    <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(t))}', 'Match ID ${esc(formatMatchIdTag(t))} copied!')">${esc(formatMatchIdTag(t))}</button>
-                  </div>
-                  <span class="live-pill">${esc(t.status)}</span>
-                </div>
-                <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • ${esc(t.match_time_label)}</div>
-                <div class="slot-player-list">
-                  ${entries.map((e) => `
-                    <div class="slot-player-row">
-                      <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
-                      <span class="slot-player-name">${esc(e.in_game_name)}</span>
-                    </div>`).join('')}
-                </div>
-                ${t.status !== 'Completed' ? renderRoomCredBox(t, entries) : ''}
-                <div class="flex-between text-xs text-muted mt-6">
-                  <span>Entry: <strong class="text-gold">${totalFee} C</strong>${totalWon > 0 ? ` &bull; <strong class="text-green">Won: +${totalWon} C</strong>` : ''}</span>
-                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
-                </div>
-              </div>`).join('')}
-          </div>`;
-      openModal(`${status} Contests`, html);
-    }
-
-    function openProfileModal() {
-      if (!requireLogin('Sign in to edit your profile.')) return;
-      const p = state.profile;
-      openModal('My Profile', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div>
-            <label class="text-xs text-muted font-bold">FULL NAME</label>
-            <input id="editFullName" class="form-input" value="${esc(p.full_name)}" />
-          </div>
-          <div>
-            <label class="text-xs text-muted font-bold">IN-GAME NAME (IGN)</label>
-            <input id="editIgn" class="form-input" value="${esc(p.in_game_name)}" />
-          </div>
-          <div>
-            <label class="text-xs text-muted font-bold">IN-GAME UID (OPTIONAL)</label>
-            <input id="editIgId" class="form-input" value="${esc(p.in_game_id)}" placeholder="e.g. 5123456789" />
-          </div>
-          <div>
-            <label class="text-xs text-muted font-bold">MOBILE NUMBER (OPTIONAL)</label>
-            <input id="editPhone" class="form-input" value="${esc(p.phone || '')}" placeholder="10-digit mobile number" />
-          </div>
-          <button id="saveProfBtn" class="btn-primary w-full" onclick="saveProfile()">Save Profile</button>
-        </div>
-      `);
-    }
-
-    async function saveProfile() {
-      const btn = document.getElementById('saveProfBtn');
-      const full_name = document.getElementById('editFullName').value.trim();
-      const in_game_name = document.getElementById('editIgn').value.trim();
-      const in_game_id = document.getElementById('editIgId').value.trim();
-      const phone = document.getElementById('editPhone').value.trim();
-
-      if (!full_name || !in_game_name) return showToast('Full Name and In-Game Name are required.', 'error');
-      btn.disabled = true;
-      btn.textContent = 'Saving...';
-
-      const { error } = await sb
-        .from('profiles')
-        .update({ full_name, in_game_name, in_game_id, phone })
-        .eq('id', state.profile.id);
-
-      if (error) {
-        btn.disabled = false;
-        btn.textContent = 'Save Profile';
-        return showToast(error.message, 'error');
-      }
-      closeModal();
-      showToast('Profile saved!', 'success');
+    async function logoutUser() {
+      await sb.auth.signOut();
+      state.session = null;
+      state.profile = null;
+      state.notifications = [];
+      state.roomCredsMap = {};
+      state.myEntries = [];
+      state.transactions = [];
+      state.deposits = [];
+      state.withdrawals = [];
+      closeOverlay();
+      showToast('Logged out successfully.', 'info');
       await syncAllData();
-    }
-
-    function openWalletModal() {
-      if (!requireLogin('Sign in to view your wallet and add/redeem PlayCoins.')) return;
-      const p = state.profile;
-      openModal('My Wallet', `
-        <div style="display:flex;flex-direction:column;gap:14px;">
-          <div style="text-align:center;">
-            <div class="text-xs text-muted">TOTAL BALANCE</div>
-            <div class="flex-center gap-8 mt-6" style="font-size:28px;font-weight:900;color:var(--gold);">
-              <span class="coin-badge">C</span>${getTotalCoins()}
-            </div>
-          </div>
-          <div class="wallet-grid">
-            <div class="wallet-box"><div class="font-black text-gold">${p.deposited_coins}</div><div class="text-xs text-muted mt-6">Deposited</div></div>
-            <div class="wallet-box"><div class="font-black text-green">${p.winning_coins}</div><div class="text-xs text-muted mt-6">Winning</div></div>
-            <div class="wallet-box"><div class="font-black" style="color:#c4b5fd;">${p.bonus_coins}</div><div class="text-xs text-muted mt-6">Bonus</div></div>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-            <button class="btn-primary" onclick="openDepositModal()">+ Add Coins</button>
-            <button class="btn-purple" onclick="openWithdrawModal()">Redeem Coins</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function openDepositModal() {
-      if (!requireLogin('Sign in to deposit PlayCoins.')) return;
-      const upi = state.settings.upi_id || '';
-      const qr = state.settings.upi_qr_url || '';
-      const minDep = state.settings.min_deposit || 10;
-
-      openModal('Add PlayCoins (UPI)', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="card" style="background:var(--bg-app);padding:12px;">
-            <div class="text-xs text-muted font-bold">STEP 1: PAY VIA UPI / GPAY / PHONEPE</div>
-            ${upi
-              ? `<div class="flex-between mt-6">
-                   <strong class="text-gold" style="font-size:13.5px;">${esc(upi)}</strong>
-                   <button class="btn-ghost" style="padding:5px 10px;font-size:11px;" onclick="copyText('${esc(upi)}', 'UPI ID copied!')">Copy UPI</button>
-                 </div>`
-              : `<div class="text-xs text-muted mt-6">Official UPI ID is being configured in Admin Settings.</div>`
-            }
-            ${qr ? `<div style="text-align:center;margin-top:10px;"><img src="${esc(qr)}" alt="UPI QR" style="max-width:170px;border-radius:10px;border:1px solid var(--border-strong);" /></div>` : ''}
-          </div>
-
-          <div class="text-xs text-muted font-bold">STEP 2: SUBMIT PAYMENT DETAILS</div>
-          <div>
-            <label class="text-xs text-muted font-bold">AMOUNT PAID (MIN ₹${minDep})</label>
-            <input id="depAmount" type="number" min="${minDep}" class="form-input" placeholder="e.g. 50" />
-          </div>
-          <div>
-            <label class="text-xs text-muted font-bold">12-DIGIT UTR / REFERENCE NUMBER</label>
-            <input id="depUtr" class="form-input" placeholder="Enter exact UTR from UPI app" />
-          </div>
-          <button id="depSubmitBtn" class="btn-primary w-full" onclick="submitDepositRequest()">Submit Deposit Request</button>
-          <p class="text-xs text-muted">Coins are credited to your Deposited Wallet once verified by Admin.</p>
-        </div>
-      `);
-    }
-
-    async function submitDepositRequest() {
-      const amt = parseInt(document.getElementById('depAmount').value, 10);
-      const utr = document.getElementById('depUtr').value.trim();
-      const minDep = state.settings.min_deposit || 10;
-      const btn = document.getElementById('depSubmitBtn');
-
-      if (!amt || amt < minDep) return showToast(`Minimum deposit is ₹${minDep}.`, 'error');
-      if (utr.length < 6) return showToast('Enter a valid UTR / Transaction ID.', 'error');
-
-      btn.disabled = true;
-      btn.textContent = 'Submitting...';
-
-      const { error } = await sb.from('deposit_requests').insert({
-        user_id: state.profile.id,
-        amount: amt,
-        utr_number: utr,
-        status: 'pending',
-      });
-
-      if (error) {
-        btn.disabled = false;
-        btn.textContent = 'Submit Deposit Request';
-        const msg = error.code === '23505' ? 'This UTR number was already submitted.' : error.message;
-        return showToast(msg, 'error');
-      }
-
-      closeModal();
-      showToast('Deposit submitted! Pending Admin verification.', 'success');
-      await syncAllData();
-    }
-
-    function openWithdrawModal() {
-      if (!requireLogin('Sign in to redeem your Winning Coins.')) return;
-      const win = Number(state.profile.winning_coins) || 0;
-      const minWd = state.settings.min_withdrawal || 10;
-
-      openModal('Redeem Winning Coins', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="text-xs text-muted">Available Winning Balance: <strong class="text-green">${win} PlayCoins</strong></div>
-          <div>
-            <label class="text-xs text-muted font-bold">METHOD</label>
-            <select id="wdMethod" class="form-input" onchange="toggleWdFields()">
-              <option value="upi">Instant UPI Transfer</option>
-              <option value="bank">Bank Transfer (IMPS/NEFT)</option>
-            </select>
-          </div>
-          <div id="wdUpiWrap">
-            <label class="text-xs text-muted font-bold">YOUR UPI ID</label>
-            <input id="wdUpi" class="form-input" placeholder="e.g. player@okaxis" />
-          </div>
-          <div id="wdBankWrap" style="display:none;flex-direction:column;gap:8px;">
-            <div>
-              <label class="text-xs text-muted font-bold">ACCOUNT HOLDER NAME</label>
-              <input id="wdBankName" class="form-input" placeholder="Full Name" />
-            </div>
-            <div>
-              <label class="text-xs text-muted font-bold">ACCOUNT NUMBER</label>
-              <input id="wdBankAcc" class="form-input" placeholder="Bank Account Number" />
-            </div>
-            <div>
-              <label class="text-xs text-muted font-bold">IFSC CODE</label>
-              <input id="wdBankIfsc" class="form-input" placeholder="e.g. SBIN0001234" />
-            </div>
-          </div>
-          <div>
-            <label class="text-xs text-muted font-bold">COINS TO REDEEM (MIN ${minWd})</label>
-            <input id="wdAmount" type="number" min="${minWd}" max="${win}" class="form-input" value="${win >= minWd ? minWd : ''}" placeholder="Enter amount" />
-          </div>
-          <button id="wdSubmitBtn" class="btn-primary w-full" ${win < minWd ? 'disabled' : ''} onclick="submitWithdrawal()">
-            ${win < minWd ? `Need at least ${minWd} Winning Coins` : 'Request Payout'}
-          </button>
-        </div>
-      `);
-    }
-
-    function toggleWdFields() {
-      const m = document.getElementById('wdMethod').value;
-      document.getElementById('wdUpiWrap').style.display = m === 'upi' ? 'block' : 'none';
-      document.getElementById('wdBankWrap').style.display = m === 'bank' ? 'flex' : 'none';
-    }
-
-    async function submitWithdrawal() {
-      const method = document.getElementById('wdMethod').value;
-      const amount = parseInt(document.getElementById('wdAmount').value, 10);
-      const upi_id = (document.getElementById('wdUpi')?.value || '').trim();
-      const bank_details = method === 'bank'
-        ? {
-            holder_name: (document.getElementById('wdBankName')?.value || '').trim(),
-            account_no: (document.getElementById('wdBankAcc')?.value || '').trim(),
-            ifsc: (document.getElementById('wdBankIfsc')?.value || '').trim().toUpperCase(),
-          }
-        : {};
-
-      if (method === 'bank' && (!bank_details.holder_name || !bank_details.account_no || !bank_details.ifsc)) {
-        return showToast('Fill all bank transfer details.', 'error');
-      }
-
-      const btn = document.getElementById('wdSubmitBtn');
-      btn.disabled = true;
-      btn.textContent = 'Processing...';
-
-      const { error } = await sb.rpc('request_withdrawal', {
-        p_amount: amount,
-        p_method: method,
-        p_upi_id: upi_id,
-        p_bank_details: bank_details,
-      });
-
-      if (error) {
-        btn.disabled = false;
-        btn.textContent = 'Request Payout';
-        return showToast(error.message, 'error');
-      }
-
-      closeModal();
-      showToast(`Withdrawal request for ${amount} C submitted!`, 'success');
-      await syncAllData();
-    }
-
-    async function openLeaderboardModal() {
-      const tab = state.leaderboardTab;
-      openModal('Top Players Leaderboard', `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading rankings...</div>`);
-
-      const { data, error } = await sb.rpc('get_leaderboard', { p_period: tab });
-      const rows = error ? [] : (data || []);
-
-      document.getElementById('modalBody').innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="seg-tabs seg-tabs-3">
-            ${['fulltime', 'weekly', 'monthly'].map((t) => `
-              <button class="seg-btn ${tab === t ? 'active' : ''}" style="text-transform:capitalize;" onclick="setLeaderboardTab('${t}')">${t}</button>
-            `).join('')}
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${rows.length === 0
-              ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No leaderboard winners recorded yet for this period.</div>`
-              : rows.map((r) => `
-                  <div class="task-row">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                      <span style="width:26px;font-weight:900;color:${r.rank <= 3 ? 'var(--gold)' : 'var(--text-secondary)'};">#${r.rank}</span>
-                      <span class="font-bold" style="font-size:13px;">${esc(r.in_game_name)}</span>
-                    </div>
-                    <span class="flex-center gap-6 font-black text-gold" style="font-size:13px;">
-                      <span class="coin-badge coin-badge-sm">C</span>${r.coins}
-                    </span>
-                  </div>`).join('')
-            }
-          </div>
-        </div>
-      `;
-    }
-
-    function setLeaderboardTab(tab) {
-      state.leaderboardTab = tab;
-      openLeaderboardModal();
     }
 
     function openNotificationsModal() {
-      if (!requireLogin('Sign in to view your notifications & match alerts.')) return;
+      if (!requireLogin('Sign in to view your notifications.')) return;
       markAllNotificationsRead();
       const list = state.notifications;
       openModal('Notifications', `
         <div style="display:flex;flex-direction:column;gap:10px;">
-          ${list.length === 0
-            ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No notifications yet.</div>`
-            : list.map((n) => `
-                <div class="card" style="background:var(--bg-app);">
-                  <div class="flex-between gap-6">
-                    <span class="font-bold text-gold">${esc(n.title)}</span>
-                    <span class="text-xs text-muted">${formatDateTime(n.created_at)}</span>
-                  </div>
-                  <p class="text-xs text-muted mt-6">${esc(n.message || n.body || '')}</p>
-                </div>`).join('')
-          }
-        </div>
-      `);
+          ${list.length === 0 ? `<div class="card text-xs text-muted" style="text-align:center;">No notifications yet.</div>` : list.map((n) => `
+            <div class="card" style="background:var(--bg-app);">
+              <div class="flex-between gap-6"><span class="font-bold text-gold">${esc(n.title)}</span><span class="text-xs text-muted">${formatDateTime(n.created_at)}</span></div>
+              <p class="text-xs text-muted mt-6">${esc(n.message || n.body || '')}</p>
+            </div>`).join('')}
+        </div>`);
     }
 
-    function openCommunityModal() {
-      openModal('Live Community', `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${state.communityPosts.length === 0
-            ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No announcements posted yet.</div>`
-            : state.communityPosts.map((c) => `
-                <div class="card" style="background:var(--bg-app);">
-                  <div class="flex-between gap-6">
-                    <span class="font-bold text-gold">${c.is_pinned ? '📌 ' : ''}${esc(c.title)}</span>
-                    <span class="text-xs text-muted">${formatDateTime(c.created_at)}</span>
-                  </div>
-                  <p class="text-xs text-muted mt-6" style="white-space:pre-wrap;">${esc(c.body)}</p>
-                </div>`).join('')
-          }
-        </div>
-      `);
+    function openAuthModal(mode = 'login', hint = '') {
+      const isLogin = mode === 'login';
+      openModal(isLogin ? 'Login to ScrimZone' : 'Create Account', `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${hint ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);padding:8px;border-radius:8px;">${esc(hint)}</div>` : ''}
+          <div><label class="text-xs font-bold text-muted">EMAIL</label><input id="authEmail" class="form-input mt-6" type="email" placeholder="name@example.com" /></div>
+          <div><label class="text-xs font-bold text-muted">PASSWORD</label><input id="authPassword" class="form-input mt-6" type="password" placeholder="••••••••" /></div>
+          <button class="btn-primary w-full" onclick="submitAuth('${mode}')">${isLogin ? 'Sign In' : 'Create Account'}</button>
+        </div>`);
+    }
+
+    async function submitAuth(mode) {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      if (!email || !password) return showToast('Enter email and password.', 'error');
+      const res = mode === 'login' ? await sb.auth.signInWithPassword({ email, password }) : await sb.auth.signUp({ email, password });
+      if (res.error) return showToast(res.error.message, 'error');
+      closeModal();
+      showToast(mode === 'login' ? 'Logged in successfully!' : 'Account created successfully!', 'success');
+      await syncAllData();
+    }
+
+    function openWalletModal() {
+      if (!requireLogin('Sign in to view your wallet.')) return;
+      openModal('My Wallet', `<div class="card text-xs">Total Balance: <strong>${getTotalCoins()} C</strong></div>`);
     }
 
     function openContactModal(prefillSubject = '') {
-      const s = state.settings;
       openModal('Customer Support', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="card" style="background:var(--bg-app);">
-            <div class="text-xs text-muted">SUPPORT TIMINGS</div>
-            <div class="font-bold mt-6">${esc(s.support_hours || '9:00 AM — 11:00 PM')}</div>
-            <div class="text-xs text-muted mt-10">OFFICIAL EMAIL</div>
-            <div class="font-bold text-gold mt-6">${esc(s.support_email)}</div>
-          </div>
-
-          ${s.telegram_url || s.whatsapp_url ? `
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              ${s.telegram_url ? `<button class="btn-purple" onclick="window.open('${esc(s.telegram_url)}','_blank','noopener')">Telegram</button>` : ''}
-              ${s.whatsapp_url ? `<button class="btn-primary" onclick="window.open('${esc(s.whatsapp_url)}','_blank','noopener')">WhatsApp</button>` : ''}
-            </div>` : ''}
-
-          <div class="card" style="background:var(--bg-app);display:flex;flex-direction:column;gap:8px;">
-            <div class="font-bold text-xs text-gold">RAISE SUPPORT TICKET</div>
-            <input id="supSubject" class="form-input" value="${esc(prefillSubject)}" placeholder="Subject (e.g. Room ID / Deposit issue)" />
-            <textarea id="supMessage" rows="3" class="form-input" placeholder="Describe your issue clearly..."></textarea>
-            <button id="supSubmitBtn" class="btn-primary w-full" onclick="submitSupportTicket()">Send Support Ticket</button>
-          </div>
-
-          ${state.supportTickets.length > 0 ? `
-            <div class="font-bold text-xs text-muted">YOUR RECENT TICKETS</div>
-            ${state.supportTickets.slice(0, 5).map((tk) => `
-              <div class="card" style="background:var(--bg-app);">
-                <div class="flex-between gap-6">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(tk))}', 'Ticket ID #${esc(getEntityNumId(tk))} copied!')">#${esc(getEntityNumId(tk))}</button>
-                    <span class="font-bold text-xs">${esc(tk.subject)}</span>
-                  </div>
-                  <span class="status-pill st-${tk.status === 'resolved' || tk.status === 'closed' ? 'approved' : 'pending'}">${esc(tk.status)}</span>
-                </div>
-                <div class="text-xs text-muted mt-6">${esc(tk.message)}</div>
-                ${tk.admin_reply ? `<div class="text-xs text-green mt-6"><strong>Reply:</strong> ${esc(tk.admin_reply)}</div>` : ''}
-              </div>`).join('')}
-          ` : ''}
-        </div>
-      `);
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <input id="supSubject" class="form-input" value="${esc(prefillSubject)}" placeholder="Subject" />
+          <textarea id="supMessage" rows="3" class="form-input" placeholder="Describe issue..."></textarea>
+          <button class="btn-primary w-full" onclick="submitSupportTicket()">Send Ticket</button>
+        </div>`);
     }
 
     async function submitSupportTicket() {
-      if (!requireLogin('Sign in to submit a support ticket.')) return;
       const subject = document.getElementById('supSubject').value.trim();
       const message = document.getElementById('supMessage').value.trim();
-      const btn = document.getElementById('supSubmitBtn');
-
-      if (!subject || !message) return showToast('Enter both subject and message.', 'error');
-      btn.disabled = true;
-      btn.textContent = 'Sending...';
-
-      const { error } = await sb.from('support_tickets').insert({
-        user_id: state.profile.id,
-        subject,
-        message,
-      });
-
-      if (error) {
-        btn.disabled = false;
-        btn.textContent = 'Send Support Ticket';
-        return showToast(error.message, 'error');
-      }
-
+      if (!subject || !message) return showToast('Enter subject and message.', 'error');
+      const { error } = await sb.from('support_tickets').insert({ user_id: state.profile.id, subject, message });
+      if (error) return showToast(error.message, 'error');
+      closeModal();
       showToast('Support ticket sent!', 'success');
-      await syncAllData();
-      openContactModal();
     }
 
-    function openLegalModal(key) {
-      const s = state.settings;
-      if (key === 'faq') {
-        const items = Array.isArray(s.faq_items) && s.faq_items.length > 0
-          ? s.faq_items
-          : [
-              { q: 'When do I receive Room ID & Password?', a: 'Room ID & Password appear inside your Joined Match details 15 minutes before match start.' },
-              { q: 'How fast are UPI Withdrawals?', a: 'Winning PlayCoins can be redeemed to any UPI ID or Bank account and are verified quickly by our team.' },
-              { q: 'What if a match is cancelled?', a: '100% of your entry fee is automatically refunded to your Deposited Wallet.' },
-            ];
-        openModal('FAQ & Rules', `
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            ${items.map((it) => `
-              <div class="card" style="background:var(--bg-app);">
-                <div class="font-bold text-gold">${esc(it.q)}</div>
-                <p class="text-xs text-muted mt-6">${esc(it.a)}</p>
-              </div>`).join('')}
-          </div>
-        `);
-      } else if (key === 'privacy') {
-        openModal('Privacy Policy', `
-          <div class="card" style="background:var(--bg-app);font-size:12px;color:#cbd5e1;white-space:pre-wrap;">${esc(
-            s.privacy_policy ||
-            '• 18+ Eligibility: Players must be 18+ to participate in paid tournaments.\n• Data Safety: Your email, IGN, and UPI ID are used strictly for tournament management and payouts.\n• Fair Play: Hacks, emulators, teaming, or multiple accounts result in a permanent ban.'
-          )}</div>
-        `);
-      } else {
-        openModal('Terms & Conditions', `
-          <div class="card" style="background:var(--bg-app);font-size:12px;color:#cbd5e1;white-space:pre-wrap;">${esc(
-            s.terms_conditions ||
-            '1. Cancelled matches are 100% refunded automatically to your wallet.\n2. Slots cannot be cancelled after booking; missing room start time is not eligible for refund.\n3. Always enter your exact In-Game Name so kill & rank prizes are credited accurately.'
-          )}</div>
-        `);
-      }
-    }
-
-    // =========================================================================
-    // 12. BOOTSTRAP APP
-    // =========================================================================
     async function initApp() {
-      document.getElementById('brandLogoSvg').innerHTML = SVG.shieldSkull;
-      document.getElementById('bellIconSvg').innerHTML = SVG.bell;
-      document.getElementById('navIconHome').innerHTML = SVG.home;
-      document.getElementById('navIconEarn').innerHTML = SVG.earn;
-      document.getElementById('navIconHistory').innerHTML = SVG.history;
-      document.getElementById('navIconMe').innerHTML = SVG.me;
-      document.getElementById('backIconSvg').innerHTML = SVG.arrowLeft;
-      document.getElementById('closeIconSvg').innerHTML = SVG.close;
-
       const { data: { session } } = await sb.auth.getSession();
       state.session = session;
-
-      sb.auth.onAuthStateChange((_event, newSession) => {
-        state.session = newSession;
-        syncAllData();
-      });
-
+      sb.auth.onAuthStateChange((_e, newSession) => { state.session = newSession; syncAllData(); });
       setupRealtime();
       await syncAllData();
     }
@@ -3086,3 +847,4 @@
   </script>
 </body>
 </html>
+```[cite: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
