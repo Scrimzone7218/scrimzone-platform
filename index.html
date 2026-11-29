@@ -175,16 +175,37 @@
 
     .notif-dot {
       position: absolute;
-      top: 7px;
-      right: 8px;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
+      top: -3px;
+      right: -3px;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      border-radius: 999px;
       background: var(--orange-start);
+      color: #ffffff;
+      font-size: 9.5px;
+      font-weight: 900;
+      line-height: 17px;
+      text-align: center;
       box-shadow: 0 0 0 2px var(--bg-elevated);
       display: none;
     }
-    .notif-dot.visible { display: block; }
+    .notif-dot.visible { display: inline-block; }
+    .match-id-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 2px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .match-id-pill:active { transform: scale(0.95); border-color: var(--orange-start); }
 
     .coin-pill {
       display: flex;
@@ -1112,6 +1133,31 @@
       );
     }
 
+    function getMatchShortId(id) {
+      return String(id ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase();
+    }
+
+    function getUnreadNotifCount() {
+      const seenKey = `sz_seen_notif_${state.profile?.id || 'guest'}`;
+      let seenIds = [];
+      try { seenIds = JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch {}
+      const seenSet = new Set(seenIds.map(String));
+      return (state.notifications || []).filter((n) => !seenSet.has(String(n.id))).length;
+    }
+
+    function markAllNotificationsRead() {
+      const seenKey = `sz_seen_notif_${state.profile?.id || 'guest'}`;
+      const ids = (state.notifications || []).map((n) => String(n.id));
+      try { localStorage.setItem(seenKey, JSON.stringify(ids)); } catch {}
+      syncHeaderUI();
+    }
+
+    function openMatchIssueTicket(matchId, matchTitle) {
+      const shortId = getMatchShortId(matchId);
+      const prefillSubject = `Issue in Match #${shortId} (${matchTitle || 'Tournament'})`;
+      openContactModal(prefillSubject);
+    }
+
     function formatDateTime(iso) {
       if (!iso) return '';
       const d = new Date(iso);
@@ -1367,7 +1413,11 @@
         : 'Welcome to';
 
       const dot = document.getElementById('notifDot');
-      if (dot) dot.classList.toggle('visible', state.notifications.length > 0);
+      if (dot) {
+        const unread = getUnreadNotifCount();
+        dot.textContent = unread > 9 ? '9+' : String(unread);
+        dot.classList.toggle('visible', unread > 0);
+      }
 
       const authArea = document.getElementById('headerAuthArea');
       const overlayCoins = document.getElementById('overlayCoinArea');
@@ -1820,8 +1870,11 @@
               return `
                 <div class="match-card">
                   <div class="flex-between gap-8">
-                    <div>
-                      <div style="font-size:14px;font-weight:800;">${esc(m.title)}</div>
+                    <div style="min-width:0;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span style="font-size:14px;font-weight:800;">${esc(m.title)}</span>
+                        <button type="button" class="match-id-pill" onclick="copyText('${esc(getMatchShortId(m.id))}', 'Match ID #${esc(getMatchShortId(m.id))} copied!')" title="Tap to copy Match ID">#${esc(getMatchShortId(m.id))}</button>
+                      </div>
                       <div class="text-xs text-muted mt-6">${esc(m.match_time_label)}</div>
                     </div>
                     <span class="live-pill">${esc(m.perspective)} &bull; ${esc(m.mode)}</span>
@@ -2299,7 +2352,10 @@
               <div class="card" style="display:flex;flex-direction:column;gap:8px;">
                 <div class="flex-between gap-8">
                   <div>
-                    <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${esc(t.status)}</span>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${esc(t.status)}</span>
+                      <button type="button" class="match-id-pill" onclick="copyText('${esc(getMatchShortId(t.id))}', 'Match ID #${esc(getMatchShortId(t.id))} copied!')" title="Tap to copy Match ID">#${esc(getMatchShortId(t.id))}</button>
+                    </div>
                     <div class="font-bold mt-6" style="font-size:13px;">${esc(t.title)}</div>
                     <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • ${esc(t.match_time_label)}</div>
                   </div>
@@ -2317,6 +2373,10 @@
                     </div>`).join('')}
                 </div>
                 ${t.status === 'Upcoming' || t.status === 'Ongoing' ? renderRoomCredBox(t, entries) : ''}
+                <div class="flex-between" style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+                  <span class="text-xs text-muted">ID: #${esc(getMatchShortId(t.id))}</span>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
+                </div>
               </div>`).join('');
       } else if (f === 'tx') {
         listHtml = state.transactions.length === 0
@@ -2453,7 +2513,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.2 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.3 Live</div>
       `;
     }
 
@@ -2474,7 +2534,10 @@
             ${list.map(({ tournament: t, entries, totalFee, totalWon }) => `
               <div class="card" style="background:var(--bg-app);">
                 <div class="flex-between gap-6">
-                  <span class="font-bold">${esc(t.title)}</span>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="font-bold">${esc(t.title)}</span>
+                    <button type="button" class="match-id-pill" onclick="copyText('${esc(getMatchShortId(t.id))}', 'Match ID #${esc(getMatchShortId(t.id))} copied!')">#${esc(getMatchShortId(t.id))}</button>
+                  </div>
                   <span class="live-pill">${esc(t.status)}</span>
                 </div>
                 <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • ${esc(t.match_time_label)}</div>
@@ -2764,6 +2827,7 @@
     }
 
     function openNotificationsModal() {
+      markAllNotificationsRead();
       const list = state.notifications;
       openModal('Notifications', `
         <div style="display:flex;flex-direction:column;gap:10px;">
@@ -2800,7 +2864,7 @@
       `);
     }
 
-    function openContactModal() {
+    function openContactModal(prefillSubject = '') {
       const s = state.settings;
       openModal('Customer Support', `
         <div style="display:flex;flex-direction:column;gap:12px;">
@@ -2819,7 +2883,7 @@
 
           <div class="card" style="background:var(--bg-app);display:flex;flex-direction:column;gap:8px;">
             <div class="font-bold text-xs text-gold">RAISE SUPPORT TICKET</div>
-            <input id="supSubject" class="form-input" placeholder="Subject (e.g. Room ID / Deposit issue)" />
+            <input id="supSubject" class="form-input" value="${esc(prefillSubject)}" placeholder="Subject (e.g. Room ID / Deposit issue)" />
             <textarea id="supMessage" rows="3" class="form-input" placeholder="Describe your issue clearly..."></textarea>
             <button id="supSubmitBtn" class="btn-primary w-full" onclick="submitSupportTicket()">Send Support Ticket</button>
           </div>
