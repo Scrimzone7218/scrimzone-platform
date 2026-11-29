@@ -1,7 +1,7 @@
 // ============================================================================
 // SCRIMZONE ADMIN MODULE — TOURNAMENTS (EXACT REFERENCE + CANCEL/REFUND) & MGMT
-// Features: Selectable Game Card Tabs, Instant #ID Search, Expandable Filters,
-// Multi-Select Duplicate/Delete, Players Slot Inspector with No/Full/Partial/
+// Features: Selectable Game Card Tabs (with All Matches Default), Instant #ID Search,
+// Expandable Filters, Multi-Select Duplicate/Delete, Players Slot Inspector with No/Full/Partial/
 // Custom Refund on Remove, Full Add/Edit Form, Banner Upload + Remove,
 // Rank-Wise Prizes, Room Password Toggle, Permanent Cancel Lock + Partial/Manual Refund
 // ============================================================================
@@ -30,7 +30,7 @@ function _isTourLocked(t) {
 }
 
 function _tourMatchesGameCard(t, card) {
-  if (!card) return true;
+  if (!card || card.id === 'ALL') return true;
   if (t.game_card_id) return t.game_card_id === card.id;
   const tg = (t.game_type || '').toUpperCase().trim();
   const cg = (card.game_type || '').toUpperCase().trim();
@@ -94,7 +94,10 @@ function _fmtRefundModeLabel(mode) {
 
 function _getFilteredTournamentsForSelectedGame() {
   const cards = state.gameCards || [];
-  const activeCard = cards.find((c) => c.id === state.tourSelectedGameId) || null;
+  const activeCard = state.tourSelectedGameId === 'ALL'
+    ? { id: 'ALL', name: 'All Matches' }
+    : cards.find((c) => c.id === state.tourSelectedGameId) || null;
+    
   const base = state.tournaments.filter((t) => canGameMode(t.game_mode_id) && (!activeCard || _tourMatchesGameCard(t, activeCard)));
 
   const q = (state.tourSearch || '').trim().toLowerCase();
@@ -150,8 +153,8 @@ function renderTournamentsListView(el) {
   document.getElementById('topSub').textContent = 'MANAGE GAME TOURNAMENTS AND PLAYERS';
 
   const cards = state.gameCards || [];
-  if (cards.length > 0 && (!state.tourSelectedGameId || !cards.some((c) => c.id === state.tourSelectedGameId))) {
-    state.tourSelectedGameId = cards[0].id;
+  if (state.tourSelectedGameId === undefined || state.tourSelectedGameId === null) {
+    state.tourSelectedGameId = 'ALL';
   }
 
   const { base, filtered, activeCard } = _getFilteredTournamentsForSelectedGame();
@@ -164,9 +167,26 @@ function renderTournamentsListView(el) {
   state.tourSelectedIds = (state.tourSelectedIds || []).filter((id) => validIds.has(id));
   const selCount = state.tourSelectedIds.length;
 
+  const allMatchesCount = state.tournaments.filter((t) => canGameMode(t.game_mode_id)).length;
+
   el.innerHTML = `
-    <!-- Selectable Game Card Pill Tabs -->
+    <!-- Selectable Game Card Pill Tabs (Starting with All Matches Default) -->
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+      <button
+        type="button"
+        onclick="selectTourGameTab('ALL')"
+        style="
+          display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:9px;
+          font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.3px;cursor:pointer;border:none;transition:all 0.14s;
+          background:${state.tourSelectedGameId === 'ALL' ? 'linear-gradient(135deg,#7c3aed,#6d28d9)' : '#fff'};
+          color:${state.tourSelectedGameId === 'ALL' ? '#fff' : '#64748b'};
+          box-shadow:${state.tourSelectedGameId === 'ALL' ? '0 4px 12px rgba(124,58,237,0.3)' : '0 1px 4px rgba(15,23,42,0.05)'};
+        "
+      >
+        <span>All Matches</span>
+        <span style="background:${state.tourSelectedGameId === 'ALL' ? 'rgba(255,255,255,0.22)' : '#f1f5f9'};color:${state.tourSelectedGameId === 'ALL' ? '#fff' : '#64748b'};padding:1.5px 6px;border-radius:6px;font-size:10px;">${allMatchesCount}</span>
+      </button>
+
       ${cards.map((c) => {
         const isSel = c.id === state.tourSelectedGameId;
         const cnt = state.tournaments.filter((t) => canGameMode(t.game_mode_id) && _tourMatchesGameCard(t, c)).length;
@@ -1031,7 +1051,7 @@ function renderTournamentFormView(el, tourId) {
       : 'CREATE NEW TOURNAMENT';
 
   const cards = state.gameCards || [];
-  const defaultGameId = ed?.game_card_id || state.tourSelectedGameId || (cards[0]?.id || '');
+  const defaultGameId = ed?.game_card_id || (state.tourSelectedGameId !== 'ALL' ? state.tourSelectedGameId : '') || (cards[0]?.id || '');
   const modesForGame = (state.gameModes || []).filter((m) => (!m.game_card_id || m.game_card_id === defaultGameId) && canGameMode(m.id));
 
   const dateVal = ed?.match_date ? String(ed.match_date).slice(0, 10) : '';
@@ -1802,7 +1822,7 @@ function renderTournamentMgmtPage(el) {
                     </div>`).join('')}
                 </div>`;
             }).join('')}
-          </div>`
+          `
       }`;
   } else {
     if (!state.tmResultMatchId && state.tournaments.length > 0) {
