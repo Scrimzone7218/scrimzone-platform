@@ -593,7 +593,7 @@ async function bootAuthorizedShell() {
 
   const { data: prof, error } = await sb.from('profiles').select('*').eq('id', uid).maybeSingle();
   if (error || !prof || prof.is_banned || !['super_admin', 'staff'].includes(prof.role)) {
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' });
     showLoginScreen();
     return showToast('Access denied. Super Admin or active Staff account required.', 'err');
   }
@@ -604,7 +604,7 @@ async function bootAuthorizedShell() {
   if (!state.isSuperAdmin) {
     const { data: st } = await sb.from('staff_accounts').select('*').eq('user_id', uid).maybeSingle();
     if (!st || !st.is_active) {
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: 'local' });
       showLoginScreen();
       return showToast('Your staff account is inactive. Contact Super Admin.', 'err');
     }
@@ -659,7 +659,7 @@ async function handleLogout() {
   }
   state.realtimeStarted = false;
   state.realtimeStatus = 'OFFLINE';
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   state.session = null;
   state.profile = null;
   showLoginScreen();
@@ -847,6 +847,12 @@ function setupRealtime() {
   if (!window._szAuthListenerBound) {
     window._szAuthListenerBound = true;
     sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        state.session = null;
+        state.profile = null;
+        showLoginScreen();
+        return;
+      }
       if (session?.access_token) {
         state.session = session;
         try { sb.realtime.setAuth(session.access_token); } catch {}
@@ -1032,7 +1038,7 @@ function _injectProTournamentSearchBars(rootEl) {
       inp.id = 'szTourPlayerSearchInput';
       inp.type = 'text';
       inp.className = 'input-field';
-      inp.placeholder = 'Search IGN, Game ID, User, or Slot #...';
+      inp.placeholder = 'Search IGN, User, or Slot #...';
       inp.value = state.tourPlayersSearch || '';
       inp.style.cssText = 'width:240px;max-width:100%;height:34px;padding:6px 11px;font-size:12px;border-radius:9px;background:#fff;';
       inp.oninput = function () {
