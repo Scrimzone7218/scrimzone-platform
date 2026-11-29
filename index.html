@@ -1154,6 +1154,12 @@
       return `#${getMatchShortId(tour.id)}`;
     }
 
+    function getEntityNumId(item) {
+      if (!item) return '';
+      if (item.display_id != null && item.display_id !== '') return String(item.display_id);
+      return getMatchShortId(item.id);
+    }
+
     function getUnreadNotifCount() {
       const seenKey = `sz_seen_notif_${state.profile?.id || 'guest'}`;
       let seenIds = [];
@@ -1362,14 +1368,20 @@
               ...t,
               title: t.description || t.title || (tType ? tType.replace(/_/g, ' ').toUpperCase() : 'Transaction'),
               remark: t.remark || t.reason || '',
-              ref_code: t.reference_id || t.ref_code || String(t.id || '').slice(0, 8).toUpperCase(),
+              ref_code: t.display_id != null && t.display_id !== '' ? String(t.display_id) : (t.reference_id || t.ref_code || getMatchShortId(t.id)),
               direction: t.direction || (isDebit ? 'debit' : 'credit'),
               amount: Math.abs(amt),
               status: t.status || 'success',
             };
           });
           const seenIds = new Set(wRows.map((x) => String(x.id)));
-          const lRows = (legacyTxRes.data || []).filter((x) => !seenIds.has(String(x.id)));
+          const lRows = (legacyTxRes.data || [])
+            .filter((x) => !seenIds.has(String(x.id)))
+            .map((t) => ({
+              ...t,
+              remark: t.remark || t.reason || '',
+              ref_code: t.display_id != null && t.display_id !== '' ? String(t.display_id) : (t.ref_code || getMatchShortId(t.id)),
+            }));
           state.transactions = [...wRows, ...lRows].sort(
             (a, b) => new Date(b.created_at) - new Date(a.created_at)
           );
@@ -2031,7 +2043,7 @@
       };
 
       document.getElementById('modalTitle').textContent =
-        mySeats.length > 0 ? `Book More Slots (${m.mode})` : `Select Slot (${m.mode})`;
+        mySeats.length > 0 ? `Book More Slots (${formatMatchIdTag(m)} • ${m.mode})` : `Select Slot (${formatMatchIdTag(m)} • ${m.mode})`;
       renderJoinSlotModalBody();
     }
 
@@ -2345,7 +2357,7 @@
       const grouped = getMyJoinedMatchesGrouped();
       const allReqs = [
         ...state.deposits.map((d) => ({
-          reqId: getMatchShortId(d.id),
+          reqId: getEntityNumId(d),
           kind: 'Deposit',
           amount: d.amount,
           status: d.status,
@@ -2354,7 +2366,7 @@
           created_at: d.created_at,
         })),
         ...state.withdrawals.map((w) => ({
-          reqId: getMatchShortId(w.id),
+          reqId: getEntityNumId(w),
           kind: `Withdraw (${w.method.toUpperCase()})`,
           amount: w.amount,
           status: w.status,
@@ -2406,7 +2418,10 @@
                 <div style="min-width:0;">
                   <div class="font-bold" style="font-size:12.5px;">${esc(tx.title)}</div>
                   ${tx.remark ? `<div class="text-xs text-gold font-bold mt-6">Reason: ${esc(tx.remark)}</div>` : ''}
-                  <div class="text-xs text-muted mt-6">${tx.ref_code ? '#' + esc(tx.ref_code) + ' &bull; ' : ''}${formatDateTime(tx.created_at)}</div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                    ${tx.ref_code ? `<button type="button" class="match-id-pill" onclick="copyText('#${esc(tx.ref_code)}', 'Transaction ID #${esc(tx.ref_code)} copied!')">TXN #${esc(tx.ref_code)}</button>` : ''}
+                    <span class="text-xs text-muted">${formatDateTime(tx.created_at)}</span>
+                  </div>
                 </div>
                 <div style="text-align:right;flex-shrink:0;">
                   <div class="font-black ${tx.direction === 'credit' ? 'text-green' : 'text-red'}" style="font-size:14px;">
@@ -2468,7 +2483,7 @@
               <div style="min-width:0;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <span style="font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.full_name || 'Player')}</span>
-                  <button type="button" class="match-id-pill" onclick="copyText('#${esc(getMatchShortId(p.id))}', 'Player ID #${esc(getMatchShortId(p.id))} copied!')">ID #${esc(getMatchShortId(p.id))}</button>
+                  <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(p))}', 'Player ID #${esc(getEntityNumId(p))} copied!')">ID #${esc(getEntityNumId(p))}</button>
                 </div>
                 <div class="text-xs text-muted">IGN: ${esc(p.in_game_name || 'Not Set')}</div>
                 <div class="text-xs text-green font-bold mt-6">${esc(p.kyc_status)}</div>
@@ -2543,7 +2558,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.6 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.7 Live</div>
       `;
     }
 
@@ -2580,8 +2595,8 @@
                 </div>
                 ${t.status !== 'Completed' ? renderRoomCredBox(t, entries) : ''}
                 <div class="flex-between text-xs text-muted mt-6">
-                  <span>Entry: <strong class="text-gold">${totalFee} C</strong></span>
-                  ${totalWon > 0 ? `<span class="text-green font-bold">Won: +${totalWon} C</span>` : ''}
+                  <span>Entry: <strong class="text-gold">${totalFee} C</strong>${totalWon > 0 ? ` &bull; <strong class="text-green">Won: +${totalWon} C</strong>` : ''}</span>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
                 </div>
               </div>`).join('')}
           </div>`;
@@ -2924,7 +2939,7 @@
               <div class="card" style="background:var(--bg-app);">
                 <div class="flex-between gap-6">
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(getMatchShortId(tk.id))}', 'Ticket ID #${esc(getMatchShortId(tk.id))} copied!')">#${esc(getMatchShortId(tk.id))}</button>
+                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(tk))}', 'Ticket ID #${esc(getEntityNumId(tk))} copied!')">#${esc(getEntityNumId(tk))}</button>
                     <span class="font-bold text-xs">${esc(tk.subject)}</span>
                   </div>
                   <span class="status-pill st-${tk.status === 'resolved' || tk.status === 'closed' ? 'approved' : 'pending'}">${esc(tk.status)}</span>

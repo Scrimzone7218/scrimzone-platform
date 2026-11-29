@@ -810,7 +810,7 @@ function renderTournamentPlayersView(el, tourId) {
                         <div style="min-width:0;">
                           <div style="font-size:12.5px;font-weight:800;color:var(--text-dark);">${esc(e.in_game_name || 'Player')} <span style="font-size:10.5px;color:#059669;font-weight:700;">• Paid ₹${Number(e.entry_fee_paid) || 0}</span></div>
                           <div style="font-size:11px;color:#475569;margin-top:2px;">Game ID: <strong style="color:#4f46e5;">${esc(gameId)}</strong></div>
-                          <div style="font-size:10.5px;color:#64748b;margin-top:1px;">User: ${esc(userName)}</div>
+                          <div style="font-size:10.5px;color:#64748b;margin-top:1px;">User: ${prof ? `<strong>ID #${getAutoId(prof, state.profiles || [])}</strong> • ` : ''}${esc(userName)}</div>
                           <div style="font-size:10px;color:#94a3b8;margin-top:1px;font-family:monospace;">TXN: ${esc(txn)}</div>
                         </div>
                       </div>
@@ -841,6 +841,8 @@ function openRemovePlayerModal(entryId, tourId) {
   const entry = state.entries.find((e) => e.id === entryId);
   if (!entry) return;
   const prof = getProfileById(entry.user_id);
+  const tour = getTourById(tourId || entry.tournament_id);
+  const tourAutoId = tour ? getAutoId(tour, state.tournaments) : '';
   const paid = Number(entry.entry_fee_paid) || 0;
 
   _removePlayerState = {
@@ -865,8 +867,11 @@ function openRemovePlayerModal(entryId, tourId) {
     <div class="modal-body" style="padding:16px 18px;gap:12px;background:#fff;">
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
         <div>
-          <div style="font-size:13px;font-weight:800;color:var(--text-dark);">${esc(entry.in_game_name || 'Player')}</div>
-          <div style="font-size:11px;color:#64748b;margin-top:2px;">${esc(prof?.email || '—')} • ${esc(entry.slot_label || 'Slot')}</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${tourAutoId ? `<span style="background:#ede9fe;color:#7c3aed;font-size:10px;font-weight:800;padding:1.5px 6px;border-radius:5px;">#${tourAutoId}</span>` : ''}
+            <span style="font-size:13px;font-weight:800;color:var(--text-dark);">${esc(entry.in_game_name || 'Player')}</span>
+          </div>
+          <div style="font-size:11px;color:#64748b;margin-top:2px;">${tour ? esc(tour.title) + ' • ' : ''}${esc(entry.slot_label || 'Slot')} • ${esc(prof?.email || '—')}</div>
         </div>
         <span style="background:#ede9fe;color:#6d28d9;font-size:11px;font-weight:800;padding:4px 9px;border-radius:8px;white-space:nowrap;">Paid: ₹${paid}</span>
       </div>
@@ -1016,7 +1021,9 @@ async function confirmRemovePlayerWithRefund() {
     closeModal();
     const credited = Number(data?.refunded_amount ?? refundAmt) || 0;
     showToast(credited > 0 ? `Player removed & ₹${credited} refunded to Deposited Coins!` : 'Player removed from tournament.');
-    logActivity('tournament', `Removed player from tournament ${tourId} (Refund: ₹${credited})`, 'Tournament Players');
+    const rmTour = getTourById(tourId);
+    const rmTag = rmTour ? `#${getAutoId(rmTour, state.tournaments)} ${rmTour.title}` : tourId;
+    logActivity('tournament', `Removed player from ${rmTag} (Refund: ₹${credited}${reason ? ' | ' + reason : ''})`, 'Tournament Players');
     syncAllData(false);
   } catch (err) {
     showToast(err.message || 'Failed to remove player.', 'err');
@@ -1767,7 +1774,9 @@ function renderTournamentMgmtPage(el) {
       ? baseEntries.filter((e) => {
           const p = getProfileById(e.user_id);
           const t = getTourById(e.tournament_id);
-          const hay = `${e.in_game_name || ''} ${p?.email || ''} ${e.slot_label || ''} ${t?.title || ''}`.toLowerCase();
+          const tId = t ? getAutoId(t, state.tournaments) : '';
+          const pId = p ? getAutoId(p, state.profiles || []) : '';
+          const hay = `#${tId} ${tId} #${pId} ${e.in_game_name || ''} ${p?.email || ''} ${e.slot_label || ''} ${t?.title || ''}`.toLowerCase();
           return hay.includes(regQ);
         })
       : baseEntries;
@@ -1777,15 +1786,15 @@ function renderTournamentMgmtPage(el) {
         <strong style="font-size:12.5px;">Filter Match:</strong>
         <select class="select-field" style="width:auto;min-width:220px;" onchange="state.tmMatchFilter=this.value;renderPage()">
           <option value="ALL" ${state.tmMatchFilter === 'ALL' ? 'selected' : ''}>All Matches (${state.entries.length})</option>
-          ${state.tournaments.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>${esc(t.title)} (${t.filled_slots}/${t.total_slots})</option>`).join('')}
+          ${state.tournaments.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${t.filled_slots}/${t.total_slots})</option>`).join('')}
         </select>
         <input
           id="tmRegSearchInput"
           type="text"
           class="input-field"
-          style="max-width:260px;"
+          style="max-width:280px;"
           value="${esc(state.tmRegSearch || '')}"
-          placeholder="Search Player IGN, Email, or Slot..."
+          placeholder="Search #Match ID, IGN, Email, or Slot..."
           oninput="state.tmRegSearch=this.value;renderPage();setTimeout(()=>{const el=document.getElementById('tmRegSearchInput');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}},0);"
         />
       </div>
@@ -1798,13 +1807,15 @@ function renderTournamentMgmtPage(el) {
               : filtered.map((e, i) => {
                   const t = getTourById(e.tournament_id);
                   const p = getProfileById(e.user_id);
+                  const tId = t ? getAutoId(t, state.tournaments) : '';
+                  const pId = p ? getAutoId(p, state.profiles || []) : '';
                   return `
                     <tr>
                       <td>${i + 1}</td>
                       <td style="color:var(--purple-2);">${esc(e.in_game_name)}</td>
-                      <td style="font-size:11.5px;color:var(--text-muted);">${esc(p?.email || '—')}</td>
+                      <td style="font-size:11.5px;color:var(--text-muted);">${pId ? `<span style="background:#f1f5f9;color:#475569;font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:4px;margin-right:4px;">ID #${pId}</span>` : ''}${esc(p?.email || '—')}</td>
                       <td><span class="kpi-badge b-purple">${esc(e.slot_label)}</span></td>
-                      <td>${esc(t?.title || '—')}</td>
+                      <td>${tId ? `<span style="background:#ede9fe;color:#7c3aed;font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;margin-right:5px;">#${tId}</span>` : ''}${esc(t?.title || '—')}</td>
                       <td>${e.entry_fee_paid} C</td>
                       <td>${e.group_name ? `<span class="kpi-badge b-blue">${esc(e.group_name)}</span>` : '—'}</td>
                       <td style="font-size:11.5px;color:var(--text-muted);">${fmtDateTime(e.created_at)}</td>
@@ -1828,7 +1839,7 @@ function renderTournamentMgmtPage(el) {
         <strong style="font-size:12.5px;">🧩 Battlin Grouping:</strong>
         <select class="select-field" style="width:auto;min-width:200px;" onchange="state.tmMatchFilter=this.value;renderPage()">
           <option value="ALL" ${state.tmMatchFilter === 'ALL' ? 'selected' : ''}>All Matches (${state.entries.length})</option>
-          ${state.tournaments.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}
+          ${state.tournaments.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)}</option>`).join('')}
         </select>
         <label style="font-size:12px;color:var(--text-muted);">Lobby Size:</label>
         <input type="number" class="input-field" min="1" max="100" value="${size}" style="width:74px;" onchange="state.groupSize=Math.max(1,parseInt(this.value,10)||4);renderPage()" />
@@ -1874,7 +1885,7 @@ function renderTournamentMgmtPage(el) {
         <select class="select-field" style="width:auto;min-width:230px;" onchange="state.tmResultMatchId=this.value;renderPage()">
           ${state.tournaments.length === 0
             ? `<option value="">No tournaments</option>`
-            : state.tournaments.map((t) => `<option value="${t.id}" ${state.tmResultMatchId === t.id ? 'selected' : ''}>${esc(t.title)} (${esc(t.status)})</option>`).join('')
+            : state.tournaments.map((t) => `<option value="${t.id}" ${state.tmResultMatchId === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${esc(t.status)})</option>`).join('')
           }
         </select>
         ${tour ? `<span class="kpi-badge b-purple">Per Kill: ${perKill} C</span><span class="kpi-badge b-green">Prize Pool: ${tour.prize_pool} C</span>` : ''}
@@ -1942,8 +1953,10 @@ function copyGroupShare(idx, gName, idsStr) {
   const rid = document.getElementById(`grp-rid-${idx}`).value.trim() || 'TBA';
   const rpass = document.getElementById(`grp-rpass-${idx}`).value.trim() || 'TBA';
   const members = state.entries.filter((e) => ids.includes(e.id));
+  const sampleTour = members[0] ? getTourById(members[0].tournament_id) : null;
+  const matchTag = sampleTour ? ` (#${getAutoId(sampleTour, state.tournaments)} ${sampleTour.title})` : '';
   const text = [
-    `🏆 ${state.settings.brand_name || 'SCRIMZONE'} — ${gName}`,
+    `🏆 ${state.settings.brand_name || 'SCRIMZONE'}${matchTag} — ${gName}`,
     `🔑 Room ID: ${rid} | Pass: ${rpass}`,
     `-------------------------`,
     ...members.map((m, i) => `${i + 1}. ${m.in_game_name} (${m.slot_label})`),
