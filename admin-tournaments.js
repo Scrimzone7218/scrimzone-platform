@@ -1,7 +1,7 @@
 // ============================================================================
 // SCRIMZONE ADMIN MODULE — TOURNAMENTS (EXACT REFERENCE + CANCEL/REFUND) & MGMT
-// Features: Selectable Game Card Tabs (with All Matches Default), Instant #ID Search,
-// Expandable Filters, Multi-Select Duplicate/Delete, Players Slot Inspector with No/Full/Partial/
+// Features: Selectable Game Card Tabs, Instant #ID Search, Expandable Filters,
+// Multi-Select Duplicate/Delete, Players Slot Inspector with No/Full/Partial/
 // Custom Refund on Remove, Full Add/Edit Form, Banner Upload + Remove,
 // Rank-Wise Prizes, Room Password Toggle, Permanent Cancel Lock + Partial/Manual Refund
 // ============================================================================
@@ -97,7 +97,6 @@ function _getFilteredTournamentsForSelectedGame() {
   const activeCard = state.tourSelectedGameId === 'ALL'
     ? { id: 'ALL', name: 'All Matches' }
     : cards.find((c) => c.id === state.tourSelectedGameId) || null;
-    
   const base = state.tournaments.filter((t) => canGameMode(t.game_mode_id) && (!activeCard || _tourMatchesGameCard(t, activeCard)));
 
   const q = (state.tourSearch || '').trim().toLowerCase();
@@ -668,11 +667,21 @@ function renderTournamentPlayersView(el, tourId) {
     slotMap[extraSlot] = [e];
   });
 
+  const pSearch = (state.tourPlayersSearch || '').trim().toLowerCase();
   const displaySlots = [];
   for (let s = 1; s <= slotCount; s++) {
     const members = slotMap[s] || [];
     if (state.tourPlayersSlotFilter === 'filled' && members.length === 0) continue;
     if (state.tourPlayersSlotFilter === 'vacant' && members.length >= teamSize) continue;
+    if (pSearch) {
+      const slotMatch = `slot ${s} #${s}`.includes(pSearch);
+      const memberMatch = members.some((e) => {
+        const prof = getProfileById(e.user_id);
+        const hay = `${e.in_game_name || ''} ${e.game_uid || ''} ${prof?.game_uid || ''} ${prof?.referral_code || ''} ${prof?.full_name || ''} ${prof?.email || ''}`.toLowerCase();
+        return hay.includes(pSearch);
+      });
+      if (!slotMatch && !memberMatch) continue;
+    }
     displaySlots.push({ slotNum: s, members });
   }
 
@@ -756,7 +765,16 @@ function renderTournamentPlayersView(el, tourId) {
         <div class="section-heading" style="font-size:13.5px;letter-spacing:0.4px;text-transform:uppercase;">PLAYER SLOTS</div>
         <span style="font-size:11px;font-weight:700;color:#94a3b8;">${slotCount} SLOTS</span>
       </div>
-      <div style="display:flex;gap:6px;">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <input
+          id="tourPlayersSearchInput"
+          type="text"
+          class="input-field"
+          style="width:220px;padding:5px 10px;font-size:11.5px;"
+          value="${esc(state.tourPlayersSearch || '')}"
+          placeholder="Search IGN, Game ID, User, or Slot #..."
+          oninput="state.tourPlayersSearch=this.value;renderPage();setTimeout(()=>{const el=document.getElementById('tourPlayersSearchInput');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}},0);"
+        />
         ${['all', 'filled', 'vacant'].map((f) => `
           <button type="button" onclick="state.tourPlayersSlotFilter='${f}';renderPage()" style="
             padding:5px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;text-transform:capitalize;
@@ -1741,9 +1759,18 @@ function renderTournamentMgmtPage(el) {
   let body = '';
 
   if (tab === 'registrations') {
-    const filtered = state.tmMatchFilter === 'ALL'
+    const regQ = (state.tmRegSearch || '').trim().toLowerCase();
+    const baseEntries = state.tmMatchFilter === 'ALL'
       ? state.entries
       : state.entries.filter((e) => e.tournament_id === state.tmMatchFilter);
+    const filtered = regQ
+      ? baseEntries.filter((e) => {
+          const p = getProfileById(e.user_id);
+          const t = getTourById(e.tournament_id);
+          const hay = `${e.in_game_name || ''} ${p?.email || ''} ${e.slot_label || ''} ${t?.title || ''}`.toLowerCase();
+          return hay.includes(regQ);
+        })
+      : baseEntries;
 
     body = `
       <div class="group-controls">
@@ -1752,6 +1779,15 @@ function renderTournamentMgmtPage(el) {
           <option value="ALL" ${state.tmMatchFilter === 'ALL' ? 'selected' : ''}>All Matches (${state.entries.length})</option>
           ${state.tournaments.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>${esc(t.title)} (${t.filled_slots}/${t.total_slots})</option>`).join('')}
         </select>
+        <input
+          id="tmRegSearchInput"
+          type="text"
+          class="input-field"
+          style="max-width:260px;"
+          value="${esc(state.tmRegSearch || '')}"
+          placeholder="Search Player IGN, Email, or Slot..."
+          oninput="state.tmRegSearch=this.value;renderPage();setTimeout(()=>{const el=document.getElementById('tmRegSearchInput');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}},0);"
+        />
       </div>
       <div class="table-wrap">
         <table>
@@ -1772,7 +1808,7 @@ function renderTournamentMgmtPage(el) {
                       <td>${e.entry_fee_paid} C</td>
                       <td>${e.group_name ? `<span class="kpi-badge b-blue">${esc(e.group_name)}</span>` : '—'}</td>
                       <td style="font-size:11.5px;color:var(--text-muted);">${fmtDateTime(e.created_at)}</td>
-                      <td><button class="btn-purple btn-xs btn-red" onclick="deleteRow('tournament_entries','${e.id}','Registration')">Remove</button></td>
+                      <td><button class="btn-purple btn-xs btn-red" onclick="openRemovePlayerModal('${e.id}','${e.tournament_id}')">Remove</button></td>
                     </tr>`;
                 }).join('')
             }
@@ -1822,7 +1858,7 @@ function renderTournamentMgmtPage(el) {
                     </div>`).join('')}
                 </div>`;
             }).join('')}
-          `
+          </div>`
       }`;
   } else {
     if (!state.tmResultMatchId && state.tournaments.length > 0) {
