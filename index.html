@@ -1154,12 +1154,6 @@
       return num > 0 ? `#${num} • ${code}` : `#${code}`;
     }
 
-    function getAllLiveTournaments() {
-      return (state.tournaments || []).filter(
-        (t) => t.status !== 'Cancelled' && t.status !== 'Completed'
-      );
-    }
-
     function getUnreadNotifCount() {
       const seenKey = `sz_seen_notif_${state.profile?.id || 'guest'}`;
       let seenIds = [];
@@ -1297,7 +1291,6 @@
     }
 
     function getTournamentsForGameCard(card) {
-      if (!card || card.id === 'ALL') return getAllLiveTournaments();
       const firstCardByType = new Map();
       state.gameCards.forEach((c) => {
         const gt = String(c.game_type || '').toUpperCase();
@@ -1773,51 +1766,35 @@
         <section>
           <div class="section-header">
             <h2 class="section-title">eSport Games</h2>
-            <button type="button" class="live-pill" onclick="openGameMatches('ALL')" style="cursor:pointer;">
-              <span class="live-dot"></span>All Matches (${getAllLiveTournaments().length} Live)
-            </button>
+            <span class="live-pill"><span class="live-dot"></span>${state.gameCards.length} Modes</span>
           </div>
-          <div class="games-grid">
-            <button class="game-card" style="grid-column:span 2;border-color:rgba(249,115,22,0.45);" onclick="openGameMatches('ALL')">
-              <div class="game-art" style="height:82px;background:linear-gradient(135deg,#6d28d9 0%,#ea580c 100%);">
-                <div class="game-art-pattern"></div>
-                <div class="game-badge-row">
-                  <span class="game-tag">ALL MODES &bull; DEFAULT VIEW</span>
-                  <span class="game-live-count ${getAllLiveTournaments().length === 0 ? 'zero' : ''}">${getAllLiveTournaments().length} Live</span>
-                </div>
-                <div class="flex-between" style="position:relative;z-index:2;">
-                  <span style="font-size:13px;font-weight:900;color:#fff;">Browse All Live Matches</span>
-                  <span style="color:#fde047;">${SVG.flame}</span>
-                </div>
-              </div>
-              <div class="game-footer">
-                <span class="game-name">All Games &amp; Custom Rooms</span>
-                <span class="game-play-arrow">${SVG.arrowRight}</span>
-              </div>
-            </button>
-            ${state.gameCards.map((g) => {
-              const liveCount = getTournamentsForGameCard(g).length;
-              const iconSvg = SVG[g.icon_key] || SVG.crosshair;
-              const bgStyle = g.image_url
-                ? `background-image:linear-gradient(180deg, rgba(12,12,20,0.4), rgba(12,12,20,0.85)), url('${esc(g.image_url)}');`
-                : `background:${esc(g.gradient_css || 'linear-gradient(135deg,#92400e,#1e1b4b)')};`;
-              return `
-                <button class="game-card" onclick="openGameMatches('${g.id}')">
-                  <div class="game-art" style="${bgStyle}">
-                    <div class="game-art-pattern"></div>
-                    <div class="game-badge-row">
-                      <span class="game-tag">${esc(g.tag)}</span>
-                      <span class="game-live-count ${liveCount === 0 ? 'zero' : ''}">${liveCount} Live</span>
-                    </div>
-                    <div class="game-svg-wrap" style="color:${esc(g.accent_color || '#fbbf24')};">${iconSvg}</div>
-                  </div>
-                  <div class="game-footer">
-                    <span class="game-name">${esc(g.name)}</span>
-                    <span class="game-play-arrow">${SVG.arrowRight}</span>
-                  </div>
-                </button>`;
-            }).join('')}
-          </div>
+          ${state.gameCards.length === 0
+            ? `<div class="card text-xs text-muted" style="text-align:center;">No active games right now.</div>`
+            : `<div class="games-grid">
+                ${state.gameCards.map((g) => {
+                  const liveCount = getTournamentsForGameCard(g).length;
+                  const iconSvg = SVG[g.icon_key] || SVG.crosshair;
+                  const bgStyle = g.image_url
+                    ? `background-image:linear-gradient(180deg, rgba(12,12,20,0.4), rgba(12,12,20,0.85)), url('${esc(g.image_url)}');`
+                    : `background:${esc(g.gradient_css || 'linear-gradient(135deg,#92400e,#1e1b4b)')};`;
+                  return `
+                    <button class="game-card" onclick="openGameMatches('${g.id}')">
+                      <div class="game-art" style="${bgStyle}">
+                        <div class="game-art-pattern"></div>
+                        <div class="game-badge-row">
+                          <span class="game-tag">${esc(g.tag)}</span>
+                          <span class="game-live-count ${liveCount === 0 ? 'zero' : ''}">${liveCount} Live</span>
+                        </div>
+                        <div class="game-svg-wrap" style="color:${esc(g.accent_color || '#fbbf24')};">${iconSvg}</div>
+                      </div>
+                      <div class="game-footer">
+                        <span class="game-name">${esc(g.name)}</span>
+                        <span class="game-play-arrow">${SVG.arrowRight}</span>
+                      </div>
+                    </button>`;
+                }).join('')}
+              </div>`
+          }
         </section>
       `;
 
@@ -1874,44 +1851,15 @@
       `;
     }
 
-    function openGameMatches(gameCardId = 'ALL', silentRefresh = false) {
-      const isAll = !gameCardId || gameCardId === 'ALL';
-      const card = isAll
-        ? {
-            id: 'ALL',
-            name: 'All Live Matches',
-            game_type: 'ALL MODES',
-            tag: 'EVERY GAME CARD',
-            gradient_css: 'linear-gradient(135deg,#6d28d9,#ea580c)',
-            accent_color: '#fde047',
-            icon_key: 'flame',
-          }
-        : state.gameCards.find((g) => g.id === gameCardId);
+    function openGameMatches(gameCardId, silentRefresh = false) {
+      const card = state.gameCards.find((g) => g.id === gameCardId);
       if (!card) return;
-      state.openGameCardId = card.id;
+      state.openGameCardId = gameCardId;
 
       const matches = getTournamentsForGameCard(card);
       const iconSvg = SVG[card.icon_key] || SVG.crosshair;
-      const allLiveCount = getAllLiveTournaments().length;
-
-      const filterPillsHtml = `
-        <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;">
-          <button type="button" onclick="openGameMatches('ALL')"
-            style="flex-shrink:0;padding:6px 11px;border-radius:999px;font-size:11px;font-weight:800;border:1px solid ${isAll ? 'var(--orange-start)' : 'var(--border-strong)'};background:${isAll ? 'linear-gradient(135deg,var(--orange-start),var(--orange-end))' : 'var(--bg-card)'};color:#fff;">
-            All Matches (${allLiveCount})
-          </button>
-          ${state.gameCards.map((gc) => {
-            const cnt = getTournamentsForGameCard(gc).length;
-            const active = gc.id === card.id;
-            return `<button type="button" onclick="openGameMatches('${gc.id}')"
-              style="flex-shrink:0;padding:6px 11px;border-radius:999px;font-size:11px;font-weight:800;border:1px solid ${active ? 'var(--orange-start)' : 'var(--border-strong)'};background:${active ? 'linear-gradient(135deg,var(--orange-start),var(--orange-end))' : 'var(--bg-card)'};color:#fff;">
-              ${esc(gc.name)} (${cnt})
-            </button>`;
-          }).join('')}
-        </div>`;
 
       const html = `
-        ${filterPillsHtml}
         <div class="card" style="background:${esc(card.gradient_css)};border-color:rgba(255,255,255,0.16);">
           <div class="flex-between">
             <div>
@@ -2594,7 +2542,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.4 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.5 Live</div>
       `;
     }
 
