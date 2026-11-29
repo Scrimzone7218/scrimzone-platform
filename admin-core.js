@@ -961,13 +961,12 @@ function renderPage() {
   };
   (map[state.activePage] || renderDashboard)(el);
 
-  // Inject STICKY quick sub-tab switcher bar so scrolling down never hides hub tabs
+  // Clean static sub-tab switcher bar (header stays clean & non-sticky)
   const siblings = MENU_ITEMS.filter((m) => m.section === meta.section && canAccessPage(m));
   if (siblings.length > 1 && el) {
-    const topbarH = document.querySelector('.topbar')?.offsetHeight || 68;
     const subBar = document.createElement('div');
     subBar.id = 'szHubSubTabBar';
-    subBar.style.cssText = `position:sticky;top:${topbarH}px;z-index:45;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:7px 10px;background:rgba(255,255,255,0.96);backdrop-filter:blur(8px);border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 4px 14px rgba(15,23,42,0.06);`;
+    subBar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:6px;background:#fff;border:1px solid #eef0f6;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,0.03);';
     subBar.innerHTML = siblings.map((sItem) => {
       const isAct = sItem.id === state.activePage;
       const lbl = (sItem.id === 'auri-ai' && state.settings?.auri_assistant_name) ? esc(state.settings.auri_assistant_name) : esc(sItem.label);
@@ -976,10 +975,14 @@ function renderPage() {
     el.insertBefore(subBar, el.firstChild);
   }
 
-  // Inject live search bars for Tournament Players (Slots) and Registrations & Results
-  if (el && (state.activePage === 'tournaments' || state.activePage === 'tournament-mgmt')) {
+  // Inject live search bars & internal scroll containers for long lists (Players, Slots, Transactions, Users)
+  if (el) {
     _injectProTournamentSearchBars(el);
-    setTimeout(() => _injectProTournamentSearchBars(el), 60);
+    _applyInternalScrollBoxes(el);
+    setTimeout(() => {
+      _injectProTournamentSearchBars(el);
+      _applyInternalScrollBoxes(el);
+    }, 60);
   }
 }
 
@@ -1099,4 +1102,51 @@ function _filterRegistrationsTableRows(rootEl, rawQuery) {
   rows.forEach((tr) => {
     tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
   });
+}
+
+
+function _applyInternalScrollBoxes(rootEl) {
+  if (!rootEl) return;
+  const scrollPages = ['tournament-mgmt', 'tournaments', 'transactions', 'users', 'deposits', 'withdrawals', 'leaderboard'];
+  if (!scrollPages.includes(state.activePage)) return;
+
+  // 1. Any data table with > 8 rows gets an internal scroll box with pinned column headers inside
+  rootEl.querySelectorAll('table').forEach((tbl) => {
+    const rowCount = tbl.querySelectorAll('tbody tr').length;
+    if (rowCount <= 8) return;
+    const wrap = tbl.parentElement;
+    if (!wrap || wrap.dataset.szScrollApplied) return;
+    wrap.dataset.szScrollApplied = '1';
+    wrap.style.maxHeight = 'calc(100vh - 305px)';
+    wrap.style.minHeight = '320px';
+    wrap.style.overflowY = 'auto';
+    wrap.style.overflowX = 'auto';
+    wrap.style.borderRadius = '10px';
+    wrap.style.border = '1px solid #eef0f6';
+
+    const thead = tbl.querySelector('thead');
+    if (thead) {
+      thead.style.position = 'sticky';
+      thead.style.top = '0';
+      thead.style.zIndex = '10';
+      thead.style.background = '#f8fafc';
+      thead.style.boxShadow = '0 1px 0 #e2e8f0';
+    }
+  });
+
+  // 2. Tournament Players (Slots) list: wrap slot cards into an internal scrollable container
+  if (state.activePage === 'tournaments') {
+    const slotMarker = Array.from(rootEl.querySelectorAll('div,span,h3,h4')).find(
+      (n) => /^PLAYER SLOTS\b/i.test((n.textContent || '').trim())
+    );
+    const headerRow = slotMarker ? slotMarker.closest('div[style*="justify-content"], div') : null;
+    const slotsContainer = headerRow ? headerRow.nextElementSibling : null;
+    if (slotsContainer && !slotsContainer.dataset.szScrollApplied && slotsContainer.children.length > 6) {
+      slotsContainer.dataset.szScrollApplied = '1';
+      slotsContainer.style.maxHeight = 'calc(100vh - 330px)';
+      slotsContainer.style.minHeight = '320px';
+      slotsContainer.style.overflowY = 'auto';
+      slotsContainer.style.paddingRight = '6px';
+    }
+  }
 }
