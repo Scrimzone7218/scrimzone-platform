@@ -475,9 +475,26 @@ async function logActivity(actionType, activity, page) {
   }
 }
 
+const _TABLE_TO_STATE_KEY = {
+  banners: 'banners',
+  game_cards: 'gameCards',
+  game_modes: 'gameModes',
+  tournaments: 'tournaments',
+  bonus_tasks: 'bonusTasks',
+  reward_banners: 'rewardBanners',
+  notifications: 'notifications',
+  community_posts: 'communityPosts',
+  support_canned_replies: 'supportCannedReplies',
+};
+
 async function toggleRowActive(table, id, nextVal) {
   const { error } = await sb.from(table).update({ is_active: nextVal }).eq('id', id);
   if (error) return showToast(error.message, 'err');
+  const sKey = _TABLE_TO_STATE_KEY[table];
+  if (sKey && Array.isArray(state[sKey])) {
+    state[sKey] = state[sKey].map((row) => (row.id === id ? { ...row, is_active: nextVal } : row));
+    renderPage();
+  }
   showToast('Updated status!');
   syncAllData(false);
 }
@@ -486,6 +503,12 @@ async function deleteRow(table, id, label) {
   if (!confirm(`Delete this ${label}?`)) return;
   const { error } = await sb.from(table).delete().eq('id', id);
   if (error) return showToast(error.message, 'err');
+  const sKey = _TABLE_TO_STATE_KEY[table];
+  if (sKey && Array.isArray(state[sKey])) {
+    state[sKey] = state[sKey].filter((row) => row.id !== id);
+    renderSidebar();
+    renderPage();
+  }
   showToast(`${label} deleted.`);
   syncAllData(false);
 }
