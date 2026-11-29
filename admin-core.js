@@ -961,22 +961,25 @@ function renderPage() {
   };
   (map[state.activePage] || renderDashboard)(el);
 
-  // Inject live search bars for Tournament Players (Slots) and Registrations & Results
-  if (el && (state.activePage === 'tournaments' || state.activePage === 'tournament-mgmt')) {
-    _injectProTournamentSearchBars(el);
-  }
-
-  // Inject quick sub-tab switcher bar at top of multi-page hubs for 1-click navigation
+  // Inject STICKY quick sub-tab switcher bar so scrolling down never hides hub tabs
   const siblings = MENU_ITEMS.filter((m) => m.section === meta.section && canAccessPage(m));
   if (siblings.length > 1 && el) {
+    const topbarH = document.querySelector('.topbar')?.offsetHeight || 68;
     const subBar = document.createElement('div');
-    subBar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:6px;background:#fff;border:1px solid #eef0f6;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,0.03);';
+    subBar.id = 'szHubSubTabBar';
+    subBar.style.cssText = `position:sticky;top:${topbarH}px;z-index:45;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:7px 10px;background:rgba(255,255,255,0.96);backdrop-filter:blur(8px);border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 4px 14px rgba(15,23,42,0.06);`;
     subBar.innerHTML = siblings.map((sItem) => {
       const isAct = sItem.id === state.activePage;
       const lbl = (sItem.id === 'auri-ai' && state.settings?.auri_assistant_name) ? esc(state.settings.auri_assistant_name) : esc(sItem.label);
       return `<button type="button" onclick="navigate('${sItem.id}')" style="display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9px;border:none;cursor:pointer;font-size:11.5px;font-weight:800;transition:all .15s;background:${isAct ? 'linear-gradient(135deg,#7c3aed,#6366f1)' : 'transparent'};color:${isAct ? '#fff' : '#64748b'};box-shadow:${isAct ? '0 3px 10px rgba(124,58,237,0.25)' : 'none'};"><span>${sItem.icon}</span><span>${lbl}</span></button>`;
     }).join('');
     el.insertBefore(subBar, el.firstChild);
+  }
+
+  // Inject live search bars for Tournament Players (Slots) and Registrations & Results
+  if (el && (state.activePage === 'tournaments' || state.activePage === 'tournament-mgmt')) {
+    _injectProTournamentSearchBars(el);
+    setTimeout(() => _injectProTournamentSearchBars(el), 60);
   }
 }
 
@@ -1004,12 +1007,12 @@ window.addEventListener('DOMContentLoaded', async () => {
 function _injectProTournamentSearchBars(rootEl) {
   if (!rootEl) return;
 
-  // 1. Tournament Players (Slots) Search Bar (Matches & Rooms -> Tournament Detail)
-  if (state.activePage === 'tournaments' && state.tourView === 'players') {
-    const slotBtn = Array.from(rootEl.querySelectorAll('button')).find(
-      (b) => b.textContent.trim() === 'Vacant' && b.parentElement
+  // 1. Tournament Players (Slots) Search Bar (detect by "PLAYER SLOTS" heading OR "Vacant" button, regardless of state.tourView)
+  if (state.activePage === 'tournaments') {
+    const vacantBtn = Array.from(rootEl.querySelectorAll('button')).find(
+      (b) => /^vacant$/i.test(b.textContent.trim()) && b.parentElement
     );
-    const filterWrap = slotBtn ? slotBtn.parentElement : null;
+    const filterWrap = vacantBtn ? vacantBtn.parentElement : null;
     if (filterWrap && !document.getElementById('szTourPlayerSearchInput')) {
       filterWrap.style.display = 'flex';
       filterWrap.style.alignItems = 'center';
@@ -1020,9 +1023,9 @@ function _injectProTournamentSearchBars(rootEl) {
       inp.id = 'szTourPlayerSearchInput';
       inp.type = 'text';
       inp.className = 'input-field';
-      inp.placeholder = 'Search IGN, Game ID, or Slot #...';
+      inp.placeholder = 'Search IGN, Game ID, User, or Slot #...';
       inp.value = state.tourPlayersSearch || '';
-      inp.style.cssText = 'width:230px;max-width:100%;height:34px;padding:6px 11px;font-size:12px;border-radius:9px;';
+      inp.style.cssText = 'width:240px;max-width:100%;height:34px;padding:6px 11px;font-size:12px;border-radius:9px;background:#fff;';
       inp.oninput = function () {
         state.tourPlayersSearch = this.value;
         _filterTournamentSlotCards(rootEl, this.value);
@@ -1035,7 +1038,7 @@ function _injectProTournamentSearchBars(rootEl) {
   }
 
   // 2. Registrations & Results Table Search Bar
-  if (state.activePage === 'tournament-mgmt' && (state.tmTab || 'registrations') === 'registrations') {
+  if (state.activePage === 'tournament-mgmt') {
     const sel = rootEl.querySelector('select');
     const barWrap = sel ? sel.parentElement : null;
     if (barWrap && !document.getElementById('szTmRegSearchInput')) {
@@ -1050,7 +1053,7 @@ function _injectProTournamentSearchBars(rootEl) {
       inp.className = 'input-field';
       inp.placeholder = 'Search Player IGN, Email, or Slot...';
       inp.value = state.tmRegSearch || '';
-      inp.style.cssText = 'width:260px;max-width:100%;height:36px;padding:7px 12px;font-size:12.5px;border-radius:9px;';
+      inp.style.cssText = 'width:260px;max-width:100%;height:36px;padding:7px 12px;font-size:12.5px;border-radius:9px;background:#fff;';
       inp.oninput = function () {
         state.tmRegSearch = this.value;
         _filterRegistrationsTableRows(rootEl, this.value);
@@ -1065,25 +1068,28 @@ function _injectProTournamentSearchBars(rootEl) {
 
 function _filterTournamentSlotCards(rootEl, rawQuery) {
   const q = String(rawQuery || '').trim().toLowerCase();
-  const cards = rootEl.querySelectorAll('[data-slot-card], .slot-card');
-  if (cards.length > 0) {
-    cards.forEach((card) => {
-      const txt = card.textContent.toLowerCase();
-      card.style.display = !q || txt.includes(q) ? '' : 'none';
+  const explicitCards = rootEl.querySelectorAll('[data-slot-card], .slot-card');
+  if (explicitCards.length > 0) {
+    explicitCards.forEach((card) => {
+      card.style.display = !q || card.textContent.toLowerCase().includes(q) ? '' : 'none';
     });
     return;
   }
-  // Fallback: match slot containers by "Slot <number>" heading
-  const allBlocks = Array.from(rootEl.querySelectorAll('div')).filter((d) => {
-    const t = d.textContent || '';
-    return /\bSlot\s+\d+\b/i.test(t) && t.length < 450 && d.children.length >= 1;
+
+  // Find each slot section header ("Slot 1", "Slot 2", ...) and hide/show its outer card container
+  const candidates = Array.from(rootEl.querySelectorAll('div')).filter((d) => {
+    const txt = d.textContent || '';
+    const matches = txt.match(/\bSlot\s+\d+\b/gi) || [];
+    return matches.length === 1 && /\b\d+\s*\/\s*\d+\s*filled\b/i.test(txt) && txt.length < 900;
   });
-  allBlocks.forEach((blk) => {
-    // Only toggle outermost card wrapper containing one Slot label
-    const slotMatches = (blk.textContent.match(/\bSlot\s+\d+\b/gi) || []).length;
-    if (slotMatches === 1) {
-      blk.style.display = !q || blk.textContent.toLowerCase().includes(q) ? '' : 'none';
-    }
+
+  // Deduplicate nested divs: keep only the outermost matching slot card container
+  const slotCards = candidates.filter(
+    (el) => !candidates.some((other) => other !== el && other.contains(el))
+  );
+
+  slotCards.forEach((card) => {
+    card.style.display = !q || card.textContent.toLowerCase().includes(q) ? '' : 'none';
   });
 }
 
@@ -1091,7 +1097,6 @@ function _filterRegistrationsTableRows(rootEl, rawQuery) {
   const q = String(rawQuery || '').trim().toLowerCase();
   const rows = rootEl.querySelectorAll('table tbody tr');
   rows.forEach((tr) => {
-    const txt = tr.textContent.toLowerCase();
-    tr.style.display = !q || txt.includes(q) ? '' : 'none';
+    tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
   });
 }
