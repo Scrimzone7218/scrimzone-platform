@@ -45,27 +45,41 @@ const PERMISSION_GROUPS = [
 ];
 
 const MENU_ITEMS = [
-  { section: 'MAIN', id: 'dashboard', label: 'Dashboard', icon: '📊', sub: 'OVERVIEW & ANALYTICS', perms: ['dashboard_view'] },
-  { section: 'MAIN', id: 'banners', label: 'Banners', icon: '🖼️', sub: 'MANAGE HOME PAGE BANNERS', perms: ['banners_manage'] },
-  { section: 'MAIN', id: 'game-cards', label: 'Game Cards', icon: '🎮', sub: 'CUSTOMIZE HOME PAGE ARENA CARDS', perms: ['games_manage'] },
-  { section: 'MAIN', id: 'game-modes', label: 'Game Modes', icon: '📚', sub: 'MANAGE ARENA GAME MODES', perms: ['games_manage'] },
-  { section: 'MAIN', id: 'rewards', label: 'Rewards', pageTitle: 'REWARD BANNERS', icon: '🎁', sub: 'MANAGE CONTENT DISPLAYED ON THE REWARDS PAGE', perms: ['rewards_manage'] },
-  { section: 'MAIN', id: 'tournaments', label: 'Tournaments', icon: '🏆', sub: 'MANAGE GAME TOURNAMENTS AND PLAYERS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
-  { section: 'MAIN', id: 'tournament-mgmt', label: 'Tournament Management', icon: '🧩', sub: 'REGISTRATIONS, GROUPS & RESULTS', perms: ['tournament_mgmt'] },
-  { section: 'MAIN', id: 'leaderboard', label: 'Leaderboard Management', icon: '🥇', sub: 'TOP PLAYERS RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
-  { section: 'MAIN', id: 'users', label: 'Users', icon: '👥', sub: 'MANAGE ALL REGISTERED USERS', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
-  { section: 'MAIN', id: 'community', label: 'Live Community', icon: '💬', sub: 'REAL-TIME MODERATION & MONITORING', perms: ['community_manage'] },
-  { section: 'MAIN', id: 'notifications', label: 'Notifications', icon: '🔔', sub: 'PUSH ALERTS TO PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
-  { section: 'MAIN', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'MANAGE DEPOSIT REQUESTS', perms: ['deposits_manage'] },
-  { section: 'MAIN', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'MANAGE WITHDRAWAL REQUESTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
-  { section: 'MAIN', id: 'transactions', label: 'Transactions', icon: '⇄', sub: 'FINANCE & ACCOUNTING OVERVIEW', perms: ['dashboard_view', 'deposits_manage', 'withdrawals_manage'] },
-  { section: 'MAIN', id: 'support', label: 'Support Tickets', icon: '🎧', sub: 'LIVE PLAYER HELP DESK & RESOLUTION', perms: ['support_manage'] },
-  { section: 'MAIN', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL PLATFORM CONTROLS', superOnly: true },
+  // 1. DASHBOARD
+  { section: '1. OVERVIEW', id: 'dashboard', label: 'Dashboard', icon: '📊', sub: 'LIVE KPI ANALYTICS & SYSTEM HEALTH', perms: ['dashboard_view'] },
 
-  { section: 'ADMIN TOOLS', id: 'auri-ai', label: 'AI Voice Assistant', icon: '🎙️', sub: 'VOICE ASSISTANT CONFIGURATION', superOnly: true },
-  { section: 'ADMIN TOOLS', id: 'staff-control', label: 'Staff Control', icon: '🛡️', sub: 'CREATE STAFF & GRANULAR PERMISSIONS', superOnly: true },
-  { section: 'ADMIN TOOLS', id: 'staff-activity', label: 'Staff Activity', icon: '📡', sub: 'LIVE ONLINE STATUS & IP LOGS', superOnly: true },
-  { section: 'ADMIN TOOLS', id: 'security', label: 'Security & 2FA', icon: '🔐', sub: 'AUTHENTICATOR 2FA & PASSWORD', always: true },
+  // 2. TOURNAMENTS HUB
+  { section: '2. TOURNAMENTS', id: 'tournaments', label: 'Matches & Rooms', icon: '🏆', sub: 'CREATE MATCHES, SLOTS, ROOM IDS & REFUNDS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
+  { section: '2. TOURNAMENTS', id: 'tournament-mgmt', label: 'Registrations & Results', icon: '🧩', sub: 'GROUPS, PARTICIPANTS & PRIZE DISTRIBUTION', perms: ['tournament_mgmt'] },
+
+  // 3. FINANCE & PAYOUTS HUB
+  { section: '3. FINANCE & PAYOUTS', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'APPROVE & VERIFY PLAYER DEPOSITS', perms: ['deposits_manage'] },
+  { section: '3. FINANCE & PAYOUTS', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'PROCESS & AUDIT PLAYER PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
+  { section: '3. FINANCE & PAYOUTS', id: 'transactions', label: 'Ledger & Transactions', icon: '⇄', sub: 'UNIFIED FINANCIAL LEDGER & EXPORTS', perms: ['dashboard_view', 'deposits_manage', 'withdrawals_manage'] },
+
+  // 4. USERS & RANKINGS HUB
+  { section: '4. USERS & RANKINGS', id: 'users', label: 'Players & Wallets', icon: '👥', sub: 'PLAYER PROFILES, COIN ADJUSTMENTS & BANS', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
+  { section: '4. USERS & RANKINGS', id: 'leaderboard', label: 'Leaderboard', icon: '🥇', sub: 'TOP PLAYERS & SEASONAL RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
+
+  // 5. SUPPORT & COMMUNITY HUB
+  { section: '5. SUPPORT & COMMUNITY', id: 'support', label: 'Support Desk', icon: '🎧', sub: 'LIVE PLAYER TICKETS & RESOLUTION', perms: ['support_manage'] },
+  { section: '5. SUPPORT & COMMUNITY', id: 'community', label: 'Community Moderation', icon: '💬', sub: 'POSTS, BANS & CHAT MODERATION', perms: ['community_manage'] },
+
+  // 6. GAME & APP SETUP HUB
+  { section: '6. GAME & APP SETUP', id: 'banners', label: 'Home Banners', icon: '🖼️', sub: 'PROMOTIONAL SLIDERS & ANNOUNCEMENTS', perms: ['banners_manage'] },
+  { section: '6. GAME & APP SETUP', id: 'game-cards', label: 'Game Cards', icon: '🎮', sub: 'HOME ARENA GAME CARDS', perms: ['games_manage'] },
+  { section: '6. GAME & APP SETUP', id: 'game-modes', label: 'Game Modes & Maps', icon: '📚', sub: 'ARENA MODES, MAPS & FORMATS', perms: ['games_manage'] },
+  { section: '6. GAME & APP SETUP', id: 'rewards', label: 'Rewards & Tasks', icon: '🎁', sub: 'DAILY BONUS TASKS & REWARD BANNERS', perms: ['rewards_manage'] },
+
+  // 7. NOTIFICATIONS HUB
+  { section: '7. NOTIFICATIONS', id: 'notifications', label: 'Push Notifications', icon: '🔔', sub: 'BROADCAST ALERTS TO ALL PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
+
+  // 8. SYSTEM, AI & SECURITY HUB
+  { section: '8. SYSTEM & AI', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL CONFIG, UPI, MAINTENANCE & UPDATES', superOnly: true },
+  { section: '8. SYSTEM & AI', id: 'auri-ai', label: 'Ai Voice Copilot', icon: '🎙️', sub: 'AI VOICE ASSISTANT CONFIGURATION', superOnly: true },
+  { section: '8. SYSTEM & AI', id: 'staff-control', label: 'Staff & Permissions', icon: '🛡️', sub: 'STAFF ROLES & GRANULAR ACCESS', superOnly: true },
+  { section: '8. SYSTEM & AI', id: 'staff-activity', label: 'Audit & Activity Logs', icon: '📡', sub: 'LIVE STAFF STATUS & ACTION LOGS', superOnly: true },
+  { section: '8. SYSTEM & AI', id: 'security', label: 'Security & 2FA', icon: '🔐', sub: 'AUTHENTICATOR 2FA & PASSWORD', always: true },
 ];
 
 
@@ -921,6 +935,19 @@ function renderPage() {
     security: renderSecurityPage,
   };
   (map[state.activePage] || renderDashboard)(el);
+
+  // Inject quick sub-tab switcher bar at top of multi-page hubs for 1-click navigation
+  const siblings = MENU_ITEMS.filter((m) => m.section === meta.section && canAccessPage(m));
+  if (siblings.length > 1 && el) {
+    const subBar = document.createElement('div');
+    subBar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:6px;background:#fff;border:1px solid #eef0f6;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,0.03);';
+    subBar.innerHTML = siblings.map((sItem) => {
+      const isAct = sItem.id === state.activePage;
+      const lbl = (sItem.id === 'auri-ai' && state.settings?.auri_assistant_name) ? esc(state.settings.auri_assistant_name) : esc(sItem.label);
+      return `<button type="button" onclick="navigate('${sItem.id}')" style="display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9px;border:none;cursor:pointer;font-size:11.5px;font-weight:800;transition:all .15s;background:${isAct ? 'linear-gradient(135deg,#7c3aed,#6366f1)' : 'transparent'};color:${isAct ? '#fff' : '#64748b'};box-shadow:${isAct ? '0 3px 10px rgba(124,58,237,0.25)' : 'none'};"><span>${sItem.icon}</span><span>${lbl}</span></button>`;
+    }).join('');
+    el.insertBefore(subBar, el.firstChild);
+  }
 }
 
 // -------------------- Bootstrap Session --------------------

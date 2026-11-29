@@ -60,7 +60,7 @@ function _initAuriDraft(forceReset = false) {
     if (dbReady) _auriHydratedFromDb = true;
     _auriDraft = {
       auri_enabled: Boolean(s.auri_enabled),
-      auri_assistant_name: s.auri_assistant_name || 'AI',
+      auri_assistant_name: s.auri_assistant_name || 'Ai',
       auri_api_key: resolvedKey,
       auri_new_key_input: _auriDraft?.auri_new_key_input || '',
       auri_model: (s.auri_model && !/native-audio|1\.5|2\.0|2\.5|live/i.test(s.auri_model)) ? s.auri_model : 'gemini-3.8-flash',
@@ -86,7 +86,7 @@ function renderAuriAiPage(el) {
   }
 
   const d = _initAuriDraft(false);
-  const botName = (d.auri_assistant_name || 'AI').trim();
+  const botName = (d.auri_assistant_name || 'Ai').trim();
 
   document.getElementById('topIcon').innerHTML = SZ_SVG.mic;
   document.getElementById('topTitle').textContent = botName.toUpperCase();
@@ -395,7 +395,7 @@ async function saveAuriConfiguration() {
   const payload = {
     id: 1,
     auri_enabled: Boolean(d.auri_enabled),
-    auri_assistant_name: (d.auri_assistant_name || 'AI').trim(),
+    auri_assistant_name: (d.auri_assistant_name || 'Ai').trim(),
     auri_api_key: finalKey,
     auri_model: d.auri_model || 'gemini-3.8-flash',
     auri_voice: d.auri_voice || 'Charon',
@@ -429,7 +429,7 @@ async function saveAuriConfiguration() {
 // ==================== TEST VOICE PREVIEW ====================
 function testAuriVoicePreview() {
   const d = _initAuriDraft(false);
-  const botName = (d.auri_assistant_name || 'AI').trim();
+  const botName = (d.auri_assistant_name || 'Ai').trim();
   const owner = (d.auri_owner_name || 'Admin').trim();
   const pendingDeps = (state.deposits || []).filter((x) => String(x.status || '').toLowerCase() === 'pending').length;
   const pendingWds = (state.withdrawals || []).filter((x) => String(x.status || '').toLowerCase() === 'pending').length;
@@ -478,7 +478,7 @@ function _auriSpeakText(text, voicePref = 'Charon', rate = 1.0, onDoneCallback =
 
 // ==================== TOPBAR LIVE VOICE COPILOT PILL ====================
 function renderAuriTopbarPill() {
-  const botName = (state.settings?.auri_assistant_name || 'AI').trim();
+  const botName = (state.settings?.auri_assistant_name || 'Ai').trim();
   const active = _auriSessionActive || _auriAwaitingConfirm;
   const label = _auriAwaitingConfirm
     ? 'Say Confirm / Cancel'
@@ -511,7 +511,7 @@ function renderAuriTopbarPill() {
 function _updateAuriPillUi() {
   const btn = document.getElementById('auriTopbarPillBtn');
   if (!btn) return;
-  const botName = (state.settings?.auri_assistant_name || 'AI').trim();
+  const botName = (state.settings?.auri_assistant_name || 'Ai').trim();
   const active = _auriSessionActive || _auriAwaitingConfirm;
   const label = _auriAwaitingConfirm
     ? 'Say Confirm / Cancel'
@@ -774,7 +774,7 @@ const AURI_GEMINI_TOOLS = [
 // ==================== HANDS-FREE VOICE CONFIRMATION ENGINE ====================
 function _triggerAuriVoiceConfirmation(actionPlan) {
   const s = state.settings || {};
-  const botName = (s.auri_assistant_name || 'AI').trim();
+  const botName = (s.auri_assistant_name || 'Ai').trim();
   _auriPendingAction = actionPlan;
   _auriAwaitingConfirm = true;
   _updateAuriPillUi();
@@ -1310,7 +1310,7 @@ function _renderAuriFloatingHud() {
     return;
   }
 
-  const botName = (state.settings?.auri_assistant_name || 'AI').trim();
+  const botName = (state.settings?.auri_assistant_name || 'Ai').trim();
   if (!hud) {
     hud = document.createElement('div');
     hud.id = 'auriLiveHud';
@@ -1412,7 +1412,7 @@ function stopAuriVoiceSession() {
 
 async function startAuriVoiceSession() {
   const s = state.settings || {};
-  const botName = (s.auri_assistant_name || 'AI').trim();
+  const botName = (s.auri_assistant_name || 'Ai').trim();
   const liveKey = (s.auri_api_key || _getBackupAuriKey() || '').trim();
   if (!state.isSuperAdmin || !s.auri_enabled || !liveKey) {
     return showToast('Activate the Voice Assistant with a valid Gemini API key first.', 'err');
@@ -1680,7 +1680,7 @@ async function _handleAuriSpokenInput(userQuestion) {
   const apiKey = (s.auri_api_key || _getBackupAuriKey() || '').trim();
   if (!apiKey) return;
 
-  const botName = (s.auri_assistant_name || 'AI').trim();
+  const botName = (s.auri_assistant_name || 'Ai').trim();
   const owner = s.auri_owner_name || 'Admin';
   const voiceName = s.auri_voice || 'Charon';
   const voiceSpeed = s.auri_voice_speed || 1.0;
