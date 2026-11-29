@@ -1,176 +1,1020 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>ScrimZone — eSports Tournament Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg-app: #0f172a;
-      --bg-card: #1e293b;
-      --border: #334155;
-      --border-subtle: #263244;
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --purple-start: #7c3aed;
-      --purple-end: #6d28d9;
+      --bg-outer: #09090d;
+      --bg-app: #121218;
+      --bg-surface: #1b1b24;
+      --bg-elevated: #242430;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --text-primary: #ffffff;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
       --orange-start: #f97316;
       --orange-end: #ea580c;
+      --purple-start: #8b5cf6;
+      --purple-end: #6d28d9;
       --gold: #fbbf24;
       --green: #10b981;
       --red: #ef4444;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg-app); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
-    header { background: rgba(15,23,42,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 12px 16px; position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; }
-    .brand { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 900; background: linear-gradient(135deg, var(--orange-start), var(--purple-start)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .header-right { display: flex; align-items: center; gap: 10px; }
-    .coin-pill { background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.3); padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 5px; cursor: pointer; }
-    .coin-badge { width: 16px; height: 16px; border-radius: 50%; background: var(--gold); color: #000; font-size: 10px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; }
-    .bell-btn { position: relative; background: var(--bg-card); border: 1px solid var(--border); width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-main); cursor: pointer; }
-    .notif-dot { position: absolute; top: -4px; right: -4px; background: var(--red); color: #fff; font-size: 9px; font-weight: 900; padding: 1px 5px; border-radius: 999px; display: none; }
-    .notif-dot.visible { display: inline-block; }
-    .match-id-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; background: rgba(124,58,237,0.15); color: #c4b5fd; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(124,58,237,0.3); cursor: pointer; }
-    .match-id-pill:active { transform: scale(0.95); }
-    main { flex: 1; padding: 16px; max-width: 600px; width: 100%; margin: 0 auto; overflow-y: auto; padding-bottom: 80px; }
-    nav.bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(15,23,42,0.95); backdrop-filter: blur(8px); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px; z-index: 50; max-width: 600px; margin: 0 auto; }
-    .nav-item { background: none; border: none; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; cursor: pointer; padding: 4px; border-radius: 8px; transition: all 0.15s; }
-    .nav-item.active { color: #c4b5fd; background: rgba(124,58,237,0.12); }
-    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-    .btn-primary { background: linear-gradient(135deg, var(--purple-start), var(--purple-end)); color: #fff; border: none; padding: 10px 16px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; text-transform: uppercase; letter-spacing: 0.3px; width: 100%; box-shadow: 0 4px 12px rgba(124,58,237,0.25); }
-    .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text-main); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
-    .text-xs { font-size: 11px; }
-    .text-muted { color: var(--text-muted); }
-    .text-gold { color: var(--gold); }
-    .text-green { color: var(--green); }
-    .font-bold { font-weight: 800; }
-    .font-black { font-weight: 900; }
-    .mt-6 { margin-top: 6px; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-outer);
+      color: var(--text-primary);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .app-frame {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100vh;
+      background-color: var(--bg-app);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.85);
+    }
+
+    /* TOP HEADER */
+    .top-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 62px;
+      padding: 0 16px;
+      background: rgba(18, 18, 24, 0.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--orange-start), var(--purple-start));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-text-wrap { min-width: 0; }
+    .brand-sub { font-size: 10px; color: var(--text-secondary); font-weight: 500; line-height: 1.1; }
+    .brand-name {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .icon-btn:active { transform: scale(0.94); }
+    .notif-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--orange-start);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 900;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 0 2px var(--bg-surface);
+    }
+    .notif-dot.visible { display: inline-flex; }
+    .match-id-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(139, 92, 246, 0.18);
+      color: #ddd6fe;
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      cursor: pointer;
+    }
+    .match-id-pill:active { transform: scale(0.95); border-color: var(--orange-start); }
+
+    .coin-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px 6px 8px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(249, 115, 22, 0.16));
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      cursor: pointer;
+      font-weight: 800;
+      font-size: 13px;
+      color: var(--gold);
+      transition: transform 0.15s ease;
+    }
+    .coin-pill:active { transform: scale(0.95); }
+
+    .coin-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #fde68a, #f59e0b 65%, #b45309);
+      color: #451a03;
+      font-size: 11px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+    .coin-badge-sm { width: 16px; height: 16px; font-size: 9.5px; }
+
+    /* MAIN SCROLL CONTENT */
+    .main-content {
+      flex: 1;
+      padding: 14px 16px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* BANNER CAROUSEL */
+    .carousel-wrap {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+    .carousel-track {
+      display: flex;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .banner-slide {
+      min-width: 100%;
+      height: 158px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      background-size: cover;
+      background-position: center;
+    }
+    .banner-tag {
+      align-self: flex-start;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .banner-title { font-size: 19px; font-weight: 900; line-height: 1.15; max-width: 82%; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+    .banner-sub { font-size: 12px; color: rgba(255, 255, 255, 0.88); font-weight: 500; margin-top: 3px; }
+    .carousel-dots {
+      position: absolute;
+      bottom: 10px;
+      right: 14px;
+      display: flex;
+      gap: 5px;
+    }
+    .c-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.38);
+      transition: all 0.25s ease;
+    }
+    .c-dot.active { width: 18px; background: #fff; }
+
+    /* SECTION HEADERS */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .section-title { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
+    .section-hint { font-size: 11px; color: var(--text-secondary); font-weight: 600; }
+
+    /* MY CONTEST GRID */
+    .contest-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .contest-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+    .contest-card:active { transform: scale(0.96); }
+    .contest-card:hover { border-color: rgba(249, 115, 22, 0.45); }
+    .contest-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ic-upcoming { background: rgba(249, 115, 22, 0.16); color: var(--orange-start); }
+    .ic-ongoing { background: rgba(16, 185, 129, 0.16); color: var(--green); }
+    .ic-completed { background: rgba(139, 92, 246, 0.18); color: #a78bfa; }
+    .contest-label { font-size: 12px; font-weight: 700; color: var(--text-primary); }
+    .contest-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ESPORT GAMES GRID */
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .game-card {
+      border-radius: 18px;
+      padding: 14px;
+      min-height: 138px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      transition: transform 0.16s ease;
+    }
+    .game-card:active { transform: scale(0.96); }
+    .game-card::after {
+      content: '';
+      position: absolute;
+      right: -18px;
+      bottom: -18px;
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+      pointer-events: none;
+    }
+    .game-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; z-index: 1; }
+    .game-tag {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      color: #fff;
+    }
+    .game-icon-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .game-bottom { z-index: 1; }
+    .game-title { font-size: 14px; font-weight: 800; line-height: 1.2; margin-bottom: 4px; }
+    .game-count { font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.85); }
+
+    /* PROMO CTA BANNER */
+    .promo-banner {
+      border-radius: 18px;
+      padding: 16px;
+      background: linear-gradient(135deg, #2e1065, #5b21b6 55%, #ea580c);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+    }
+    .promo-banner h4 { font-size: 14px; font-weight: 800; margin-bottom: 3px; }
+    .promo-banner p { font-size: 11.5px; color: rgba(255, 255, 255, 0.85); }
+
+    /* GENERIC CARDS & LIST ITEMS */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.35);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-purple {
+      background: linear-gradient(135deg, var(--purple-start), var(--purple-end));
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-ghost {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 11px;
+      padding: 9px 13px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* SEGMENTED TABS */
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      background: var(--bg-surface);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+    }
+    .seg-tabs-3 { grid-template-columns: repeat(3, 1fr); }
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      padding: 9px 8px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .seg-btn.active {
+      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35);
+    }
+
+    /* TOURNAMENT MATCH CARD */
+    .match-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .match-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--bg-elevated);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .match-meta-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-elevated);
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+    }
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--orange-start), var(--gold));
+    }
+
+    /* CUSTOM ROOM SLOT PICKER MODAL */
+    .slot-step-summary {
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .slot-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .slot-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    .legend-free { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.25); }
+    .legend-sel { background: linear-gradient(135deg, var(--orange-start), var(--orange-end)); }
+    .legend-mine { background: rgba(16, 185, 129, 0.25); border: 1px solid rgba(16, 185, 129, 0.65); }
+    .legend-booked { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    .slot-scroll-box {
+      max-height: 290px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .solo-slot-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .seat-btn {
+      border-radius: 10px;
+      padding: 9px 4px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--bg-app);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .seat-btn:active:not(:disabled) { transform: scale(0.94); }
+    .seat-btn.selected {
+      background: linear-gradient(135deg, var(--orange-start), var(--orange-end));
+      border-color: #fdba74;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.4);
+    }
+    .seat-btn.mine {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.55);
+      color: #6ee7b7;
+      cursor: not-allowed;
+    }
+    .seat-btn.booked {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+      opacity: 0.72;
+      cursor: not-allowed;
+    }
+    .seat-sub { font-size: 9px; font-weight: 700; opacity: 0.88; }
+
+    .team-slot-list { display: flex; flex-direction: column; gap: 8px; }
+    .team-row {
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .team-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--text-secondary);
+      min-width: 60px;
+    }
+    .team-pos-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      flex: 1;
+    }
+    .team-pos-grid.duo { grid-template-columns: repeat(2, 1fr); }
+    .team-pos-grid .seat-btn { padding: 7px 4px; font-size: 11px; }
+
+    .slot-player-list { display: flex; flex-direction: column; gap: 6px; }
+    .slot-player-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 11.5px;
+    }
+    .slot-confirmed-pill {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      flex-shrink: 0;
+    }
+    .slot-player-name {
+      font-weight: 700;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* EARN / REFER CARD */
+    .refer-hero {
+      border-radius: 20px;
+      padding: 20px 16px;
+      background: linear-gradient(145deg, #3b0764, #6d28d9 60%, #1e1b4b);
+      border: 1px solid rgba(167, 139, 250, 0.3);
+      text-align: center;
+    }
+    .promo-box {
+      margin: 14px 0;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px dashed rgba(251, 191, 36, 0.6);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .promo-code { font-size: 18px; font-weight: 900; letter-spacing: 2px; color: var(--gold); }
+
+    /* WALLET & PROFILE */
+    .wallet-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .wallet-box {
+      background: var(--bg-elevated);
+      border-radius: 14px;
+      padding: 12px 8px;
+      text-align: center;
+      border: 1px solid var(--border-subtle);
+    }
+    .menu-list { display: flex; flex-direction: column; gap: 8px; }
+    .menu-row {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .menu-row-left { display: flex; align-items: center; gap: 11px; font-size: 13.5px; font-weight: 600; }
+
+    /* STATUS PILLS */
+    .status-pill {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .st-pending { background: rgba(251, 191, 36, 0.16); color: var(--gold); }
+    .st-approved, .st-success { background: rgba(16, 185, 129, 0.16); color: var(--green); }
+    .st-rejected, .st-failed { background: rgba(239, 68, 68, 0.16); color: var(--red); }
+
+    /* BOTTOM NAVIGATION */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      width: 100%;
+      max-width: 480px;
+      height: 68px;
+      background: rgba(18, 18, 24, 0.95);
+      backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 40;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .nav-item {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    .nav-item.active { color: var(--orange-start); }
+
+    /* FULL-SCREEN OVERLAY & BOTTOM-SHEET MODAL */
+    .overlay-view {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: var(--bg-app);
+      max-width: 480px;
+      margin: 0 auto;
+      display: none;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .overlay-view.open { display: flex; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 480px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 18px 16px 28px;
+      animation: slideUp 0.22s ease-out;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(35px); opacity: 0.4; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .form-input {
+      width: 100%;
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 11px 13px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .form-input:focus { border-color: var(--orange-start); }
+
+    /* TOAST */
+    .toast-wrap {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      width: calc(100% - 32px);
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--bg-elevated);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toast-success { border-color: rgba(16, 185, 129, 0.5); color: #6ee7b7; }
+    .toast-error { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .toast-info { border-color: rgba(251, 191, 36, 0.5); color: #fde68a; }
+
+    .room-cred-box {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--green);
+      background: rgba(16, 185, 129, 0.14);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
     .flex-between { display: flex; align-items: center; justify-content: space-between; }
     .flex-center { display: flex; align-items: center; justify-content: center; }
     .gap-6 { gap: 6px; }
     .gap-8 { gap: 8px; }
     .gap-10 { gap: 10px; }
+    .mt-6 { margin-top: 6px; }
+    .mt-10 { margin-top: 10px; }
+    .mt-14 { margin-top: 14px; }
     .w-full { width: 100%; }
-    .live-pill { background: rgba(16,185,129,0.15); color: var(--green); border: 1px solid rgba(16,185,129,0.3); font-size: 9.5px; font-weight: 900; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; }
-    .chip { background: rgba(255,255,255,0.06); border: 1px solid var(--border-subtle); padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; color: var(--text-muted); }
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); z-index: 100; display: none; align-items: flex-end; justify-content: center; }
-    .modal-overlay.open { display: flex; }
-    .modal-card { background: var(--bg-card); border: 1px solid var(--border); border-top-left-radius: 20px; border-top-right-radius: 20px; width: 100%; max-width: 600px; max-height: 85vh; overflow-y: auto; padding: 20px; animation: slideUp 0.2s ease; }
-    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-    .form-input { background: var(--bg-app); border: 1px solid var(--border); color: var(--text-main); padding: 10px 12px; border-radius: 10px; font-size: 12.5px; width: 100%; outline: none; }
-    .form-input:focus { border-color: var(--purple-start); }
-    .toast-wrap { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; gap: 8px; width: 90%; max-width: 400px; pointer-events: none; }
-    .toast { background: #1e293b; color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 12px; font-weight: 800; border: 1px solid var(--border); box-shadow: 0 10px 25px rgba(0,0,0,0.4); pointer-events: auto; display: flex; align-items: center; gap: 8px; animation: fadeInOut 2.8s ease forwards; }
-    .toast-success { border-color: rgba(16,185,129,0.4); background: #064e3b; color: #d1fae5; }
-    .toast-error { border-color: rgba(239,68,68,0.4); background: #7f1d1d; color: #fee2e2; }
-    @keyframes fadeInOut { 0% { opacity: 0; transform: translateY(-10px); } 15% { opacity: 1; transform: translateY(0); } 85% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-10px); } }
-    .game-hero-card { border-radius: 14px; padding: 18px; margin-bottom: 12px; border: 1px solid; cursor: pointer; transition: transform 0.15s; }
-    .game-hero-card:active { transform: scale(0.98); }
-    .match-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .match-stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: rgba(0,0,0,0.2); border-radius: 10px; padding: 10px; text-align: center; }
-    .match-meta-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .slot-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 260px; overflow-y: auto; padding: 4px; }
-    .slot-btn { background: var(--bg-app); border: 1px solid var(--border); border-radius: 8px; padding: 10px 4px; text-align: center; font-size: 11.5px; font-weight: 800; color: var(--text-main); cursor: pointer; }
-    .slot-btn.booked { background: #334155; color: #64748b; border-color: #334155; cursor: not-allowed; text-decoration: line-through; }
-    .slot-btn.selected { background: var(--purple-start); color: #fff; border-color: var(--purple-end); }
-    .room-cred-box { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-    .refer-hero { background: linear-gradient(135deg, #7c3aed, #4f46e5); border-radius: 16px; padding: 22px 16px; text-align: center; color: #fff; margin-bottom: 14px; }
-    .promo-box { background: rgba(0,0,0,0.25); border: 1px dashed rgba(255,255,255,0.3); border-radius: 12px; padding: 12px; display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+    .text-xs { font-size: 11px; }
+    .text-sm { font-size: 12.5px; }
+    .text-muted { color: var(--text-secondary); }
+    .text-gold { color: var(--gold); }
+    .text-green { color: var(--green); }
+    .text-red { color: var(--red); }
+    .font-bold { font-weight: 700; }
+    .font-black { font-weight: 900; }
   </style>
 </head>
 <body>
-
-  <header>
-    <div class="brand">
-      <span id="headerBrand">ScrimZone</span>
-    </div>
-    <div class="header-right">
-      <div class="coin-pill" onclick="openWalletModal()">
-        <span class="coin-badge">C</span>
-        <span id="headerCoinBal">0</span>
+  <div class="app-frame">
+    <!-- TOP HEADER -->
+    <header class="top-header">
+      <div class="brand-group">
+        <div class="brand-logo" id="brandBadge">SZ</div>
+        <div class="brand-text-wrap">
+          <div class="brand-sub" id="headerSub">Welcome to</div>
+          <div class="brand-name" id="headerBrand">ScrimZone</div>
+        </div>
       </div>
-      <button type="button" class="bell-btn" onclick="openNotificationsModal()" title="Notifications">
-        🔔
-        <span id="notifDot" class="notif-dot">0</span>
+
+      <div class="header-actions">
+        <button class="icon-btn" id="btnNotif" title="Notifications" onclick="openNotificationsModal()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="notif-dot" id="notifDot"></span>
+        </button>
+
+        <button class="coin-pill" id="btnWalletPill" onclick="openWalletModal()">
+          <span class="coin-badge">C</span>
+          <span id="headerCoins">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content" id="mainContent"></main>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" id="nav-home" onclick="switchTab('home')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Home</span>
       </button>
+
+      <button class="nav-item" id="nav-earn" onclick="switchTab('earn')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+        <span>Earn</span>
+      </button>
+
+      <button class="nav-item" id="nav-history" onclick="switchTab('history')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>History</span>
+      </button>
+
+      <button class="nav-item" id="nav-me" onclick="switchTab('me')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Me</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- FULLSCREEN GAME MATCHES OVERLAY -->
+  <div class="overlay-view" id="gameOverlay">
+    <div class="top-header">
+      <div class="brand-group">
+        <button class="icon-btn" onclick="closeOverlay()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div>
+          <div class="brand-sub" id="overlaySub">LIVE LOBBIES</div>
+          <div class="brand-name" id="overlayTitle">Matches</div>
+        </div>
+      </div>
+      <span class="live-pill">● LIVE SYNC</span>
     </div>
-  </header>
+    <div class="main-content" id="overlayBody" style="padding-bottom: 32px;"></div>
+  </div>
 
-  <main id="mainContent">
-    <!-- Dynamic View Loaded Here -->
-  </main>
-
-  <nav class="bottom-nav">
-    <button type="button" id="nav-home" class="nav-item active" onclick="switchTab('home')">
-      <span>🏠</span> Home
-    </button>
-    <button type="button" id="nav-earn" class="nav-item" onclick="switchTab('earn')">
-      <span>🎁</span> Earn
-    </button>
-    <button type="button" id="nav-history" class="nav-item" onclick="switchTab('history')">
-      <span>📜</span> History
-    </button>
-    <button type="button" id="nav-me" class="nav-item" onclick="switchTab('me')">
-      <span>👤</span> Profile
-    </button>
-  </nav>
-
-  <!-- Universal Modal -->
-  <div id="modalOverlay" class="modal-overlay" onclick="if(event.target===this)closeModal()">
-    <div class="modal-card">
-      <div class="flex-between" style="margin-bottom:14px;">
-        <span id="modalTitle" class="font-bold" style="font-size:15px;">Modal Title</span>
-        <button type="button" class="btn-ghost" style="padding:4px 8px;" onclick="closeModal()">✕</button>
+  <!-- MODAL SHEET -->
+  <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-sheet">
+      <div class="flex-between" style="margin-bottom: 12px;">
+        <h3 style="font-size: 16px; font-weight: 800;" id="modalTitle">Modal</h3>
+        <button class="icon-btn" style="width: 32px; height: 32px;" onclick="closeModal()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div id="modalBody"></div>
     </div>
   </div>
 
-  <div id="toastWrap" class="toast-wrap"></div>
+  <!-- TOAST CONTAINER -->
+  <div class="toast-wrap" id="toastWrap"></div>
 
   <script>
+    // =========================================================================
+    // 1. SUPABASE CONFIGURATION
+    // =========================================================================
     const SUPABASE_URL = 'https://ksxykgrgmbirxnokyekb.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_FcE2Dyv9aKaWZfemeAcEtg_Ua4iRKS5';
+
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
     const state = {
+      activeTab: 'home',
+      historyFilter: 'matches',
+      leaderboardTab: 'fulltime',
+      bannerIndex: 0,
+      bannerTimer: null,
+      realtimeStarted: false,
+      realtimeTimer: null,
+      openGameCardId: null,
+      openContestStatus: null,
+
       session: null,
       profile: null,
-      settings: { brand_name: 'ScrimZone', referral_bonus: 15, min_deposit: 10, min_withdrawal: 10, support_email: 'support@scrimzone.com' },
+      settings: {
+        brand_name: 'ScrimZone',
+        upi_id: '',
+        upi_qr_url: '',
+        min_deposit: 10,
+        min_withdrawal: 10,
+        referral_bonus: 15,
+        support_email: 'support@scrimzone.in',
+        support_hours: '9:00 AM — 11:00 PM',
+        telegram_url: '',
+        whatsapp_url: '',
+        about_text: '',
+        terms_text: '',
+        privacy_text: '',
+      },
       banners: [],
       gameCards: [],
       tournaments: [],
+      myEntries: [],
+      transactions: [],
+      deposits: [],
+      withdrawals: [],
       bonusTasks: [],
       claimedTaskIds: [],
       notifications: [],
       roomCredsMap: {},
       communityPosts: [],
-      myEntries: [],
-      transactions: [],
-      deposits: [],
-      withdrawals: [],
       supportTickets: [],
-      activeTab: 'home',
-      historyFilter: 'matches',
-      openGameCardId: null,
-      openContestStatus: null,
-      joinSelection: { tournamentId: null, step: 1, bookedSeats: [], mySeats: [], seats: [], names: {}, busy: false }
+
+      joinSelection: {
+        tournamentId: null,
+        step: 1,
+        bookedSeats: [],
+        mySeats: [],
+        seats: [],
+        names: {},
+        busy: false,
+      },
     };
 
-    const SVG = {
-      user: '<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>',
-      check: '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>'
-    };
-
+    // =========================================================================
+    // 3. UTILITIES & HELPERS
+    // =========================================================================
     function esc(str) {
-      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function getTotalCoins() {
       if (!state.profile) return 0;
-      return (Number(state.profile.deposited_coins) || 0) + (Number(state.profile.winning_coins) || 0) + (Number(state.profile.bonus_coins) || 0);
+      return (
+        (Number(state.profile.deposited_coins) || 0) +
+        (Number(state.profile.winning_coins) || 0) +
+        (Number(state.profile.bonus_coins) || 0)
+      );
     }
 
     function getMatchShortId(id) {
@@ -180,7 +1024,9 @@
     function getMatchAutoNum(tour) {
       if (!tour) return 0;
       if (tour.display_id != null && tour.display_id !== '') return Number(tour.display_id);
-      const sorted = [...(state.tournaments || [])].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+      const sorted = [...(state.tournaments || [])].sort(
+        (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0)
+      );
       const idx = sorted.findIndex((x) => String(x.id) === String(tour.id));
       return idx >= 0 ? idx + 1 : 0;
     }
@@ -218,74 +1064,134 @@
     function openMatchIssueTicket(matchId, matchTitle) {
       const tour = (state.tournaments || []).find((t) => String(t.id) === String(matchId));
       const tag = tour ? formatMatchIdTag(tour) : `#${getMatchShortId(matchId)}`;
-      openContactModal(`Issue in Match ${tag} (${matchTitle || tour?.title || 'Tournament'})`);
+      const prefillSubject = `Issue in Match ${tag} (${matchTitle || tour?.title || 'Tournament'})`;
+      openContactModal(prefillSubject);
     }
 
     function formatDateTime(iso) {
       if (!iso) return '';
-      return new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const d = new Date(iso);
+      return d.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
     }
 
     function showToast(msg, type = 'success') {
       const wrap = document.getElementById('toastWrap');
       const el = document.createElement('div');
-      el.className = `toast toast-${type === 'error' || type === 'err' ? 'error' : 'success'}`;
-      el.innerHTML = `${SVG.check}<span>${esc(msg)}</span>`;
+      el.className = `toast toast-${type}`;
+      el.innerHTML = `${type === 'success' ? SVG.check : ''}<span>${esc(msg)}</span>`;
       wrap.appendChild(el);
-      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 260); }, 2800);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
     }
 
     function copyText(text, successMsg) {
       if (!text) return;
-      navigator.clipboard?.writeText(text).then(() => showToast(successMsg || 'Copied!', 'success')).catch(() => showToast(text, 'info'));
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard
+          .writeText(text)
+          .then(() => showToast(successMsg || 'Copied!', 'success'))
+          .catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(successMsg || 'Copied!', 'success');
+      } catch {
+        showToast(text, 'info');
+      }
     }
 
     function openModal(title, html) {
       document.getElementById('modalTitle').textContent = title;
       document.getElementById('modalBody').innerHTML = html;
-      document.getElementById('modalOverlay').classList.add('open');
+      document.getElementById('modalBackdrop').classList.add('open');
     }
 
     function closeModal() {
-      document.getElementById('modalOverlay').classList.remove('open');
+      document.getElementById('modalBackdrop').classList.remove('open');
+      state.openContestStatus = null;
+    }
+
+    function openOverlay(sub, title, html) {
+      document.getElementById('overlaySub').textContent = sub;
+      document.getElementById('overlayTitle').textContent = title;
+      document.getElementById('overlayBody').innerHTML = html;
+      document.getElementById('gameOverlay').classList.add('open');
     }
 
     function closeOverlay() {
-      closeModal();
+      document.getElementById('gameOverlay').classList.remove('open');
+      state.openGameCardId = null;
     }
 
-    function requireLogin(hint) {
+    function requireLogin(actionLabel) {
       if (state.session && state.profile) {
-        if (state.profile.is_banned) { showToast('Account Banned. Contact support.', 'error'); return false; }
+        if (state.profile.is_banned) {
+          showToast('Account Banned. Contact support.', 'error');
+          return false;
+        }
         return true;
       }
-      openAuthModal('login', hint);
+      openAuthModal('login', actionLabel);
       return false;
     }
 
+    // Group user's tournament_entries by tournament_id
     function getMyJoinedMatchesGrouped() {
       const map = new Map();
       state.myEntries.forEach((e) => {
         if (!map.has(e.tournament_id)) {
           const t = state.tournaments.find((x) => x.id === e.tournament_id);
-          if (t) map.set(e.tournament_id, { tournament: t, entries: [], totalFee: 0, totalWon: 0 });
+          if (t) {
+            map.set(e.tournament_id, {
+              tournament: t,
+              entries: [],
+              totalFee: 0,
+              totalWon: 0,
+            });
+          }
         }
         const item = map.get(e.tournament_id);
         if (item) {
           item.entries.push(e);
           item.totalFee += Number(e.entry_fee_paid) || 0;
-          item.totalWon += (Number(e.kills) || 0) * (Number(item.tournament.per_kill) || 0) + (Number(e.extra_amount) || 0);
+          item.totalWon +=
+            (Number(e.kills) || 0) * (Number(item.tournament.per_kill) || 0) +
+            (Number(e.extra_amount) || 0);
         }
       });
-      return Array.from(map.values()).sort((a, b) => new Date(b.tournament.created_at || 0) - new Date(a.tournament.created_at || 0));
+      return Array.from(map.values()).sort(
+        (a, b) => new Date(b.tournament.created_at || 0) - new Date(a.tournament.created_at || 0)
+      );
     }
 
+    // Match tournaments to game card (using game_card_id or fallback to first card of same game_type)
     function getTournamentsForGameCard(card) {
       const firstCardByType = new Map();
       state.gameCards.forEach((c) => {
         const gt = String(c.game_type || '').toUpperCase();
         if (!firstCardByType.has(gt)) firstCardByType.set(gt, c.id);
       });
+
       return state.tournaments.filter((t) => {
         if (t.status === 'Cancelled' || t.status === 'Completed') return false;
         if (t.game_card_id) return t.game_card_id === card.id;
@@ -294,10 +1200,20 @@
       });
     }
 
+    // =========================================================================
+    // 4. SUPABASE DATA SYNC & REALTIME ENGINE
+    // =========================================================================
     async function syncAllData() {
       try {
         const publicTourCols = 'id,display_id,title,game_card_id,game_mode_id,game_type,mode,map,perspective,entry_fee,per_kill,prize_pool,total_slots,filled_slots,match_time_label,match_date,match_time,status,banner_url,rules,prize_distribution,show_room_password,is_locked,cancel_reason,created_at';
-        const [settingsRes, bannersRes, cardsRes, toursRes, tasksRes, commRes] = await Promise.all([
+        const [
+          settingsRes,
+          bannersRes,
+          cardsRes,
+          toursRes,
+          tasksRes,
+          commRes,
+        ] = await Promise.all([
           sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
           sb.from('banners').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
           sb.from('game_cards').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
@@ -333,11 +1249,14 @@
             roomCredsRes.data.forEach((rc) => { rcMap[String(rc.tournament_id)] = rc; });
           }
           state.roomCredsMap = rcMap;
-          state.notifications = (notifRes.data || []).filter((n) => !n.user_id || String(n.user_id) === String(uid));
+          state.notifications = (notifRes.data || []).filter(
+            (n) => !n.user_id || String(n.user_id) === String(uid)
+          );
 
           state.profile = profRes.data || null;
           state.myEntries = entriesRes.data || [];
 
+          // Merge wallet_transactions (primary ledger) + any legacy transactions rows seamlessly
           const wRows = (wTxRes.data || []).map((t) => {
             const amt = Number(t.amount) || 0;
             const tType = String(t.type || '').toLowerCase();
@@ -353,12 +1272,16 @@
             };
           });
           const seenIds = new Set(wRows.map((x) => String(x.id)));
-          const lRows = (legacyTxRes.data || []).filter((x) => !seenIds.has(String(x.id))).map((t) => ({
-            ...t,
-            remark: t.remark || t.reason || '',
-            ref_code: t.display_id != null && t.display_id !== '' ? String(t.display_id) : (t.ref_code || getMatchShortId(t.id)),
-          }));
-          state.transactions = [...wRows, ...lRows].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+          const lRows = (legacyTxRes.data || [])
+            .filter((x) => !seenIds.has(String(x.id)))
+            .map((t) => ({
+              ...t,
+              remark: t.remark || t.reason || '',
+              ref_code: t.display_id != null && t.display_id !== '' ? String(t.display_id) : (t.ref_code || getMatchShortId(t.id)),
+            }));
+          state.transactions = [...wRows, ...lRows].sort(
+            (a, b) => new Date(b.created_at) - new Date(a.created_at)
+          );
 
           state.deposits = depRes.data || [];
           state.withdrawals = wdRes.data || [];
@@ -377,7 +1300,6 @@
         }
 
         renderCurrentView();
-        syncHeaderUI();
       } catch (err) {
         console.error('Sync error:', err);
       }
@@ -391,11 +1313,17 @@
     function setupRealtime() {
       if (state.realtimeStarted) return;
       state.realtimeStarted = true;
+
       sb.channel('scrimzone-user-realtime')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tournaments' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_entries' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'banners' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'game_cards' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_transactions' }, scheduleRealtimeSync)
         .subscribe();
     }
 
@@ -403,108 +1331,452 @@
       const brand = state.settings.brand_name || 'ScrimZone';
       document.title = `${brand} — eSports Tournament Platform`;
       document.getElementById('headerBrand').textContent = brand;
-      document.getElementById('headerCoinBal').textContent = getTotalCoins();
+      document.getElementById('headerSub').textContent = state.profile
+        ? `Hi, ${state.profile.in_game_name || state.profile.full_name || 'Player'}`
+        : 'Welcome to';
+
       const dot = document.getElementById('notifDot');
       if (dot) {
         const unread = getUnreadNotifCount();
         dot.textContent = unread > 9 ? '9+' : String(unread);
         dot.classList.toggle('visible', unread > 0);
       }
+
+      const initials = brand
+        .split(/\s+/)
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      document.getElementById('brandBadge').textContent = initials || 'SZ';
+      document.getElementById('headerCoins').textContent = getTotalCoins();
     }
 
     function renderCurrentView() {
-      const tab = state.activeTab;
-      ['home', 'earn', 'history', 'me'].forEach((t) => {
-        const el = document.getElementById(`nav-${t}`);
-        if (el) el.classList.toggle('active', t === tab);
-      });
+      syncHeaderUI();
+      if (state.activeTab === 'home') renderHome();
+      else if (state.activeTab === 'earn') renderEarn();
+      else if (state.activeTab === 'history') renderHistory();
+      else if (state.activeTab === 'me') renderMe();
 
-      if (tab === 'home') renderHome();
-      else if (tab === 'earn') renderEarn();
-      else if (tab === 'history') renderHistory();
-      else if (tab === 'me') renderMe();
-
-      if (state.openGameCardId) openGameMatches(state.openGameCardId, true);
-      if (state.openContestStatus) openContestModal(state.openContestStatus);
+      if (state.openGameCardId) {
+        openGameMatches(state.openGameCardId, true);
+      }
+      if (state.openContestStatus) {
+        openContestModal(state.openContestStatus);
+      }
     }
 
     function switchTab(tab) {
       closeOverlay();
       state.activeTab = tab;
+      clearInterval(state.bannerTimer);
+
+      ['home', 'earn', 'history', 'me'].forEach((t) => {
+        const el = document.getElementById(`nav-${t}`);
+        if (el) el.classList.toggle('active', t === tab);
+      });
+
       document.getElementById('mainContent').scrollTop = 0;
       renderCurrentView();
     }
 
-    // --- VIEWS ---
+    // =========================================================================
+    // 5. AUTHENTICATION (SIGN UP, LOGIN, LOGOUT)
+    // =========================================================================
+    function openAuthModal(mode = 'login', hint = '') {
+      const isLogin = mode === 'login';
+      openModal(isLogin ? 'Login to ScrimZone' : 'Create ScrimZone Account', `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          ${hint ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);padding:8px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.3);">${esc(hint)}</div>` : ''}
+          <div class="seg-tabs">
+            <button class="seg-btn ${isLogin ? 'active' : ''}" onclick="openAuthModal('login', '${esc(hint)}')">Sign In</button>
+            <button class="seg-btn ${!isLogin ? 'active' : ''}" onclick="openAuthModal('signup', '${esc(hint)}')">Create Account</button>
+          </div>
+
+          ${!isLogin ? `
+            <div>
+              <label class="text-xs font-bold text-muted">FULL NAME</label>
+              <input id="authFullName" class="form-input" placeholder="e.g. Aarav Sharma" />
+            </div>
+            <div>
+              <label class="text-xs font-bold text-muted">IN-GAME NAME (IGN)</label>
+              <input id="authIgn" class="form-input" placeholder="e.g. INDxAarav" />
+            </div>` : ''}
+
+          <div>
+            <label class="text-xs font-bold text-muted">EMAIL ADDRESS</label>
+            <input id="authEmail" type="email" class="form-input" placeholder="player@example.com" />
+          </div>
+
+          <div>
+            <label class="text-xs font-bold text-muted">PASSWORD</label>
+            <input id="authPass" type="password" class="form-input" placeholder="Minimum 6 characters" />
+          </div>
+
+          ${!isLogin ? `
+            <div>
+              <label class="text-xs font-bold text-muted">REFERRAL PROMO CODE (OPTIONAL)</label>
+              <input id="authRef" class="form-input" style="text-transform:uppercase;" placeholder="e.g. SZ48K9M2" />
+            </div>` : ''}
+
+          <button id="authSubmitBtn" class="btn-primary w-full" onclick="submitAuth('${mode}')">
+            ${isLogin ? 'Sign In Now' : 'Create Account & Get PlayCoins'}
+          </button>
+        </div>
+      `);
+    }
+
+    async function submitAuth(mode) {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPass').value;
+      const btn = document.getElementById('authSubmitBtn');
+
+      if (!email || password.length < 6) {
+        return showToast('Enter a valid email and password (6+ chars).', 'error');
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Please wait...';
+
+      if (mode === 'login') {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+          btn.disabled = false;
+          btn.textContent = 'Sign In Now';
+          return showToast(error.message, 'error');
+        }
+        state.session = data.session;
+        closeModal();
+        showToast('Welcome back to ScrimZone!', 'success');
+        await syncAllData();
+      } else {
+        const fullName = document.getElementById('authFullName').value.trim();
+        const ign = document.getElementById('authIgn').value.trim();
+        const refCode = document.getElementById('authRef').value.trim().toUpperCase();
+
+        if (!fullName || !ign) {
+          btn.disabled = false;
+          btn.textContent = 'Create Account & Get PlayCoins';
+          return showToast('Please enter Full Name and In-Game Name.', 'error');
+        }
+        if (/^\d+$/.test(ign)) {
+          btn.disabled = false;
+          btn.textContent = 'Create Account & Get PlayCoins';
+          return showToast('Please enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
+        }
+
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: fullName,
+              in_game_name: ign,
+              referred_by_code: refCode,
+            },
+          },
+        });
+
+        if (error) {
+          btn.disabled = false;
+          btn.textContent = 'Create Account & Get PlayCoins';
+          return showToast(error.message, 'error');
+        }
+
+        if (data.session) {
+          state.session = data.session;
+          closeModal();
+          showToast('Account created! Welcome to ScrimZone.', 'success');
+          await syncAllData();
+        } else {
+          closeModal();
+          showToast('Account created! Please check your email to confirm, then login.', 'info');
+        }
+      }
+    }
+
+    async function logoutUser() {
+      await sb.auth.signOut();
+      state.session = null;
+      state.profile = null;
+      state.notifications = [];
+      state.roomCredsMap = {};
+      state.myEntries = [];
+      state.transactions = [];
+      state.deposits = [];
+      state.withdrawals = [];
+      state.claimedTaskIds = [];
+      state.supportTickets = [];
+      state.openGameCardId = null;
+      state.openContestStatus = null;
+      try { localStorage.removeItem('sz_seen_notif_guest'); } catch {}
+      closeOverlay();
+      closeModal();
+      showToast('Logged out successfully.', 'info');
+      await syncAllData();
+    }
+
+    function openChangePasswordModal() {
+      if (!requireLogin('Login to change your password.')) return;
+      openModal('Change Password', `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <p class="text-xs text-muted">Protected with rate-limiting (max 5 attempts per 15 mins).</p>
+          <div>
+            <label class="text-xs font-bold text-muted">CURRENT PASSWORD</label>
+            <input id="cpCurrent" type="password" class="form-input" placeholder="Enter current password" />
+          </div>
+          <div>
+            <label class="text-xs font-bold text-muted">NEW PASSWORD (MIN 8 CHARS)</label>
+            <input id="cpNew" type="password" class="form-input" placeholder="Enter strong new password" />
+          </div>
+          <button id="cpBtn" class="btn-primary w-full" onclick="submitChangePassword()">Update Password</button>
+        </div>
+      `);
+    }
+
+    async function submitChangePassword() {
+      const current_password = document.getElementById('cpCurrent').value;
+      const new_password = document.getElementById('cpNew').value;
+      const btn = document.getElementById('cpBtn');
+      if (!current_password || new_password.length < 8) {
+        return showToast('Enter current password and a new password (min 8 chars).', 'error');
+      }
+      btn.disabled = true;
+      btn.textContent = 'Updating...';
+      try {
+        const res = await fetch('/api/activity', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${state.session.access_token}`,
+          },
+          body: JSON.stringify({ current_password, new_password }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          btn.disabled = false;
+          btn.textContent = 'Update Password';
+          return showToast(data.error || 'Failed to update password.', 'error');
+        }
+        closeModal();
+        showToast('Password updated! Please sign in with your new password.', 'success');
+        await logoutUser();
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = 'Update Password';
+        showToast('Network error updating password.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 6. SVG ICONS MAP
+    // =========================================================================
+    const SVG = {
+      upcoming: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+      ongoing: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>`,
+      completed: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+      crosshair: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>`,
+      flame: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
+      swords: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></svg>`,
+      shield: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+      target: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`,
+      gift: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>`,
+      user: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+      check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="20 6 9 17 4 12"/></svg>`,
+      chevron: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>`,
+    };
+
+    // =========================================================================
+    // 7. HOME TAB RENDERER
+    // =========================================================================
     function renderHome() {
+      clearInterval(state.bannerTimer);
       const grouped = getMyJoinedMatchesGrouped();
       const upcomingCount = grouped.filter((g) => g.tournament.status === 'Upcoming').length;
       const ongoingCount = grouped.filter((g) => g.tournament.status === 'Ongoing').length;
       const completedCount = grouped.filter((g) => g.tournament.status === 'Completed').length;
 
-      const html = `
-        ${state.banners.length > 0 ? `
-          <div style="margin-bottom:14px;border-radius:14px;overflow:hidden;">
-            <img src="${esc(state.banners[0].image_url)}" alt="Banner" style="width:100%;max-height:160px;object-fit:cover;display:block;" />
-          </div>` : ''}
-
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;">
-          <div class="card" style="text-align:center;padding:10px;cursor:pointer;margin-bottom:0;" onclick="openContestModal('Upcoming')">
-            <div class="text-xs text-muted">UPCOMING</div>
-            <div class="font-black text-gold" style="font-size:16px;margin-top:4px;">${upcomingCount}</div>
-          </div>
-          <div class="card" style="text-align:center;padding:10px;cursor:pointer;margin-bottom:0;" onclick="openContestModal('Ongoing')">
-            <div class="text-xs text-muted">ONGOING</div>
-            <div class="font-black text-green" style="font-size:16px;margin-top:4px;">${ongoingCount}</div>
-          </div>
-          <div class="card" style="text-align:center;padding:10px;cursor:pointer;margin-bottom:0;" onclick="openContestModal('Completed')">
-            <div class="text-xs text-muted">COMPLETED</div>
-            <div class="font-black" style="font-size:16px;margin-top:4px;color:#c4b5fd;">${completedCount}</div>
-          </div>
-        </div>
-
-        <div style="font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:10px;">Select Game Mode</div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${state.gameCards.length === 0
-            ? `<div class="card text-xs text-muted" style="text-align:center;padding:24px;">No game modes configured.</div>`
-            : state.gameCards.map((c) => {
-                const count = getTournamentsForGameCard(c).length;
-                return `
-                  <div class="game-hero-card" style="background:${esc(c.gradient_css)};border-color:rgba(255,255,255,0.14);" onclick="openGameMatches('${c.id}')">
-                    <div class="flex-between">
+      const bannersHtml = state.banners.length > 0
+        ? `
+          <section>
+            <div class="carousel-wrap">
+              <div class="carousel-track" id="bannerTrack">
+                ${state.banners.map((b, i) => {
+                  const bgStyle = b.image_url
+                    ? `background-image:linear-gradient(90deg, rgba(12,12,20,0.85), rgba(12,12,20,0.35)), url('${esc(b.image_url)}');`
+                    : `background:${esc(b.gradient_css || 'linear-gradient(135deg,#f97316,#7c3aed)')};`;
+                  return `
+                    <div class="banner-slide" style="${bgStyle}" onclick="handleBannerTap(${i})">
+                      <span class="banner-tag">${esc(b.tag || 'FEATURED')}</span>
                       <div>
-                        <span class="chip">${esc(c.game_type)}</span>
-                        <div style="font-size:16px;font-weight:900;margin-top:6px;">${esc(c.name)}</div>
-                        <div class="text-xs text-muted mt-6">${count} Active Tournament${count === 1 ? '' : 's'}</div>
+                        <div class="banner-title">${esc(b.title)}</div>
+                        <div class="banner-sub">${esc(b.subtitle)}</div>
                       </div>
-                      <span style="font-size:22px;">🎮</span>
-                    </div>
-                  </div>`;
-              }).join('')}
-        </div>
+                    </div>`;
+                }).join('')}
+              </div>
+              <div class="carousel-dots" id="bannerDots">
+                ${state.banners.map((_, i) => `<span class="c-dot ${i === 0 ? 'active' : ''}"></span>`).join('')}
+              </div>
+            </div>
+          </section>`
+        : '';
+
+      const gamesHtml = state.gameCards.length > 0
+        ? state.gameCards.map((g) => {
+            const matches = getTournamentsForGameCard(g);
+            const iconSvg = SVG[g.icon_key] || SVG.crosshair;
+            return `
+              <div class="game-card" style="background:${esc(g.gradient_css)};" onclick="openGameMatches('${g.id}')">
+                <div class="game-top">
+                  <span class="game-tag">${esc(g.game_type)} &bull; ${esc(g.tag)}</span>
+                  <div class="game-icon-box" style="color:${esc(g.accent_color)};">${iconSvg}</div>
+                </div>
+                <div class="game-bottom">
+                  <div class="game-title">${esc(g.name)}</div>
+                  <div class="game-count">${matches.length} Live Lobb${matches.length === 1 ? 'y' : 'ies'}</div>
+                </div>
+              </div>`;
+          }).join('')
+        : `<div class="card text-sm text-muted" style="grid-column:1/-1;text-align:center;">No active games right now. Admin can add games from Admin Panel.</div>`;
+
+      document.getElementById('mainContent').innerHTML = `
+        ${bannersHtml}
+
+        <!-- MY CONTEST -->
+        <section>
+          <div class="section-head">
+            <h2 class="section-title">My Contest</h2>
+            <span class="section-hint">Room ID &amp; Status</span>
+          </div>
+          <div class="contest-grid">
+            <div class="contest-card" onclick="openContestModal('Upcoming')">
+              <span class="contest-badge">${upcomingCount}</span>
+              <div class="contest-icon ic-upcoming">${SVG.upcoming}</div>
+              <span class="contest-label">Upcoming</span>
+            </div>
+            <div class="contest-card" onclick="openContestModal('Ongoing')">
+              <span class="contest-badge">${ongoingCount}</span>
+              <div class="contest-icon ic-ongoing">${SVG.ongoing}</div>
+              <span class="contest-label">Ongoing</span>
+            </div>
+            <div class="contest-card" onclick="openContestModal('Completed')">
+              <span class="contest-badge">${completedCount}</span>
+              <div class="contest-icon ic-completed">${SVG.completed}</div>
+              <span class="contest-label">Completed</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ESPORT GAMES -->
+        <section>
+          <div class="section-head">
+            <h2 class="section-title">eSport Games</h2>
+            <span class="section-hint">${state.tournaments.filter((t) => t.status === 'Upcoming' || t.status === 'Ongoing').length} Active Matches</span>
+          </div>
+          <div class="games-grid">${gamesHtml}</div>
+        </section>
+
+        <!-- REFER PROMO -->
+        <section class="promo-banner" onclick="switchTab('earn')">
+          <div>
+            <h4>Invite Squad &amp; Earn ${state.settings.referral_bonus || 15} PlayCoins</h4>
+            <p>Share your unique promo code with friends &amp; play more custom matches.</p>
+          </div>
+          <div style="color:#fff;flex-shrink:0;">${SVG.gift}</div>
+        </section>
       `;
-      document.getElementById('mainContent').innerHTML = html;
+
+      if (state.banners.length > 1) {
+        state.bannerIndex = 0;
+        state.bannerTimer = setInterval(() => {
+          state.bannerIndex = (state.bannerIndex + 1) % state.banners.length;
+          const track = document.getElementById('bannerTrack');
+          const dots = document.querySelectorAll('#bannerDots .c-dot');
+          if (track) track.style.transform = `translateX(-${state.bannerIndex * 100}%)`;
+          dots.forEach((d, idx) => d.classList.toggle('active', idx === state.bannerIndex));
+        }, 3800);
+      }
     }
 
-    function openGameMatches(gameCardId) {
+    function handleBannerTap(idx) {
+      const b = state.banners[idx];
+      if (!b) return;
+      if (b.action_type === 'earn') switchTab('earn');
+      else if (b.action_type === 'wallet') openWalletModal();
+      else if (b.action_type === 'game' && b.target_game_card_id) openGameMatches(b.target_game_card_id);
+      else if (state.gameCards[0]) openGameMatches(state.gameCards[0].id);
+    }
+
+    // =========================================================================
+    // 8. GAME MATCHES OVERLAY & CUSTOM ROOM SLOT SELECTION
+    // =========================================================================
+    function renderRoomCredBox(tour, entries) {
+      const firstGrp = entries.find((e) => e.group_room_id || e.group_room_pass);
+      const secureCred = state.roomCredsMap?.[String(tour.id)] || null;
+      const roomId = firstGrp?.group_room_id || secureCred?.room_id || tour.room_id || '';
+      const canShowPass = firstGrp?.group_room_pass ? true : Boolean(secureCred ? secureCred.show_room_password : tour.show_room_password);
+      const rawPass = firstGrp?.group_room_pass || secureCred?.room_password || tour.room_password || '';
+      const roomPass = canShowPass ? rawPass : '';
+      const groupName = firstGrp?.group_name || '';
+
+      if (!roomId && !rawPass) {
+        return `<div class="text-xs text-muted" style="margin-top:6px;">Room ID &amp; Password will appear here 15 mins before match start.</div>`;
+      }
+
+      return `
+        <div class="room-cred-box mt-6">
+          <div class="flex-between">
+            <span class="text-xs font-bold text-gold">${groupName ? `${esc(groupName)} • ` : ''}ROOM CREDENTIALS</span>
+            <span class="status-pill st-approved">LIVE</span>
+          </div>
+          <div class="flex-between gap-6">
+            <span class="text-xs">ID: <strong style="color:#fff;">${esc(roomId || 'TBA')}</strong></span>
+            ${roomId ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${esc(roomId)}', 'Room ID copied!')">Copy ID</button>` : ''}
+          </div>
+          <div class="flex-between gap-6">
+            <span class="text-xs">Pass: <strong style="color:#fff;">${canShowPass ? esc(roomPass || 'TBA') : 'Hidden until start'}</strong></span>
+            ${canShowPass && roomPass ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${esc(roomPass)}', 'Password copied!')">Copy Pass</button>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function openGameMatches(gameCardId, silentRefresh = false) {
       const card = state.gameCards.find((g) => g.id === gameCardId);
       if (!card) return;
       state.openGameCardId = gameCardId;
+
       const matches = getTournamentsForGameCard(card);
+      const iconSvg = SVG[card.icon_key] || SVG.crosshair;
 
       const html = `
-        <div style="margin-bottom:10px;">
-          <button type="button" class="btn-ghost" onclick="state.openGameCardId=null;renderHome()">← Back to Games</button>
+        <div class="card" style="background:${esc(card.gradient_css)};border-color:rgba(255,255,255,0.16);">
+          <div class="flex-between">
+            <div>
+              <span class="game-tag">${esc(card.game_type)} &bull; ${esc(card.tag)}</span>
+              <div style="font-size:16px;font-weight:900;margin-top:6px;">${esc(card.name)}</div>
+              <div class="text-xs" style="color:rgba(255,255,255,0.85);margin-top:2px;">Room ID &amp; Pass unlock 15 mins before start</div>
+            </div>
+            <div style="color:${esc(card.accent_color)};">${iconSvg}</div>
+          </div>
         </div>
-        <div style="font-size:15px;font-weight:900;margin-bottom:12px;">${esc(card.name)} Matches</div>
+
         ${matches.length === 0
-          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No active matches for ${esc(card.name)} right now. Check back soon!</div>`
+          ? `<div class="card" style="text-align:center;padding:28px 16px;">
+               <div class="font-bold" style="font-size:15px;">No Live Matches Right Now</div>
+               <p class="text-xs text-muted mt-6">New custom rooms for ${esc(card.name)} will be announced soon.</p>
+             </div>`
           : matches.map((m) => {
+              const myMatchEntries = state.myEntries.filter((e) => e.tournament_id === m.id);
               const spotsFilled = Number(m.filled_slots) || 0;
               const rawTotal = Number(m.total_slots);
               const isUnlimited = rawTotal === 0;
               const totalSlots = isUnlimited ? 0 : (rawTotal > 0 ? rawTotal : 48);
               const spotsLeft = isUnlimited ? 9999 : Math.max(0, totalSlots - spotsFilled);
+              const pct = isUnlimited ? 0 : Math.min(100, Math.round((spotsFilled / totalSlots) * 100));
+              const isUpcoming = m.status === 'Upcoming';
               const prizeDist = Array.isArray(m.prize_distribution) ? m.prize_distribution.filter((r) => Number(r.amount) > 0) : [];
               const hasDetails = prizeDist.length > 0 || Boolean((m.rules || '').trim());
 
@@ -515,7 +1787,7 @@
                     <div style="min-width:0;">
                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                         <span style="font-size:14px;font-weight:800;">${esc(m.title)}</span>
-                        <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(m))}', 'Match ID ${esc(formatMatchIdTag(m))} copied!')">${esc(formatMatchIdTag(m))}</button>
+                        <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(m))}', 'Match ID ${esc(formatMatchIdTag(m))} copied!')" title="Tap to copy Match ID">${esc(formatMatchIdTag(m))}</button>
                       </div>
                       <div class="text-xs text-muted mt-6">${esc(m.match_time_label)}</div>
                     </div>
@@ -525,15 +1797,21 @@
                   <div class="match-stats-grid">
                     <div>
                       <div class="text-xs text-muted">PRIZE POOL</div>
-                      <div class="flex-center gap-6 mt-6 font-black text-gold"><span class="coin-badge coin-badge-sm">C</span>${m.prize_pool}</div>
+                      <div class="flex-center gap-6 mt-6 font-black text-gold">
+                        <span class="coin-badge coin-badge-sm">C</span>${m.prize_pool}
+                      </div>
                     </div>
                     <div>
                       <div class="text-xs text-muted">PER KILL</div>
-                      <div class="flex-center gap-6 mt-6 font-black text-green"><span class="coin-badge coin-badge-sm">C</span>${m.per_kill}</div>
+                      <div class="flex-center gap-6 mt-6 font-black text-green">
+                        <span class="coin-badge coin-badge-sm">C</span>${m.per_kill}
+                      </div>
                     </div>
                     <div>
                       <div class="text-xs text-muted">ENTRY FEE</div>
-                      <div class="flex-center gap-6 mt-6 font-black" style="color:#fb923c;"><span class="coin-badge coin-badge-sm">C</span>${m.entry_fee === 0 ? 'FREE' : m.entry_fee}</div>
+                      <div class="flex-center gap-6 mt-6 font-black" style="color:#fb923c;">
+                        <span class="coin-badge coin-badge-sm">C</span>${m.entry_fee === 0 ? 'FREE' : m.entry_fee}
+                      </div>
                     </div>
                   </div>
 
@@ -552,16 +1830,72 @@
                         <span class="text-muted">View ▾</span>
                       </summary>
                       <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
-                        ${prizeDist.length > 0 ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${prizeDist.map((r, ri) => `<span class="chip" style="border-color:rgba(251,191,36,0.35);color:var(--gold);">Rank #${r.rank || ri + 1}: ${r.amount} C</span>`).join('')}</div>` : ''}
+                        ${prizeDist.length > 0 ? `
+                          <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                            ${prizeDist.map((r, ri) => `<span class="chip" style="border-color:rgba(251,191,36,0.35);color:var(--gold);">Rank #${r.rank || ri + 1}: ${r.amount} C</span>`).join('')}
+                          </div>` : ''}
                         ${(m.rules || '').trim() ? `<div class="text-xs text-muted" style="white-space:pre-wrap;line-height:1.45;">${esc(m.rules)}</div>` : ''}
                       </div>
                     </details>` : ''}
 
-                  <button type="button" class="btn-primary w-full" onclick="openJoinModal('${m.id}')">Join Match (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' PlayCoins'})</button>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width:${pct}%;"></div>
+                  </div>
+
+                  ${myMatchEntries.length > 0
+                    ? `
+                      <div class="slot-player-list">
+                        ${myMatchEntries.map((e) => `
+                          <div class="slot-player-row">
+                            <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
+                            <span class="slot-player-name">${esc(e.in_game_name)}</span>
+                          </div>`).join('')}
+                      </div>
+                      ${renderRoomCredBox(m, myMatchEntries)}
+                    `
+                    : ''
+                  }
+
+                  ${isUpcoming && spotsLeft > 0
+                    ? `<button class="btn-primary w-full" onclick="openJoinModal('${m.id}')">
+                         ${myMatchEntries.length > 0
+                           ? `+ Book More Slots (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' C / slot'})`
+                           : `Join Match (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' PlayCoins'})`}
+                       </button>`
+                    : `<button class="btn-ghost w-full" disabled>
+                         ${!isUpcoming ? `Match ${esc(m.status)}` : 'Match Full'}
+                       </button>`
+                  }
                 </div>`;
-            }).join('')}
+            }).join('')
+        }
       `;
-      document.getElementById('mainContent').innerHTML = html;
+
+      if (silentRefresh) {
+        document.getElementById('overlayBody').innerHTML = html;
+      } else {
+        openOverlay(card.game_type, card.name, html);
+      }
+    }
+
+    // Slot label formatter matching backend SQL
+    function formatSlotLabel(mode, seats) {
+      if (!seats || seats.length === 0) return 'No slots';
+      if (mode === 'SOLO') {
+        return seats.map((s) => `Slot #${s}`).join(', ');
+      }
+      const posLetters = ['A', 'B', 'C', 'D'];
+      return seats
+        .map((s) => {
+          const team = Math.floor((s - 1) / 4) + 1;
+          const pos = posLetters[(s - 1) % 4];
+          return `Team ${team}-${pos}`;
+        })
+        .join(', ');
+    }
+
+    function sortSeatIds(mode, seats) {
+      return [...seats].sort((a, b) => a - b);
     }
 
     async function openJoinModal(tournamentId) {
@@ -569,108 +1903,290 @@
       const m = state.tournaments.find((t) => t.id === tournamentId);
       if (!m) return;
 
-      openModal(`Select Slot (${formatMatchIdTag(m)} • ${m.mode})`, `<div style="text-align:center;padding:24px;" class="text-xs text-muted">Loading live slots...</div>`);
+      openModal(`Select Slot (${formatMatchIdTag(m)} • ${m.mode})`, `<div id="joinSlotModalContainer" style="text-align:center;padding:24px;" class="text-xs text-muted">Loading live slots...</div>`);
 
       const { data, error } = await sb.rpc('get_booked_seats', { p_tournament_id: tournamentId });
-      if (error) { closeModal(); return showToast('Could not load slots: ' + error.message, 'error'); }
+      if (error) {
+        closeModal();
+        return showToast('Could not load slots: ' + error.message, 'error');
+      }
 
       const bookedSeats = (data || []).map((r) => r.seat_id);
       const mySeats = (data || []).filter((r) => r.is_mine).map((r) => r.seat_id);
 
-      state.joinSelection = { tournamentId, step: 1, bookedSeats, mySeats, seats: [], names: {}, busy: false };
+      state.joinSelection = {
+        tournamentId,
+        step: 1,
+        bookedSeats,
+        mySeats,
+        seats: [],
+        names: {},
+        busy: false,
+      };
+
+      document.getElementById('modalTitle').textContent =
+        mySeats.length > 0 ? `Book More Slots (${formatMatchIdTag(m)} • ${m.mode})` : `Select Slot (${formatMatchIdTag(m)} • ${m.mode})`;
       renderJoinSlotModalBody();
-    }
-
-    function renderJoinSlotModalBody() {
-      const container = document.getElementById('modalBody');
-      const sel = state.joinSelection;
-      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
-      if (!container || !m) return;
-
-      const totalSlots = Number(m.total_slots) || 48;
-      const selectedCount = sel.seats.length;
-      const totalFee = (Number(m.entry_fee) || 0) * selectedCount;
-
-      if (sel.step === 2) {
-        container.innerHTML = `
-          <div style="display:flex;flex-direction:column;gap:12px;">
-            <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:10px 12px;">
-              <div class="font-bold" style="font-size:13px;color:#fff;">Selected Slots: ${sel.seats.join(', ')}</div>
-              <div class="text-xs text-muted mt-6">Total Fee: <strong class="text-gold">${totalFee === 0 ? 'FREE' : totalFee + ' PlayCoins'}</strong></div>
-            </div>
-            <div>
-              <label class="text-xs font-bold text-muted">BGMI IN-GAME NAME (IGN)</label>
-              <input id="joinIgnInput" class="form-input mt-6" value="${esc(sel.names[sel.seats[0]] || state.profile?.in_game_name || '')}" placeholder="e.g. Legend#07 (NO numeric UID)" />
-              <div class="text-xs text-muted mt-6" style="color:#f87171;">⚠️ Enter your exact in-game name (IGN). Do NOT enter your numeric UID!</div>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:6px;">
-              <button type="button" class="btn-ghost w-full" onclick="state.joinSelection.step=1;renderJoinSlotModalBody()">← Back</button>
-              <button type="button" id="confirmJoinBtn" class="btn-primary w-full" onclick="submitTournamentJoin()">Confirm &amp; Join</button>
-            </div>
-          </div>`;
-        return;
-      }
-
-      let gridHtml = '';
-      for (let i = 1; i <= totalSlots; i++) {
-        const isBooked = sel.bookedSeats.includes(i);
-        const isMine = sel.mySeats.includes(i);
-        const isSelected = sel.seats.includes(i);
-        let cls = 'slot-btn';
-        if (isBooked) cls += isMine ? ' selected' : ' booked';
-        else if (isSelected) cls += ' selected';
-        gridHtml += `<button type="button" class="${cls}" ${isBooked && !isMine ? 'disabled' : ''} onclick="toggleSlotSelection(${i})">${isMine ? '✓ ' : ''}#${i}</button>`;
-      }
-
-      container.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="text-xs text-muted">Tap available slot numbers to pick your team position.</div>
-          <div class="slot-grid">${gridHtml}</div>
-          <div class="flex-between" style="border-top:1px solid var(--border);padding-top:10px;">
-            <div class="text-xs font-bold">Selected: <span class="text-gold">${selectedCount} slot(s)</span></div>
-            <button type="button" class="btn-primary" style="width:auto;padding:8px 18px;" ${selectedCount === 0 ? 'disabled' : ''} onclick="state.joinSelection.step=2;renderJoinSlotModalBody()">Proceed →</button>
-          </div>
-        </div>`;
     }
 
     function toggleSlotSelection(seatId) {
       const sel = state.joinSelection;
+      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
+      if (!m || sel.bookedSeats.includes(seatId)) return;
+
       const idx = sel.seats.indexOf(seatId);
-      if (idx !== -1) sel.seats.splice(idx, 1);
-      else sel.seats.push(seatId);
+      if (idx !== -1) {
+        sel.seats.splice(idx, 1);
+      } else {
+        sel.seats.push(seatId);
+        sel.seats = sortSeatIds(m.mode, sel.seats);
+        if (sel.mySeats.length === 0 && sel.seats.length === 1 && !sel.names[seatId]) {
+          sel.names[seatId] = state.profile?.in_game_name || '';
+        }
+      }
+
+      const box = document.getElementById('slotScrollBox');
+      const prevScroll = box ? box.scrollTop : 0;
+      renderJoinSlotModalBody();
+      const newBox = document.getElementById('slotScrollBox');
+      if (newBox) newBox.scrollTop = prevScroll;
+    }
+
+    function updateSlotIgn(seatId, val) {
+      state.joinSelection.names[seatId] = val;
+    }
+
+    function goToSlotStep(step) {
+      const sel = state.joinSelection;
+      if (step === 2 && sel.seats.length === 0) {
+        return showToast('Tap at least one green/available slot first.', 'error');
+      }
+      sel.step = step;
       renderJoinSlotModalBody();
     }
 
-    async function submitTournamentJoin() {
+    function renderJoinSlotModalBody() {
+      const container = document.getElementById('joinSlotModalContainer');
       const sel = state.joinSelection;
       const m = state.tournaments.find((t) => t.id === sel.tournamentId);
-      const ign = document.getElementById('joinIgnInput')?.value.trim() || '';
+      if (!container || !m) return;
 
-      if (!ign) return showToast('Enter your In-Game Name (IGN).', 'error');
-      if (/^\d+$/.test(ign)) return showToast('Please enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
+      const selectedCount = sel.seats.length;
+      const totalFee = (Number(m.entry_fee) || 0) * selectedCount;
+      const gameBadgeClass = String(m.game_type).toUpperCase() === 'BGMI' ? 'badge-bgmi' : 'badge-ff';
 
-      const slotsPayload = sel.seats.map((s) => ({ seat_id: s, in_game_name: ign }));
-      const btn = document.getElementById('confirmJoinBtn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Joining...'; }
+      if (sel.step === 2) {
+        container.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="slot-step-summary">
+              <div>
+                <div class="font-bold" style="font-size:13px;color:#fff;">${esc(formatSlotLabel(m.mode, sel.seats))}</div>
+                <div class="text-xs text-muted mt-6">
+                  Total: <strong class="text-gold">${totalFee === 0 ? 'FREE' : totalFee + ' PlayCoins'}</strong>
+                </div>
+              </div>
+              <button type="button" class="btn-ghost" style="padding:6px 10px;font-size:11px;" onclick="goToSlotStep(1)">Change Slots</button>
+            </div>
 
-      const { error } = await sb.rpc('join_tournament_slots', { p_tournament_id: m.id, p_slots: slotsPayload });
-      if (error) {
-        if (btn) { btn.disabled = false; btn.textContent = 'Confirm & Join'; }
-        return showToast(error.message, 'error');
+            <div class="text-xs text-muted" style="line-height:1.45;">
+              Enter the exact In-Game Name (IGN) for each chosen slot (do NOT enter numeric UID):
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:10px;max-height:260px;overflow-y:auto;">
+              ${sel.seats.map((seatId, idx) => {
+                const label = formatSlotLabel(m.mode, [seatId]);
+                const defaultIgn = sel.names[seatId] !== undefined
+                  ? sel.names[seatId]
+                  : (idx === 0 && sel.mySeats.length === 0 ? (state.profile?.in_game_name || '') : '');
+                if (sel.names[seatId] === undefined) sel.names[seatId] = defaultIgn;
+                return `
+                  <div>
+                    <label class="text-xs font-bold text-gold" style="display:block;margin-bottom:4px;">${esc(label)} — IN-GAME NAME</label>
+                    <input
+                      class="form-input"
+                      value="${esc(defaultIgn)}"
+                      placeholder="Enter exact player IGN (no numeric UID)"
+                      oninput="updateSlotIgn(${seatId}, this.value)"
+                    />
+                  </div>`;
+              }).join('')}
+            </div>
+
+            <div class="flex-between text-xs text-muted" style="padding-top:4px;border-top:1px solid var(--border-subtle);">
+              <span>Your Wallet Balance</span>
+              <strong class="text-gold">${getTotalCoins()} PlayCoins</strong>
+            </div>
+
+            <button id="confirmSlotJoinBtn" class="btn-primary w-full" onclick="submitSlotJoin()">
+              Confirm ${selectedCount} Slot${selectedCount > 1 ? 's' : ''} (${totalFee === 0 ? 'FREE' : totalFee + ' C'})
+            </button>
+          </div>
+        `;
+        return;
       }
 
-      closeModal();
-      showToast(`Successfully joined ${m.title}!`, 'success');
-      await syncAllData();
+      let gridHtml = '';
+      const totalSlots = Number(m.total_slots) > 0 ? Number(m.total_slots) : 48;
+      if (m.mode === 'SOLO') {
+        const btns = [];
+        for (let i = 1; i <= totalSlots; i++) {
+          const isMine = sel.mySeats.includes(i);
+          const isBooked = sel.bookedSeats.includes(i);
+          const isSel = sel.seats.includes(i);
+          const cls = isMine ? 'mine' : isBooked ? 'booked' : isSel ? 'selected' : '';
+          const sub = isMine ? 'YOURS' : isBooked ? 'FULL' : isSel ? 'PICKED' : 'OPEN';
+          btns.push(`
+            <button type="button" class="seat-btn ${cls}" ${isBooked ? 'disabled' : ''} onclick="toggleSlotSelection(${i})">
+              <span>#${i}</span>
+              <span class="seat-sub">${sub}</span>
+            </button>
+          `);
+        }
+        gridHtml = `<div class="solo-slot-grid">${btns.join('')}</div>`;
+      } else {
+        const isDuo = m.mode === 'DUO';
+        const perTeam = isDuo ? 2 : 4;
+        const posLetters = isDuo ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
+        const maxTeams = Math.max(1, Math.ceil(totalSlots / perTeam));
+        const rows = [];
+
+        for (let t = 1; t <= maxTeams; t++) {
+          const posBtns = posLetters.map((letter, idx) => {
+            const seatId = (t - 1) * 4 + (idx + 1);
+            const isMine = sel.mySeats.includes(seatId);
+            const isBooked = sel.bookedSeats.includes(seatId);
+            const isSel = sel.seats.includes(seatId);
+            const cls = isMine ? 'mine' : isBooked ? 'booked' : isSel ? 'selected' : '';
+            const statusTag = isMine ? '✓' : isBooked ? '×' : '';
+            return `
+              <button type="button" class="seat-btn ${cls}" ${isBooked ? 'disabled' : ''} onclick="toggleSlotSelection(${seatId})">
+                <span>${letter}${statusTag ? ' ' + statusTag : ''}</span>
+              </button>
+            `;
+          }).join('');
+
+          rows.push(`
+            <div class="team-row">
+              <span class="team-label">Team ${t}</span>
+              <div class="team-pos-grid ${isDuo ? 'duo' : ''}">${posBtns}</div>
+            </div>
+          `);
+        }
+        gridHtml = `<div class="team-slot-list">${rows.join('')}</div>`;
+      }
+
+      container.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:11px;">
+          <div class="flex-between">
+            <span class="text-xs font-bold text-muted">${esc(m.title)}</span>
+            <span class="chip">${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' C / slot'}</span>
+          </div>
+
+          <div class="slot-legend">
+            <span class="slot-legend-item"><i class="legend-dot legend-free"></i>Available</span>
+            <span class="slot-legend-item"><i class="legend-dot legend-sel"></i>Selected</span>
+            <span class="slot-legend-item"><i class="legend-dot legend-mine"></i>Yours</span>
+            <span class="slot-legend-item"><i class="legend-dot legend-booked"></i>Booked</span>
+          </div>
+
+          <div class="slot-scroll-box" id="slotScrollBox">
+            ${gridHtml}
+          </div>
+
+          <div class="slot-step-summary">
+            <div>
+              <div class="text-xs font-bold" style="color:#fff;">
+                ${selectedCount === 0 ? 'Tap slots above to pick' : esc(formatSlotLabel(m.mode, sel.seats))}
+              </div>
+              <div class="text-xs text-muted mt-6">
+                ${selectedCount} slot${selectedCount === 1 ? '' : 's'} &bull;
+                <strong class="text-gold">${totalFee === 0 ? 'FREE' : totalFee + ' PlayCoins'}</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn-primary"
+              style="padding:10px 14px;"
+              ${selectedCount === 0 ? 'disabled' : ''}
+              onclick="goToSlotStep(2)"
+            >
+              Next: IGN &rarr;
+            </button>
+          </div>
+        </div>
+      `;
     }
 
+    async function submitSlotJoin() {
+      const sel = state.joinSelection;
+      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
+      if (!m || sel.seats.length === 0 || sel.busy) return;
+
+      const slotsPayload = [];
+      for (const seatId of sel.seats) {
+        const ign = String(sel.names[seatId] || '').trim();
+        if (!ign) {
+          return showToast(`Enter In-Game Name for ${formatSlotLabel(m.mode, [seatId])}.`, 'error');
+        }
+        if (/^\d+$/.test(ign)) {
+          return showToast(`Please enter exact BGMI In-Game Name (IGN) for ${formatSlotLabel(m.mode, [seatId])}, NOT numeric UID!`, 'error');
+        }
+        slotsPayload.push({ seat_id: seatId, in_game_name: ign });
+      }
+
+      const totalFee = (Number(m.entry_fee) || 0) * slotsPayload.length;
+      if (getTotalCoins() < totalFee) {
+        closeModal();
+        showToast('Insufficient PlayCoins! Deposit coins to join.', 'error');
+        return openDepositModal();
+      }
+
+      sel.busy = true;
+      const btn = document.getElementById('confirmSlotJoinBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Booking Slots...';
+      }
+
+      try {
+        const { error } = await sb.rpc('join_tournament_slots', {
+          p_tournament_id: m.id,
+          p_slots: slotsPayload,
+        });
+        if (error) throw error;
+
+        closeModal();
+        showToast(`Confirmed ${formatSlotLabel(m.mode, sel.seats)} in ${m.title}!`, 'success');
+        await syncAllData();
+      } catch (err) {
+        sel.busy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = `Confirm ${slotsPayload.length} Slot${slotsPayload.length > 1 ? 's' : ''}`;
+        }
+        showToast(err.message || 'Slot booking failed. Another player may have taken a slot.', 'error');
+        const { data: latest } = await sb.rpc('get_booked_seats', { p_tournament_id: m.id });
+        if (latest) {
+          sel.bookedSeats = latest.map((r) => r.seat_id);
+          sel.mySeats = latest.filter((r) => r.is_mine).map((r) => r.seat_id);
+          sel.seats = sel.seats.filter((s) => !sel.bookedSeats.includes(s));
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. MY CONTEST MODAL (UPCOMING / ONGOING / COMPLETED)
+    // =========================================================================
     function openContestModal(status) {
       if (!requireLogin(`Sign in to view your ${status} contests & Room IDs.`)) return;
       state.openContestStatus = status;
       const list = getMyJoinedMatchesGrouped().filter((g) => g.tournament.status === status);
 
       const html = list.length === 0
-        ? `<div style="text-align:center;padding:24px;"><div class="font-bold">No ${esc(status)} Contests</div></div>`
+        ? `<div style="text-align:center;padding:24px 8px;">
+             <div class="font-bold" style="font-size:15px;">No ${esc(status)} Contests</div>
+             <p class="text-xs text-muted mt-6">Join any eSport mode on the Home screen to see your matches here.</p>
+           </div>`
         : `<div style="display:flex;flex-direction:column;gap:10px;">
             ${list.map(({ tournament: t, entries, totalFee, totalWon }) => `
               <div class="card" style="background:var(--bg-app);">
@@ -682,11 +2198,15 @@
                   <span class="live-pill">${esc(t.status)}</span>
                 </div>
                 <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • ${esc(t.match_time_label)}</div>
-                <div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">
-                  ${entries.map((e) => `<div class="text-xs">Slot <strong>${esc(e.slot_label)}</strong>: ${esc(e.in_game_name)}</div>`).join('')}
+                <div class="slot-player-list">
+                  ${entries.map((e) => `
+                    <div class="slot-player-row">
+                      <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
+                      <span class="slot-player-name">${esc(e.in_game_name)}</span>
+                    </div>`).join('')}
                 </div>
-                ${t.status === 'Cancelled' && t.cancel_reason ? `<div class="text-xs text-gold font-bold mt-6" style="background:rgba(239,68,68,0.12);padding:6px;border-radius:6px;">Match Cancelled: ${esc(t.cancel_reason)}</div>` : ''}
-                ${t.status === 'Upcoming' || t.status === 'Ongoing' ? renderRoomCredBox(t, entries) : ''}
+                ${t.status === 'Cancelled' && t.cancel_reason ? `<div class="text-xs text-gold font-bold mt-6" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:6px 9px;">Match Cancelled: ${esc(t.cancel_reason)}</div>` : ''}
+                ${t.status !== 'Completed' && t.status !== 'Cancelled' ? renderRoomCredBox(t, entries) : ''}
                 <div class="flex-between text-xs text-muted mt-6">
                   <span>Entry: <strong class="text-gold">${totalFee} C</strong>${totalWon > 0 ? ` &bull; <strong class="text-green">Won: +${totalWon} C</strong>` : ''}</span>
                   <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
@@ -696,149 +2216,764 @@
       openModal(`${status} Contests`, html);
     }
 
-    function renderRoomCredBox(tour, entries) {
-      const firstGrp = entries.find((e) => e.group_room_id || e.group_room_pass);
-      const secureCred = state.roomCredsMap?.[String(tour.id)] || null;
-      const roomId = firstGrp?.group_room_id || secureCred?.room_id || '';
-      const canShowPass = firstGrp?.group_room_pass ? true : Boolean(secureCred ? secureCred.show_room_password : tour.show_room_password);
-      const rawPass = firstGrp?.group_room_pass || secureCred?.room_password || '';
-      const roomPass = canShowPass ? rawPass : '';
-      const groupName = firstGrp?.group_name || '';
-
-      if (!roomId && !rawPass) return `<div class="text-xs text-muted" style="margin-top:6px;">Room ID &amp; Password will appear here 15 mins before match start.</div>`;
-
-      return `
-        <div class="room-cred-box mt-6">
-          <div class="flex-between">
-            <span class="text-xs font-bold text-gold">${groupName ? `${esc(groupName)} • ` : ''}ROOM CREDENTIALS</span>
-            <span class="status-pill st-approved">LIVE</span>
-          </div>
-          <div class="flex-between gap-6">
-            <span class="text-xs">ID: <strong style="color:#fff;">${esc(roomId || 'TBA')}</strong></span>
-            ${roomId ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${esc(roomId)}', 'Room ID copied!')">Copy ID</button>` : ''}
-          </div>
-          <div class="flex-between gap-6">
-            <span class="text-xs">Pass: <strong style="color:#fff;">${canShowPass ? esc(roomPass || 'TBA') : 'Hidden until start'}</strong></span>
-            ${canShowPass && roomPass ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${esc(roomPass)}', 'Password copied!')">Copy Pass</button>` : ''}
-          </div>
-        </div>`;
-    }
-
+    // =========================================================================
+    // 10. EARN TAB (REFER & EARN + BONUS TASKS)
+    // =========================================================================
     function renderEarn() {
       const refCode = state.profile?.referral_code || 'LOGIN TO VIEW';
       const refBonus = state.settings.referral_bonus || 15;
+
       document.getElementById('mainContent').innerHTML = `
         <div class="refer-hero">
+          <div style="width:52px;height:52px;margin:0 auto 10px;border-radius:16px;background:rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;">
+            ${SVG.gift}
+          </div>
           <h2 style="font-size:18px;font-weight:900;">Refer &amp; Earn Unlimited</h2>
           <p class="text-xs" style="color:#e9d5ff;margin-top:4px;">Share your promo code with squad mates &amp; earn ${refBonus} PlayCoins!</p>
           <div class="promo-box">
             <div style="text-align:left;">
               <div style="font-size:9px;color:#cbd5e1;font-weight:700;">YOUR PROMO CODE</div>
-              <div class="font-black" style="font-size:16px;letter-spacing:1px;margin-top:2px;">${esc(refCode)}</div>
+              <div class="promo-code">${esc(refCode)}</div>
             </div>
-            <button class="btn-ghost" onclick="copyText('${esc(refCode)}', 'Referral code copied!')">Copy</button>
+            <button class="btn-primary" style="padding:9px 14px;" onclick="handleCopyReferral()">Copy Code</button>
+          </div>
+          <button class="btn-purple w-full" onclick="handleShareReferral()">Share Invite Link</button>
+        </div>
+
+        <section>
+          <div class="section-head">
+            <h3 class="section-title">Daily Bonus Tasks</h3>
+            <span class="section-hint">Instant PlayCoins</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${state.bonusTasks.length === 0
+              ? `<div class="card text-xs text-muted" style="text-align:center;">No bonus tasks active right now.</div>`
+              : state.bonusTasks.map((task) => {
+                  const claimed = state.claimedTaskIds.includes(task.id);
+                  return `
+                    <div class="card flex-between gap-10">
+                      <div style="min-width:0;">
+                        <div class="font-bold" style="font-size:13.5px;">${esc(task.title)}</div>
+                        <div class="text-xs text-muted mt-6">${esc(task.description)}</div>
+                        <div class="flex-center gap-6 mt-6" style="justify-content:flex-start;">
+                          <span class="coin-badge coin-badge-sm">C</span>
+                          <span class="text-xs font-bold text-gold">+${task.reward_coins} PlayCoins</span>
+                        </div>
+                      </div>
+                      <button
+                        class="${claimed ? 'btn-ghost' : 'btn-primary'}"
+                        style="flex-shrink:0;"
+                        ${claimed ? 'disabled' : ''}
+                        onclick="claimBonusTask('${task.id}', '${esc(task.action_url || '')}')"
+                      >
+                        ${claimed ? 'Claimed' : 'Claim'}
+                      </button>
+                    </div>`;
+                }).join('')
+            }
+          </div>
+        </section>
+      `;
+    }
+
+    function handleCopyReferral() {
+      if (!requireLogin('Sign in to get your personal referral code.')) return;
+      copyText(state.profile.referral_code, 'Referral code copied!');
+    }
+
+    function handleShareReferral() {
+      if (!requireLogin('Sign in to share your referral invite.')) return;
+      const text = `Join me on ${state.settings.brand_name || 'ScrimZone'} for daily BGMI & Free Fire custom rooms! Use my promo code ${state.profile.referral_code} during signup.`;
+      if (navigator.share) {
+        navigator.share({ title: state.settings.brand_name || 'ScrimZone', text }).catch(() => {});
+      } else {
+        copyText(text, 'Invite message copied to clipboard!');
+      }
+    }
+
+    async function claimBonusTask(taskId, actionUrl) {
+      if (!requireLogin('Sign in to claim bonus PlayCoins.')) return;
+      if (actionUrl) window.open(actionUrl, '_blank', 'noopener');
+
+      const { data, error } = await sb.rpc('claim_bonus_task', { p_task_id: taskId });
+      if (error) return showToast(error.message, 'error');
+      showToast(`+${data?.reward_coins || 0} Bonus PlayCoins credited!`, 'success');
+      await syncAllData();
+    }
+
+    // =========================================================================
+    // 11. HISTORY TAB (MATCHES / TRANSACTIONS / DEPOSIT & WITHDRAW REQUESTS)
+    // =========================================================================
+    function renderHistory() {
+      if (!state.profile) {
+        document.getElementById('mainContent').innerHTML = `
+          <div class="card" style="text-align:center;padding:34px 16px;">
+            <div class="font-bold" style="font-size:15px;">Sign In to View History</div>
+            <p class="text-xs text-muted mt-6">Track your joined matches, room IDs, winnings, deposits, and withdrawals.</p>
+            <button class="btn-primary mt-14" onclick="openAuthModal('login')">Sign In / Create Account</button>
+          </div>`;
+        return;
+      }
+
+      const f = state.historyFilter;
+      const grouped = getMyJoinedMatchesGrouped();
+      const allReqs = [
+        ...state.deposits.map((d) => ({
+          reqId: getEntityNumId(d),
+          kind: 'Deposit',
+          amount: d.amount,
+          status: d.status,
+          detail: `UTR: ${d.utr_number}`,
+          note: d.admin_note,
+          created_at: d.created_at,
+        })),
+        ...state.withdrawals.map((w) => ({
+          reqId: getEntityNumId(w),
+          kind: `Withdraw (${w.method.toUpperCase()})`,
+          amount: w.amount,
+          status: w.status,
+          detail: w.upi_id || 'Bank Transfer',
+          note: w.admin_note,
+          created_at: w.created_at,
+        })),
+      ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+      let listHtml = '';
+      if (f === 'matches') {
+        listHtml = grouped.length === 0
+          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No joined matches yet.</div>`
+          : grouped.map(({ tournament: t, entries, totalFee, totalWon }) => `
+              <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="flex-between gap-8">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${esc(t.status)}</span>
+                      <button type="button" class="match-id-pill" onclick="copyText('${esc(formatMatchIdTag(t))}', 'Match ID ${esc(formatMatchIdTag(t))} copied!')" title="Tap to copy Match ID">${esc(formatMatchIdTag(t))}</button>
+                    </div>
+                    <div class="font-bold mt-6" style="font-size:13px;">${esc(t.title)}</div>
+                    <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • ${esc(t.match_time_label)}</div>
+                  </div>
+                  <div style="text-align:right;flex-shrink:0;">
+                    <div class="text-xs text-muted">Entry: ${totalFee} C</div>
+                    ${totalWon > 0 ? `<div class="font-bold text-green mt-6">+${totalWon} C Won</div>` : ''}
+                  </div>
+                </div>
+                <div class="slot-player-list">
+                  ${entries.map((e) => `
+                    <div class="slot-player-row">
+                      <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
+                      <span class="slot-player-name">${esc(e.in_game_name)}</span>
+                      ${e.kills > 0 || e.rank_pos > 0 ? `<span class="text-xs text-gold font-bold">${e.kills}K ${e.rank_pos ? '#' + e.rank_pos : ''}</span>` : ''}
+                    </div>`).join('')}
+                </div>
+                ${t.status === 'Cancelled' && t.cancel_reason ? `<div class="text-xs text-gold font-bold" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:6px 9px;">Match Cancelled: ${esc(t.cancel_reason)}</div>` : ''}
+                ${t.status === 'Upcoming' || t.status === 'Ongoing' ? renderRoomCredBox(t, entries) : ''}
+                <div class="flex-between" style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+                  <span class="text-xs text-muted">Match ID: ${esc(formatMatchIdTag(t))}</span>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
+                </div>
+              </div>`).join('');
+      } else if (f === 'tx') {
+        listHtml = state.transactions.length === 0
+          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No coin transactions yet.</div>`
+          : state.transactions.map((tx) => `
+              <div class="card flex-between gap-10">
+                <div style="min-width:0;">
+                  <div class="font-bold" style="font-size:12.5px;">${esc(tx.title)}</div>
+                  ${tx.remark ? `<div class="text-xs text-gold font-bold mt-6">Reason: ${esc(tx.remark)}</div>` : ''}
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                    ${tx.ref_code ? `<button type="button" class="match-id-pill" onclick="copyText('#${esc(tx.ref_code)}', 'Transaction ID #${esc(tx.ref_code)} copied!')">TXN #${esc(tx.ref_code)}</button>` : ''}
+                    <span class="text-xs text-muted">${formatDateTime(tx.created_at)}</span>
+                  </div>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">
+                  <div class="font-black ${tx.direction === 'credit' ? 'text-green' : 'text-red'}" style="font-size:14px;">
+                    ${tx.direction === 'credit' ? '+' : '-'}${tx.amount} C
+                  </div>
+                  <div class="text-xs text-muted">${esc(tx.status)}</div>
+                </div>
+              </div>`).join('');
+      } else {
+        listHtml = allReqs.length === 0
+          ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No deposit or withdrawal requests yet.</div>`
+          : allReqs.map((r) => `
+              <div class="card">
+                <div class="flex-between gap-6">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="font-bold" style="font-size:13px;">${esc(r.kind)} — ${r.amount} C</span>
+                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(r.reqId)}', 'Request ID #${esc(r.reqId)} copied!')">#${esc(r.reqId)}</button>
+                  </div>
+                  <span class="status-pill st-${esc(r.status)}">${esc(r.status)}</span>
+                </div>
+                <div class="text-xs text-muted mt-6">${esc(r.detail)} &bull; ${formatDateTime(r.created_at)}</div>
+                ${r.note ? `<div class="text-xs text-gold mt-6">Admin Note: ${esc(r.note)}</div>` : ''}
+                <div class="flex-between" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+                  <span class="text-xs text-muted">Ref: #${esc(r.reqId)}</span>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openContactModal('Issue with ${esc(r.kind)} #${esc(r.reqId)}')">Report Issue</button>
+                </div>
+              </div>`).join('');
+      }
+
+      document.getElementById('mainContent').innerHTML = `
+        <div class="seg-tabs seg-tabs-3">
+          <button class="seg-btn ${f === 'matches' ? 'active' : ''}" onclick="setHistoryFilter('matches')">Matches (${grouped.length})</button>
+          <button class="seg-btn ${f === 'tx' ? 'active' : ''}" onclick="setHistoryFilter('tx')">Coins (${state.transactions.length})</button>
+          <button class="seg-btn ${f === 'reqs' ? 'active' : ''}" onclick="setHistoryFilter('reqs')">Requests (${allReqs.length})</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">${listHtml}</div>
+      `;
+    }
+
+    function setHistoryFilter(filter) {
+      state.historyFilter = filter;
+      renderHistory();
+    }
+
+    // =========================================================================
+    // 12. ME TAB (PROFILE, WALLET, LEADERBOARD, COMMUNITY, SUPPORT, LEGAL)
+    // =========================================================================
+    function renderMe() {
+      const p = state.profile;
+      const isAdminOrStaff = p && (p.role === 'super_admin' || p.role === 'staff');
+
+      document.getElementById('mainContent').innerHTML = `
+        ${p ? `
+          <div class="card flex-between gap-10" style="background:linear-gradient(135deg, #272736, #1e1e2a);">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--orange-start),var(--purple-start));display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                ${SVG.user}
+              </div>
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span style="font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.full_name || 'Player')}</span>
+                  <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(p))}', 'Player ID #${esc(getEntityNumId(p))} copied!')">ID #${esc(getEntityNumId(p))}</button>
+                </div>
+                <div class="text-xs text-muted">IGN: ${esc(p.in_game_name || 'Not Set')}</div>
+                <div class="text-xs text-green font-bold mt-6">${esc(p.kyc_status)}</div>
+              </div>
+            </div>
+            <button class="btn-ghost" onclick="openProfileModal()">Edit</button>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="flex-between">
+              <span class="section-title">Wallet Breakdown</span>
+              <span class="flex-center gap-6 font-black text-gold">
+                <span class="coin-badge coin-badge-sm">C</span>${getTotalCoins()}
+              </span>
+            </div>
+            <div class="wallet-grid">
+              <div class="wallet-box">
+                <div class="font-black text-gold" style="font-size:15px;">${p.deposited_coins}</div>
+                <div class="text-xs text-muted mt-6">Deposited</div>
+              </div>
+              <div class="wallet-box">
+                <div class="font-black text-green" style="font-size:15px;">${p.winning_coins}</div>
+                <div class="text-xs text-muted mt-6">Winning</div>
+              </div>
+              <div class="wallet-box">
+                <div class="font-black" style="font-size:15px;color:#c084fc;">${p.bonus_coins}</div>
+                <div class="text-xs text-muted mt-6">Bonus</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <button class="btn-primary" onclick="openDepositModal()">+ Add Coins</button>
+              <button class="btn-purple" onclick="openWithdrawModal()">Redeem Coins</button>
+            </div>
+          </div>`
+        : `
+          <div class="card" style="text-align:center;padding:24px 16px;">
+            <div style="font-size:16px;font-weight:900;">Join ${esc(state.settings.brand_name || 'ScrimZone')}</div>
+            <p class="text-xs text-muted mt-6">Sign in or create an account to join tournaments, manage PlayCoins &amp; withdraw winnings.</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
+              <button class="btn-primary" onclick="openAuthModal('login')">Sign In</button>
+              <button class="btn-purple" onclick="openAuthModal('signup')">Create Account</button>
+            </div>
+          </div>`
+        }
+
+        <div class="menu-list">
+          ${isAdminOrStaff ? `
+            <div class="menu-row" style="border-color:rgba(249,115,22,0.5);" onclick="window.location.href='/admin.html'">
+              <div class="menu-row-left"><span class="text-gold">Admin &amp; Staff Control Panel</span></div>
+              ${SVG.chevron}
+            </div>` : ''}
+
+          <div class="menu-row" onclick="openProfileModal()">
+            <div class="menu-row-left"><span>My Profile &amp; BGMI IGN</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openWalletModal()">
+            <div class="menu-row-left"><span>My Wallet (Add / Redeem)</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openLeaderboardModal()">
+            <div class="menu-row-left"><span>Top Players Leaderboard</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openNotificationsModal()">
+            <div class="menu-row-left"><span>Notifications &amp; Match Alerts</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openCommunityModal()">
+            <div class="menu-row-left"><span>Live Community &amp; Announcements</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openContactModal()">
+            <div class="menu-row-left"><span>Contact Us &amp; Support Ticket</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openLegalModal('about')">
+            <div class="menu-row-left"><span>About Us</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openLegalModal('terms')">
+            <div class="menu-row-left"><span>Terms &amp; Conditions</span></div>
+            ${SVG.chevron}
+          </div>
+
+          <div class="menu-row" onclick="openLegalModal('privacy')">
+            <div class="menu-row-left"><span>Privacy Policy</span></div>
+            ${SVG.chevron}
+          </div>
+
+          ${p ? `
+            <div class="menu-row" onclick="openChangePasswordModal()">
+              <div class="menu-row-left"><span>Change Password</span></div>
+              ${SVG.chevron}
+            </div>
+            <div class="menu-row" style="border-color:rgba(239,68,68,0.35);" onclick="logoutUser()">
+              <div class="menu-row-left text-red"><span>Logout Account</span></div>
+              ${SVG.chevron}
+            </div>` : ''}
+        </div>
+
+        <div class="text-xs text-muted" style="text-align:center;padding:8px 0;">
+          ${esc(state.settings.brand_name || 'ScrimZone')} eSports &bull; v3.9 Live
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 13. PROFILE, WALLET, DEPOSIT & WITHDRAW MODALS
+    // =========================================================================
+    function openProfileModal() {
+      if (!requireLogin('Sign in to edit your profile.')) return;
+      const p = state.profile;
+      openModal('My Profile', `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <label class="text-xs text-muted font-bold">FULL NAME</label>
+            <input id="editFullName" class="form-input" value="${esc(p.full_name)}" />
+          </div>
+          <div>
+            <label class="text-xs text-muted font-bold">BGMI IN-GAME NAME (IGN)</label>
+            <input id="editIgn" class="form-input" value="${esc(p.in_game_name)}" placeholder="e.g. Legend#07 (NO numeric UID)" />
+          </div>
+          <div>
+            <label class="text-xs text-muted font-bold">PHONE NUMBER</label>
+            <input id="editPhone" class="form-input" value="${esc(p.phone)}" placeholder="+91 9876543210" />
+          </div>
+          <div>
+            <label class="text-xs text-muted font-bold">DEFAULT UPI ID (FOR PAYOUTS)</label>
+            <input id="editUpi" class="form-input" value="${esc(p.upi_id)}" placeholder="yourname@upi" />
+          </div>
+          <button id="saveProfileBtn" class="btn-primary w-full" onclick="saveProfile()">Save Profile</button>
+        </div>
+      `);
+    }
+
+    async function saveProfile() {
+      const btn = document.getElementById('saveProfileBtn');
+      const full_name = document.getElementById('editFullName').value.trim();
+      const in_game_name = document.getElementById('editIgn').value.trim();
+      const phone = document.getElementById('editPhone').value.trim();
+      const upi_id = document.getElementById('editUpi').value.trim();
+
+      if (!full_name || !in_game_name) return showToast('Full name & IGN are required.', 'error');
+      if (/^\d+$/.test(in_game_name)) return showToast('Please enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
+
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      const { error } = await sb
+        .from('profiles')
+        .update({ full_name, in_game_name, phone, upi_id })
+        .eq('id', state.profile.id);
+
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = 'Save Profile';
+        return showToast(error.message, 'error');
+      }
+
+      closeModal();
+      showToast('Profile updated!', 'success');
+      await syncAllData();
+    }
+
+    function openWalletModal() {
+      if (!requireLogin('Sign in to view your wallet and add/redeem PlayCoins.')) return;
+      const p = state.profile;
+      openModal('My Wallet', `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div style="text-align:center;">
+            <div class="text-xs text-muted">TOTAL BALANCE</div>
+            <div class="flex-center gap-8 mt-6" style="font-size:28px;font-weight:900;color:var(--gold);">
+              <span class="coin-badge">C</span>${getTotalCoins()}
+            </div>
+          </div>
+          <div class="wallet-grid">
+            <div class="wallet-box"><div class="font-black text-gold">${p.deposited_coins}</div><div class="text-xs text-muted mt-6">Deposited</div></div>
+            <div class="wallet-box"><div class="font-black text-green">${p.winning_coins}</div><div class="text-xs text-muted mt-6">Winning</div></div>
+            <div class="wallet-box"><div class="font-black" style="color:#c084fc;">${p.bonus_coins}</div><div class="text-xs text-muted mt-6">Bonus</div></div>
+          </div>
+          <div class="text-xs text-muted" style="line-height:1.5;">
+            &bull; <strong>1 PlayCoin = &#8377;1 INR</strong>.<br/>
+            &bull; Deposited &amp; Bonus coins can be used to join any tournament.<br/>
+            &bull; Only <strong>Winning Coins</strong> are eligible for bank/UPI redemption.
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <button class="btn-primary" onclick="openDepositModal()">Add Coins</button>
+            <button class="btn-purple" onclick="openWithdrawModal()">Redeem Coins</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function openDepositModal() {
+      if (!requireLogin('Sign in to deposit PlayCoins.')) return;
+      const upi = state.settings.upi_id || '';
+      const qr = state.settings.upi_qr_url || '';
+      const minDep = state.settings.min_deposit || 10;
+
+      openModal('Add PlayCoins (UPI)', `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card" style="background:var(--bg-app);padding:12px;">
+            <div class="text-xs text-muted font-bold">STEP 1: PAY VIA UPI / GPAY / PHONEPE</div>
+            ${upi
+              ? `<div class="flex-between mt-6">
+                   <strong class="text-gold" style="font-size:13.5px;">${esc(upi)}</strong>
+                   <button class="btn-ghost" style="padding:5px 10px;font-size:11px;" onclick="copyText('${esc(upi)}', 'UPI ID copied!')">Copy UPI</button>
+                 </div>`
+              : `<div class="text-xs text-red mt-6">Admin has not configured UPI ID yet. Contact support.</div>`
+            }
+            ${qr ? `<div style="text-align:center;margin-top:10px;"><img src="${esc(qr)}" alt="UPI QR" style="max-width:170px;border-radius:12px;border:1px solid var(--border-subtle);" /></div>` : ''}
+          </div>
+
+          <div>
+            <label class="text-xs text-muted font-bold">STEP 2: AMOUNT PAID (MIN ${minDep} COINS)</label>
+            <input id="depAmount" type="number" min="${minDep}" class="form-input" placeholder="e.g. 100" />
+          </div>
+
+          <div>
+            <label class="text-xs text-muted font-bold">STEP 3: 12-DIGIT UPI UTR / REF NUMBER</label>
+            <input id="depUtr" class="form-input" placeholder="e.g. 412345678901" />
+          </div>
+
+          <button id="depSubmitBtn" class="btn-primary w-full" onclick="submitDeposit()">Submit Deposit Request</button>
+        </div>
+      `);
+    }
+
+    async function submitDeposit() {
+      const amount = parseInt(document.getElementById('depAmount').value, 10);
+      const utr_number = document.getElementById('depUtr').value.trim();
+      const minDep = state.settings.min_deposit || 10;
+      const btn = document.getElementById('depSubmitBtn');
+
+      if (!amount || amount < minDep) return showToast(`Minimum deposit is ${minDep} PlayCoins.`, 'error');
+      if (utr_number.length < 6) return showToast('Enter a valid UTR / Transaction Reference ID.', 'error');
+
+      btn.disabled = true;
+      btn.textContent = 'Submitting...';
+
+      const { error } = await sb.from('deposit_requests').insert({
+        user_id: state.profile.id,
+        amount,
+        utr_number,
+      });
+
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = 'Submit Deposit Request';
+        return showToast(error.message, 'error');
+      }
+
+      closeModal();
+      showToast('Deposit request sent! Coins will be added once Admin verifies UTR.', 'success');
+      await syncAllData();
+    }
+
+    function openWithdrawModal() {
+      if (!requireLogin('Sign in to redeem your Winning Coins.')) return;
+      const win = Number(state.profile.winning_coins) || 0;
+      const minWd = state.settings.min_withdrawal || 10;
+
+      openModal('Redeem Winning Coins', `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="text-xs text-muted">Available Winning Balance: <strong class="text-green">${win} PlayCoins</strong></div>
+          <div>
+            <label class="text-xs text-muted font-bold">METHOD</label>
+            <select id="wdMethod" class="form-input" onchange="toggleWdFields()">
+              <option value="upi">Instant UPI Transfer</option>
+              <option value="bank">Bank Transfer (IMPS/NEFT)</option>
+            </select>
+          </div>
+          <div id="wdUpiWrap">
+            <label class="text-xs text-muted font-bold">YOUR UPI ID</label>
+            <input id="wdUpi" class="form-input" value="${esc(state.profile.upi_id)}" placeholder="player@upi" />
+          </div>
+          <div id="wdBankWrap" style="display:none;flex-direction:column;gap:8px;">
+            <input id="wdAccName" class="form-input" placeholder="Account Holder Name" />
+            <input id="wdAccNum" class="form-input" placeholder="Bank Account Number" />
+            <input id="wdIfsc" class="form-input" placeholder="IFSC Code (e.g. SBIN0001234)" />
+          </div>
+          <div>
+            <label class="text-xs text-muted font-bold">AMOUNT (MIN ${minWd} COINS)</label>
+            <input id="wdAmount" type="number" min="${minWd}" max="${win}" class="form-input" placeholder="Enter Winning Coins to redeem" />
+          </div>
+          <button id="wdSubmitBtn" class="btn-primary w-full" onclick="submitWithdraw()">Request Payout</button>
+        </div>
+      `);
+    }
+
+    function toggleWdFields() {
+      const m = document.getElementById('wdMethod').value;
+      document.getElementById('wdUpiWrap').style.display = m === 'upi' ? 'block' : 'none';
+      document.getElementById('wdBankWrap').style.display = m === 'bank' ? 'flex' : 'none';
+    }
+
+    async function submitWithdraw() {
+      const method = document.getElementById('wdMethod').value;
+      const amount = parseInt(document.getElementById('wdAmount').value, 10);
+      const upi_id = document.getElementById('wdUpi').value.trim();
+      const minWd = state.settings.min_withdrawal || 10;
+      const btn = document.getElementById('wdSubmitBtn');
+
+      if (!amount || amount < minWd) return showToast(`Minimum withdrawal is ${minWd} PlayCoins.`, 'error');
+      if (method === 'upi' && !upi_id.includes('@')) return showToast('Enter a valid UPI ID.', 'error');
+
+      const bank_details = method === 'bank'
+        ? {
+            account_name: document.getElementById('wdAccName').value.trim(),
+            account_number: document.getElementById('wdAccNum').value.trim(),
+            ifsc: document.getElementById('wdIfsc').value.trim().toUpperCase(),
+          }
+        : {};
+
+      if (method === 'bank' && (!bank_details.account_name || !bank_details.account_number || !bank_details.ifsc)) {
+        return showToast('Fill all bank account fields.', 'error');
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+
+      const { error } = await sb.rpc('request_withdrawal', {
+        p_amount: amount,
+        p_method: method,
+        p_upi_id: upi_id,
+        p_bank_details: bank_details,
+      });
+
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = 'Request Payout';
+        return showToast(error.message, 'error');
+      }
+
+      closeModal();
+      showToast('Withdrawal request submitted!', 'success');
+      await syncAllData();
+    }
+
+    // =========================================================================
+    // 14. LEADERBOARD, NOTIFICATIONS, COMMUNITY, CONTACT & LEGAL MODALS
+    // =========================================================================
+    async function openLeaderboardModal() {
+      const tab = state.leaderboardTab;
+      openModal('Top Players Leaderboard', `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading rankings...</div>`);
+
+      const { data, error } = await sb.rpc('get_leaderboard', { p_period: tab });
+      const rows = error ? [] : (data || []);
+
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="seg-tabs seg-tabs-3">
+            ${['fulltime', 'weekly', 'monthly'].map((t) => `
+              <button class="seg-btn ${tab === t ? 'active' : ''}" style="text-transform:capitalize;" onclick="setLeaderboardTab('${t}')">${t}</button>
+            `).join('')}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${rows.length === 0
+              ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No tournament winnings recorded in this period yet.</div>`
+              : rows.map((r, i) => `
+                  <div class="card flex-between" style="background:var(--bg-app);padding:11px 13px;">
+                    <div class="flex-center gap-10">
+                      <span class="font-black ${i < 3 ? 'text-gold' : 'text-muted'}" style="width:22px;">#${i + 1}</span>
+                      <div>
+                        <div class="font-bold" style="font-size:13px;">${esc(r.in_game_name || r.full_name || 'Player')}</div>
+                        <div class="text-xs text-muted">${r.total_kills || 0} Kills</div>
+                      </div>
+                    </div>
+                    <div class="flex-center gap-6 font-black text-green">
+                      <span class="coin-badge coin-badge-sm">C</span>${r.total_winnings || 0}
+                    </div>
+                  </div>`).join('')
+            }
           </div>
         </div>
       `;
     }
 
-    function renderHistory() {
-      if (!requireLogin('Sign in to view your history.')) return;
-      document.getElementById('mainContent').innerHTML = `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">History view loaded.</div>`;
-    }
-
-    function renderMe() {
-      if (!requireLogin('Sign in to view your profile.')) return;
-      const p = state.profile;
-      document.getElementById('mainContent').innerHTML = `
-        <div class="card flex-between gap-10">
-          <div>
-            <div class="font-bold" style="font-size:15px;">${esc(p.full_name || 'Player')}</div>
-            <div class="text-xs text-muted">IGN: ${esc(p.in_game_name || 'Not Set')}</div>
-          </div>
-          <button class="btn-ghost" onclick="logoutUser()">Logout</button>
-        </div>`;
-    }
-
-    async function logoutUser() {
-      await sb.auth.signOut();
-      state.session = null;
-      state.profile = null;
-      state.notifications = [];
-      state.roomCredsMap = {};
-      state.myEntries = [];
-      state.transactions = [];
-      state.deposits = [];
-      state.withdrawals = [];
-      closeOverlay();
-      showToast('Logged out successfully.', 'info');
-      await syncAllData();
+    function setLeaderboardTab(tab) {
+      state.leaderboardTab = tab;
+      openLeaderboardModal();
     }
 
     function openNotificationsModal() {
-      if (!requireLogin('Sign in to view your notifications.')) return;
+      if (!requireLogin('Sign in to view your notifications & match alerts.')) return;
       markAllNotificationsRead();
       const list = state.notifications;
       openModal('Notifications', `
         <div style="display:flex;flex-direction:column;gap:10px;">
-          ${list.length === 0 ? `<div class="card text-xs text-muted" style="text-align:center;">No notifications yet.</div>` : list.map((n) => `
-            <div class="card" style="background:var(--bg-app);">
-              <div class="flex-between gap-6"><span class="font-bold text-gold">${esc(n.title)}</span><span class="text-xs text-muted">${formatDateTime(n.created_at)}</span></div>
-              <p class="text-xs text-muted mt-6">${esc(n.message || n.body || '')}</p>
-            </div>`).join('')}
-        </div>`);
+          ${list.length === 0
+            ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No notifications yet.</div>`
+            : list.map((n) => `
+                <div class="card" style="background:var(--bg-app);">
+                  <div class="flex-between gap-6">
+                    <span class="font-bold text-gold">${esc(n.title)}</span>
+                    <span class="text-xs text-muted">${formatDateTime(n.created_at)}</span>
+                  </div>
+                  <p class="text-xs text-muted mt-6">${esc(n.message || n.body || '')}</p>
+                </div>`).join('')
+          }
+        </div>
+      `);
     }
 
-    function openAuthModal(mode = 'login', hint = '') {
-      const isLogin = mode === 'login';
-      openModal(isLogin ? 'Login to ScrimZone' : 'Create Account', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          ${hint ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);padding:8px;border-radius:8px;">${esc(hint)}</div>` : ''}
-          <div><label class="text-xs font-bold text-muted">EMAIL</label><input id="authEmail" class="form-input mt-6" type="email" placeholder="name@example.com" /></div>
-          <div><label class="text-xs font-bold text-muted">PASSWORD</label><input id="authPassword" class="form-input mt-6" type="password" placeholder="••••••••" /></div>
-          <button class="btn-primary w-full" onclick="submitAuth('${mode}')">${isLogin ? 'Sign In' : 'Create Account'}</button>
-        </div>`);
-    }
-
-    async function submitAuth(mode) {
-      const email = document.getElementById('authEmail').value.trim();
-      const password = document.getElementById('authPassword').value;
-      if (!email || !password) return showToast('Enter email and password.', 'error');
-      const res = mode === 'login' ? await sb.auth.signInWithPassword({ email, password }) : await sb.auth.signUp({ email, password });
-      if (res.error) return showToast(res.error.message, 'error');
-      closeModal();
-      showToast(mode === 'login' ? 'Logged in successfully!' : 'Account created successfully!', 'success');
-      await syncAllData();
-    }
-
-    function openWalletModal() {
-      if (!requireLogin('Sign in to view your wallet.')) return;
-      openModal('My Wallet', `<div class="card text-xs">Total Balance: <strong>${getTotalCoins()} C</strong></div>`);
+    function openCommunityModal() {
+      openModal('Live Community', `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${state.communityPosts.length === 0
+            ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No announcements posted yet.</div>`
+            : state.communityPosts.map((c) => `
+                <div class="card" style="background:var(--bg-app);">
+                  <div class="flex-between gap-6">
+                    <span class="font-bold text-gold">${c.is_pinned ? '📌 ' : ''}${esc(c.title)}</span>
+                    <span class="text-xs text-muted">${formatDateTime(c.created_at)}</span>
+                  </div>
+                  <p class="text-xs text-muted mt-6" style="white-space:pre-wrap;">${esc(c.body)}</p>
+                </div>`).join('')
+          }
+        </div>
+      `);
     }
 
     function openContactModal(prefillSubject = '') {
+      const s = state.settings;
       openModal('Customer Support', `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <input id="supSubject" class="form-input" value="${esc(prefillSubject)}" placeholder="Subject" />
-          <textarea id="supMessage" rows="3" class="form-input" placeholder="Describe issue..."></textarea>
-          <button class="btn-primary w-full" onclick="submitSupportTicket()">Send Ticket</button>
-        </div>`);
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card" style="background:var(--bg-app);">
+            <div class="text-xs text-muted">SUPPORT TIMINGS</div>
+            <div class="font-bold mt-6">${esc(s.support_hours || '9:00 AM — 11:00 PM')}</div>
+            <div class="text-xs text-muted mt-10">OFFICIAL EMAIL</div>
+            <div class="font-bold text-gold mt-6">${esc(s.support_email)}</div>
+          </div>
+
+          ${s.telegram_url || s.whatsapp_url ? `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              ${s.telegram_url ? `<button class="btn-purple" onclick="window.open('${esc(s.telegram_url)}','_blank','noopener')">Telegram</button>` : ''}
+              ${s.whatsapp_url ? `<button class="btn-primary" onclick="window.open('${esc(s.whatsapp_url)}','_blank','noopener')">WhatsApp</button>` : ''}
+            </div>` : ''}
+
+          <div class="card" style="background:var(--bg-app);display:flex;flex-direction:column;gap:8px;">
+            <div class="font-bold text-xs text-gold">RAISE SUPPORT TICKET</div>
+            <input id="supSubject" class="form-input" value="${esc(prefillSubject)}" placeholder="Subject (e.g. Room ID / Deposit issue)" />
+            <textarea id="supMessage" rows="3" class="form-input" placeholder="Describe your issue clearly..."></textarea>
+            <button id="supSubmitBtn" class="btn-primary w-full" onclick="submitSupportTicket()">Send Support Ticket</button>
+          </div>
+
+          ${state.supportTickets.length > 0 ? `
+            <div class="font-bold text-xs text-muted">YOUR RECENT TICKETS</div>
+            ${state.supportTickets.slice(0, 5).map((tk) => `
+              <div class="card" style="background:var(--bg-app);">
+                <div class="flex-between gap-6">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(tk))}', 'Ticket ID #${esc(getEntityNumId(tk))} copied!')">#${esc(getEntityNumId(tk))}</button>
+                    <span class="font-bold text-xs">${esc(tk.subject)}</span>
+                  </div>
+                  <span class="status-pill st-${tk.status === 'resolved' || tk.status === 'closed' ? 'approved' : 'pending'}">${esc(tk.status)}</span>
+                </div>
+                <div class="text-xs text-muted mt-6">${esc(tk.message)}</div>
+                ${tk.admin_reply ? `<div class="text-xs text-green mt-6"><strong>Reply:</strong> ${esc(tk.admin_reply)}</div>` : ''}
+              </div>`).join('')}
+          ` : ''}
+        </div>
+      `);
     }
 
     async function submitSupportTicket() {
+      if (!requireLogin('Sign in to submit a support ticket.')) return;
       const subject = document.getElementById('supSubject').value.trim();
       const message = document.getElementById('supMessage').value.trim();
-      if (!subject || !message) return showToast('Enter subject and message.', 'error');
-      const { error } = await sb.from('support_tickets').insert({ user_id: state.profile.id, subject, message });
-      if (error) return showToast(error.message, 'error');
-      closeModal();
+      const btn = document.getElementById('supSubmitBtn');
+
+      if (!subject || !message) return showToast('Enter both subject and message.', 'error');
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+
+      const { error } = await sb.from('support_tickets').insert({
+        user_id: state.profile.id,
+        subject,
+        message,
+      });
+
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = 'Send Support Ticket';
+        return showToast(error.message, 'error');
+      }
+
       showToast('Support ticket sent!', 'success');
+      await syncAllData();
+      openContactModal();
     }
 
+    function openLegalModal(type) {
+      const s = state.settings;
+      const map = {
+        about: { title: 'About Us', body: s.about_text },
+        terms: { title: 'Terms & Conditions', body: s.terms_text },
+        privacy: { title: 'Privacy Policy', body: s.privacy_text },
+      };
+      const item = map[type] || map.about;
+      openModal(item.title, `
+        <div class="card" style="background:var(--bg-app);">
+          <p class="text-sm text-muted" style="white-space:pre-wrap;line-height:1.6;">${esc(item.body || 'Information coming soon.')}</p>
+        </div>
+      `);
+    }
+
+    // =========================================================================
+    // 15. INITIALIZE APP
+    // =========================================================================
     async function initApp() {
       const { data: { session } } = await sb.auth.getSession();
       state.session = session;
-      sb.auth.onAuthStateChange((_e, newSession) => { state.session = newSession; syncAllData(); });
+
+      sb.auth.onAuthStateChange((_event, newSession) => {
+        state.session = newSession;
+        syncAllData();
+      });
+
       setupRealtime();
       await syncAllData();
     }
@@ -847,4 +2982,3 @@
   </script>
 </body>
 </html>
-```[cite: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
