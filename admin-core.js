@@ -975,12 +975,14 @@ function renderPage() {
     el.insertBefore(subBar, el.firstChild);
   }
 
-  // Inject live search bars & internal scroll containers for long lists (Players, Slots, Transactions, Users)
+  // Inject live search bars, Results Pro Tools & internal scroll containers
   if (el) {
     _injectProTournamentSearchBars(el);
+    _injectResultsProTools(el);
     _applyInternalScrollBoxes(el);
     setTimeout(() => {
       _injectProTournamentSearchBars(el);
+      _injectResultsProTools(el);
       _applyInternalScrollBoxes(el);
     }, 60);
   }
@@ -1149,4 +1151,248 @@ function _applyInternalScrollBoxes(rootEl) {
       slotsContainer.style.paddingRight = '6px';
     }
   }
+}
+
+
+// ============================================================================
+// RESULTS & PRIZE CREDIT PRO TOOLS (Match ID Jump, Auto-Calculate, Reset, Status)
+// ============================================================================
+function _injectResultsProTools(rootEl) {
+  if (!rootEl || state.activePage !== 'tournament-mgmt') return;
+
+  // Detect if we are on the Results & Prize Credit tab (presence of "Save & Credit Prizes" button or "Select Tournament:" label)
+  const saveBtn = Array.from(rootEl.querySelectorAll('button')).find(
+    (b) => /save\s*&\s*credit\s*prizes/i.test((b.textContent || '').trim())
+  );
+  if (!saveBtn) return;
+
+  const sel = rootEl.querySelector('select');
+  const controlBar = sel ? sel.parentElement : null;
+  if (!controlBar) return;
+
+  // 1. Direct Match / Tournament ID Input Box (e.g. #1, #SZ281, or exact/partial ID/title)
+  if (!document.getElementById('szDirectMatchIdInput')) {
+    const idWrap = document.createElement('div');
+    idWrap.id = 'szDirectMatchIdWrap';
+    idWrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:9px;padding:2px 6px;height:36px;';
+    idWrap.innerHTML = `
+      <span style="font-size:11px;font-weight:800;color:#6366f1;padding-left:4px;">ID:</span>
+      <input id="szDirectMatchIdInput" type="text" placeholder="#1 or Match ID..."
+        style="width:125px;border:none;background:transparent;outline:none;font-size:12px;font-weight:700;color:#0f172a;"
+        onkeydown="if(event.key==='Enter'){ event.preventDefault(); _jumpToTournamentById(this.value); }" />
+      <button type="button" onclick="_jumpToTournamentById(document.getElementById('szDirectMatchIdInput').value)"
+        style="background:#6366f1;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer;">Load</button>
+    `;
+    controlBar.insertBefore(idWrap, sel);
+  }
+
+  // 2. Pro Action Bar: Auto Calculate All, Reset Scores, Mark All Credited / Pending
+  if (!document.getElementById('szResultsProActionBar')) {
+    const actionBar = document.createElement('div');
+    actionBar.id = 'szResultsProActionBar';
+    actionBar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 6px 0;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;';
+    actionBar.innerHTML = `
+      <span style="font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.4px;margin-right:4px;">⚡ Quick Tools:</span>
+      <button type="button" onclick="_autoCalculateAllResults()"
+        style="background:linear-gradient(135deg,#7c3aed,#6366f1);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;box-shadow:0 2px 6px rgba(99,102,241,0.25);">
+        🧮 Auto Calculate All
+      </button>
+      <button type="button" onclick="_resetAllResultScores()"
+        style="background:#fff;color:#dc2626;border:1px solid #fecaca;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;">
+        ↺ Reset Scores
+      </button>
+      <button type="button" onclick="_toggleAllResultStatusBadges()"
+        style="background:#fff;color:#059669;border:1px solid #a7f3d0;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;">
+        ✓ Toggle Credited / Pending
+      </button>
+      <span id="szResultsGrandTotalBadge" style="margin-left:auto;font-size:12px;font-weight:800;color:#0f172a;background:#eef2ff;border:1px solid #c7d2fe;padding:4px 10px;border-radius:8px;">
+        Total Payout: 0 C
+      </span>
+    `;
+    // Insert right above the table wrapper
+    const tbl = rootEl.querySelector('table');
+    const tblContainer = tbl ? tbl.parentElement : null;
+    if (tblContainer && tblContainer.parentElement) {
+      tblContainer.parentElement.insertBefore(actionBar, tblContainer);
+    } else {
+      controlBar.parentElement.appendChild(actionBar);
+    }
+  }
+
+  // 3. Make individual STATUS badges clickable & attach live auto-recalc on Kills / Extra Prize inputs
+  _wireResultsTableInteractiveRows(rootEl);
+}
+
+function _jumpToTournamentById(rawInput) {
+  const q = String(rawInput || '').trim().replace(/^#/, '').toLowerCase();
+  if (!q) return showToast('Enter a Tournament # or Match ID (e.g. 1 or SZ281).', 'err');
+
+  const rootEl = document.getElementById('pageContent') || document.body;
+  const sel = rootEl.querySelector('select');
+  if (!sel) return;
+
+  // Match against state.tournaments first (by numeric index+1, serial/match_number, id, or title)
+  const tours = Array.isArray(state.tournaments) ? state.tournaments : [];
+  let matchedTour = null;
+
+  if (/^\d+$/.test(q)) {
+    const num = parseInt(q, 10);
+    matchedTour = tours.find((t, idx) =>
+      Number(t.match_number) === num ||
+      Number(t.serial_no) === num ||
+      String(t.id) === q ||
+      (idx + 1) === num
+    );
+  }
+  if (!matchedTour) {
+    matchedTour = tours.find((t) =>
+      String(t.id || '').toLowerCase().includes(q) ||
+      String(t.code || t.tournament_code || '').toLowerCase().includes(q) ||
+      String(t.title || t.name || '').toLowerCase().includes(q)
+    );
+  }
+
+  // Match option in <select>
+  const opts = Array.from(sel.options);
+  let targetOpt = null;
+  if (matchedTour) {
+    targetOpt = opts.find((o) => o.value === String(matchedTour.id)) ||
+                opts.find((o) => o.text.toLowerCase().includes(String(matchedTour.title || '').toLowerCase()));
+  }
+  if (!targetOpt) {
+    targetOpt = opts.find((o) => o.value.toLowerCase().includes(q) || o.text.toLowerCase().includes(q));
+  }
+
+  if (!targetOpt) {
+    return showToast(`No tournament found matching "${rawInput}".`, 'err');
+  }
+
+  sel.value = targetOpt.value;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  showToast(`Loaded: ${targetOpt.text}`, 'ok');
+}
+
+function _wireResultsTableInteractiveRows(rootEl) {
+  const tbl = rootEl.querySelector('table');
+  if (!tbl) return;
+
+  tbl.querySelectorAll('tbody tr').forEach((tr) => {
+    if (tr.dataset.szResultsWired) return;
+    tr.dataset.szResultsWired = '1';
+
+    const cells = tr.querySelectorAll('td');
+    // Expected columns: [0]=PLAYER IGN, [1]=SLOT, [2]=PER KILL, [3]=KILLS, [4]=EXTRA/RANK PRIZE, [5]=RANK, [6]=TOTAL PRIZE, [7]=STATUS
+    const inputs = tr.querySelectorAll('input[type="number"], input');
+    inputs.forEach((inp) => {
+      inp.addEventListener('input', () => {
+        _recalculateSingleResultRow(tr);
+        _updateResultsGrandTotal(tbl);
+      });
+    });
+
+    // Make STATUS badge clickable for instant 1-click toggle
+    const statusCell = cells[cells.length - 1];
+    if (statusCell) {
+      const badge = statusCell.querySelector('span, button, div') || statusCell;
+      badge.style.cursor = 'pointer';
+      badge.title = 'Click to toggle PENDING / CREDITED';
+      badge.addEventListener('click', () => {
+        const cur = (badge.textContent || '').trim().toUpperCase();
+        const nextCredited = cur !== 'CREDITED';
+        badge.textContent = nextCredited ? 'CREDITED' : 'PENDING';
+        badge.style.background = nextCredited ? '#dcfce7' : '#f1f5f9';
+        badge.style.color = nextCredited ? '#15803d' : '#475569';
+        badge.style.borderColor = nextCredited ? '#86efac' : '#cbd5e1';
+      });
+    }
+  });
+
+  _updateResultsGrandTotal(tbl);
+}
+
+function _recalculateSingleResultRow(tr) {
+  const cells = tr.querySelectorAll('td');
+  if (cells.length < 7) return;
+  const perKillMatch = (cells[2]?.textContent || '').match(/[\d.]+/);
+  const perKill = perKillMatch ? parseFloat(perKillMatch[0]) : 0;
+
+  const numInputs = tr.querySelectorAll('input');
+  const kills = numInputs[0] ? (parseFloat(numInputs[0].value) || 0) : 0;
+  const extraPrize = numInputs[1] ? (parseFloat(numInputs[1].value) || 0) : 0;
+  const total = Math.round((kills * perKill + extraPrize) * 100) / 100;
+
+  const totalCell = cells[6];
+  if (totalCell) {
+    const targetSpan = totalCell.querySelector('span, strong, div') || totalCell;
+    targetSpan.textContent = `${total} C`;
+  }
+  return total;
+}
+
+function _updateResultsGrandTotal(tbl) {
+  const badge = document.getElementById('szResultsGrandTotalBadge');
+  if (!badge || !tbl) return;
+  let sum = 0;
+  tbl.querySelectorAll('tbody tr').forEach((tr) => {
+    const cells = tr.querySelectorAll('td');
+    const txt = cells[6]?.textContent || '0';
+    const m = txt.match(/[\d.]+/);
+    if (m) sum += parseFloat(m[0]);
+  });
+  badge.textContent = `Total Payout: ${Math.round(sum * 100) / 100} C`;
+}
+
+function _autoCalculateAllResults() {
+  const rootEl = document.getElementById('pageContent') || document.body;
+  const tbl = rootEl.querySelector('table');
+  if (!tbl) return;
+  let grandTotal = 0;
+  tbl.querySelectorAll('tbody tr').forEach((tr) => {
+    grandTotal += _recalculateSingleResultRow(tr) || 0;
+  });
+  _updateResultsGrandTotal(tbl);
+  showToast(`Auto-calculated all rows! Total Payout: ${Math.round(grandTotal * 100) / 100} C`, 'ok');
+}
+
+function _resetAllResultScores() {
+  const rootEl = document.getElementById('pageContent') || document.body;
+  const tbl = rootEl.querySelector('table');
+  if (!tbl) return;
+  tbl.querySelectorAll('tbody tr').forEach((tr) => {
+    tr.querySelectorAll('input').forEach((inp) => {
+      inp.value = '0';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const cells = tr.querySelectorAll('td');
+    const totalCell = cells[6];
+    if (totalCell) {
+      const targetSpan = totalCell.querySelector('span, strong, div') || totalCell;
+      targetSpan.textContent = '0 C';
+    }
+  });
+  _updateResultsGrandTotal(tbl);
+  showToast('All kills, rank prizes, and ranks reset to 0.', 'ok');
+}
+
+function _toggleAllResultStatusBadges() {
+  const rootEl = document.getElementById('pageContent') || document.body;
+  const tbl = rootEl.querySelector('table');
+  if (!tbl) return;
+  const rows = Array.from(tbl.querySelectorAll('tbody tr'));
+  const anyPending = rows.some((tr) => {
+    const cells = tr.querySelectorAll('td');
+    return (cells[cells.length - 1]?.textContent || '').trim().toUpperCase() !== 'CREDITED';
+  });
+
+  rows.forEach((tr) => {
+    const cells = tr.querySelectorAll('td');
+    const statusCell = cells[cells.length - 1];
+    if (!statusCell) return;
+    const badge = statusCell.querySelector('span, button, div') || statusCell;
+    badge.textContent = anyPending ? 'CREDITED' : 'PENDING';
+    badge.style.background = anyPending ? '#dcfce7' : '#f1f5f9';
+    badge.style.color = anyPending ? '#15803d' : '#475569';
+    badge.style.borderColor = anyPending ? '#86efac' : '#cbd5e1';
+  });
+  showToast(anyPending ? 'All rows marked CREDITED.' : 'All rows reset to PENDING.', 'ok');
 }
