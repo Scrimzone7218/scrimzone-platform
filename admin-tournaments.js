@@ -772,7 +772,7 @@ function renderTournamentPlayersView(el, tourId) {
           class="input-field"
           style="width:220px;padding:5px 10px;font-size:11.5px;"
           value="${esc(state.tourPlayersSearch || '')}"
-          placeholder="Search IGN, Game ID, User, or Slot #..."
+          placeholder="Search IGN, User, or Slot #..."
           oninput="state.tourPlayersSearch=this.value;renderPage();setTimeout(()=>{const el=document.getElementById('tourPlayersSearchInput');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}},0);"
         />
         ${['all', 'filled', 'vacant'].map((f) => `
@@ -800,7 +800,6 @@ function renderTournamentPlayersView(el, tourId) {
               <div style="padding:10px 14px;display:flex;flex-direction:column;gap:8px;">
                 ${members.map((e, mIdx) => {
                   const prof = getProfileById(e.user_id);
-                  const gameId = e.game_uid || prof?.in_game_id || prof?.game_uid || '—';
                   const userName = prof?.full_name || prof?.email || 'Player';
                   const txn = e.txn_ref || `TXN${String(e.id || '').replace(/-/g, '').slice(0, 14).toUpperCase()}`;
                   return `
@@ -809,8 +808,7 @@ function renderTournamentPlayersView(el, tourId) {
                         <div style="width:28px;height:28px;border-radius:8px;background:#d1fae5;color:#059669;font-size:11.5px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${mIdx + 1}</div>
                         <div style="min-width:0;">
                           <div style="font-size:12.5px;font-weight:800;color:var(--text-dark);">${esc(e.in_game_name || 'Player')} <span style="font-size:10.5px;color:#059669;font-weight:700;">• Paid ₹${Number(e.entry_fee_paid) || 0}</span></div>
-                          <div style="font-size:11px;color:#475569;margin-top:2px;">Game ID: <strong style="color:#4f46e5;">${esc(gameId)}</strong></div>
-                          <div style="font-size:10.5px;color:#64748b;margin-top:1px;">User: ${prof ? `<strong>ID #${getAutoId(prof, state.profiles || [])}</strong> • ` : ''}${esc(userName)}</div>
+                          <div style="font-size:10.5px;color:#64748b;margin-top:2px;">User: ${prof ? `<strong>ID #${getAutoId(prof, state.profiles || [])}</strong> • ` : ''}${esc(userName)}</div>
                           <div style="font-size:10px;color:#94a3b8;margin-top:1px;font-family:monospace;">TXN: ${esc(txn)}</div>
                         </div>
                       </div>
@@ -1020,9 +1018,9 @@ async function confirmRemovePlayerWithRefund() {
 
     closeModal();
     const credited = Number(data?.refunded_amount ?? refundAmt) || 0;
-    showToast(credited > 0 ? `Player removed & ₹${credited} refunded to Deposited Coins!` : 'Player removed from tournament.');
     const rmTour = getTourById(tourId);
     const rmTag = rmTour ? `#${getAutoId(rmTour, state.tournaments)} ${rmTour.title}` : tourId;
+    showToast(credited > 0 ? `Player removed & ₹${credited} refunded to Deposited Coins!` : 'Player removed from tournament.');
     logActivity('tournament', `Removed player from ${rmTag} (Refund: ₹${credited}${reason ? ' | ' + reason : ''})`, 'Tournament Players');
     syncAllData(false);
   } catch (err) {
