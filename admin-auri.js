@@ -63,7 +63,7 @@ function _initAuriDraft(forceReset = false) {
       auri_assistant_name: s.auri_assistant_name || 'Ai',
       auri_api_key: resolvedKey,
       auri_new_key_input: _auriDraft?.auri_new_key_input || '',
-      auri_model: (s.auri_model && !/native-audio|1\.5|2\.0|2\.5|live/i.test(s.auri_model)) ? s.auri_model : 'gemini-3.8-flash',
+      auri_model: (s.auri_model && !/native-audio|1\.5|3\.8|3\.0|live/i.test(s.auri_model)) ? s.auri_model : 'gemini-2.5-flash',
       auri_voice: s.auri_voice || 'Charon',
       auri_owner_name: s.auri_owner_name || state.profile?.full_name || 'Admin',
       auri_page_access: s.auri_page_access || 'all_pages',
@@ -195,9 +195,9 @@ function renderAuriAiPage(el) {
           <div>
             <label class="field-label">GEMINI MODEL</label>
             <select class="select-field" onchange="_auriDraft.auri_model=this.value">
-              <option value="gemini-3.8-flash" ${d.auri_model === 'gemini-3.8-flash' ? 'selected' : ''}>gemini-3.8-flash (recommended • latest free tier)</option>
-              <option value="gemini-3.8-flash-lite" ${d.auri_model === 'gemini-3.8-flash-lite' ? 'selected' : ''}>gemini-3.8-flash-lite (ultra-fast fallback)</option>
-              <option value="gemini-3.0-flash" ${d.auri_model === 'gemini-3.0-flash' ? 'selected' : ''}>gemini-3.0-flash (fallback)</option>
+              <option value="gemini-2.5-flash" ${d.auri_model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash (recommended • fast &amp; accurate)</option>
+              <option value="gemini-2.5-flash-lite" ${d.auri_model === 'gemini-2.5-flash-lite' ? 'selected' : ''}>gemini-2.5-flash-lite (ultra-fast fallback)</option>
+              <option value="gemini-2.0-flash" ${d.auri_model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash (stable fallback)</option>
             </select>
           </div>
 
@@ -396,8 +396,8 @@ async function saveAuriConfiguration() {
     id: 1,
     auri_enabled: Boolean(d.auri_enabled),
     auri_assistant_name: (d.auri_assistant_name || 'Ai').trim(),
-    auri_api_key: finalKey,
-    auri_model: d.auri_model || 'gemini-3.8-flash',
+    auri_api_key: '', // Never store API keys in public app_settings
+    auri_model: d.auri_model || 'gemini-2.5-flash',
     auri_voice: d.auri_voice || 'Charon',
     auri_owner_name: (d.auri_owner_name || 'Admin').trim(),
     auri_page_access: d.auri_page_access || 'all_pages',
@@ -408,11 +408,17 @@ async function saveAuriConfiguration() {
   };
 
   try {
+    const secRes = await sb.from('app_secrets').upsert({ id: 1, auri_api_key: finalKey, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+    if (secRes.error) {
+      throw new Error('Could not save Gemini API key securely to app_secrets. Run scrimzone-v4.0-pro-security-and-referrals.sql in Supabase first.');
+    }
+
     const { error } = await sb.from('app_settings').upsert(payload, { onConflict: 'id' });
     if (error) throw error;
 
     _setBackupAuriKey(finalKey);
-    state.settings = { ...(state.settings || {}), ...payload };
+    state.secrets = { ...(state.secrets || {}), auri_api_key: finalKey };
+    state.settings = { ...(state.settings || {}), ...payload, auri_api_key: finalKey };
     d.auri_api_key = finalKey;
     d.auri_new_key_input = '';
     showToast(payload.auri_enabled ? `${payload.auri_assistant_name} saved & active!` : 'Assistant settings saved.');
@@ -1570,11 +1576,11 @@ async function _discoverLiveGeminiModels(apiKey) {
 
 async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
   const cleanPref =
-    preferredModel && !/native-audio|1\.5|2\.0|2\.5|live/i.test(preferredModel)
+    preferredModel && !/native-audio|1\.5|3\.8|3\.0|live/i.test(preferredModel)
       ? preferredModel
-      : 'gemini-3.8-flash';
+      : 'gemini-2.5-flash';
 
-  const candidates = [cleanPref, 'gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.0-flash']
+  const candidates = [cleanPref, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
     .filter((v, i, arr) => v && arr.indexOf(v) === i);
 
   const tried = new Set();
@@ -1705,7 +1711,7 @@ async function _handleAuriSpokenInput(userQuestion) {
   if (_auriHistory.length > 10) _auriHistory = _auriHistory.slice(-10);
 
   try {
-    const data = await _callGeminiWithFallback(apiKey, s.auri_model || 'gemini-3.8-flash', {
+    const data = await _callGeminiWithFallback(apiKey, s.auri_model || 'gemini-2.5-flash', {
       systemInstruction: { parts: [{ text: sysPrompt }] },
       contents: _auriHistory,
       tools: AURI_GEMINI_TOOLS,

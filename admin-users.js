@@ -943,7 +943,7 @@ function openEditUserModal(userId) {
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <input type="file" id="euPhotoInput" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="handleEditUserPhotoPick(event)" />
           <button type="button" class="act-pill act-edit" onclick="document.getElementById('euPhotoInput').click()">Upload</button>
-          <button type="button" id="euRemovePhotoBtn" class="act-pill act-delete" style="${u.avatar_url ? '' : 'display:none;'}" onclick="removeEditUserPhoto('${esc(name)}')">✕ Remove</button>
+          <button type="button" id="euRemovePhotoBtn" class="act-pill act-delete" style="${u.avatar_url ? '' : 'display:none;'}" onclick="removeEditUserPhoto('${escJs(name)}')">✕ Remove</button>
         </div>
       </div>
 
@@ -964,10 +964,22 @@ function openEditUserModal(userId) {
           <input id="euPhone" class="input-field" value="${esc(u.phone || '')}" placeholder="Not provided" />
         </div>
         <div>
-          <label class="field-label">REFERRAL CODE</label>
-          <input id="euRef" class="input-field" value="${esc(u.referral_code || '')}" placeholder="REF123" />
+          <label class="field-label">REFERRAL CODE (CUSTOM CREATOR CODE)</label>
+          <input id="euRef" class="input-field" style="text-transform:uppercase;" value="${esc(u.referral_code || '')}" placeholder="e.g. KIRANPRO" />
         </div>
       </div>
+
+      ${state.isSuperAdmin ? `
+      <div style="background:#faf7ff;border:1px solid #e9d5ff;border-radius:11px;padding:11px 13px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11.5px;font-weight:800;color:#5b21b6;">
+          <input type="checkbox" id="euIsPartner" ${u.is_partner ? 'checked' : ''} style="width:15px;height:15px;accent-color:#7c3aed;" />
+          <span>Creator / Partner Tier (Unlimited Referrals)</span>
+        </label>
+        <div>
+          <label class="field-label" style="margin-bottom:4px;">CUSTOM REFERRAL BONUS (₹, BLANK = DEFAULT)</label>
+          <input id="euRefBonusOverride" type="number" min="0" class="input-field" value="${u.referral_bonus_override != null ? esc(u.referral_bonus_override) : ''}" placeholder="Default (${Number(state.settings?.referral_bonus ?? 15)} C)" />
+        </div>
+      </div>` : ''}
 
       <!-- Read-Only Balances (Exact Screenshot 8) -->
       <div class="form-grid-2" style="margin-bottom:0;gap:12px;">
@@ -1050,6 +1062,11 @@ async function saveEditUserProfile(userId) {
       avatarUrl = await uploadMediaImage(_pendingUserPhotoFile, 'avatars');
     }
 
+    const partnerEl = document.getElementById('euIsPartner');
+    const overrideEl = document.getElementById('euRefBonusOverride');
+    const overrideRaw = overrideEl ? overrideEl.value.trim() : '';
+    const refBonusOverride = overrideRaw === '' ? null : Math.max(0, parseInt(overrideRaw, 10) || 0);
+
     const payload = {
       full_name: document.getElementById('euName').value.trim() || u.full_name,
       email: document.getElementById('euEmail').value.trim() || u.email,
@@ -1057,16 +1074,32 @@ async function saveEditUserProfile(userId) {
       referral_code: document.getElementById('euRef').value.trim().toUpperCase(),
       avatar_url: avatarUrl,
     };
+    if (state.isSuperAdmin && partnerEl) {
+      payload.is_partner = Boolean(partnerEl.checked);
+      payload.referral_bonus_override = refBonusOverride;
+    }
 
     // Primary: SECURITY DEFINER RPC (bypasses RLS silent-0-row trap)
-    let { data: rpcData, error: rpcErr } = await sb.rpc('admin_update_user_profile', {
+    let rpcParams = {
       p_user_id: userId,
       p_full_name: payload.full_name,
       p_email: payload.email,
       p_phone: payload.phone,
       p_referral_code: payload.referral_code,
       p_avatar_url: payload.avatar_url,
-    });
+    };
+    if (state.isSuperAdmin && partnerEl) {
+      rpcParams.p_is_partner = payload.is_partner;
+      rpcParams.p_referral_bonus_override = payload.referral_bonus_override;
+    }
+
+    let { data: rpcData, error: rpcErr } = await sb.rpc('admin_update_user_profile', rpcParams);
+    if (rpcErr && /p_is_partner|p_referral_bonus_override|function.*admin_update_user_profile/i.test(rpcErr.message || '')) {
+      const { p_is_partner, p_referral_bonus_override, ...baseRpc } = rpcParams;
+      const retryRpc = await sb.rpc('admin_update_user_profile', baseRpc);
+      rpcData = retryRpc.data;
+      rpcErr = retryRpc.error;
+    }
 
     if (rpcErr && /admin_update_user_profile/i.test(rpcErr.message || '')) {
       // Fallback to direct update with .select() verification so 0-row RLS blocks throw a real error

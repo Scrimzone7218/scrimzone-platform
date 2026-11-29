@@ -301,7 +301,7 @@ function _renderDepositsTableOrEmptyHtml(rows, sFilter, dupMap) {
                     <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:4px;">
                       <button
                         type="button"
-                        onclick="copyDepositUtr('${esc(utr)}')"
+                        onclick="copyDepositUtr('${escJs(utr)}')"
                         title="Click to copy UTR"
                         style="border:none;background:#f3e8ff;color:#7c3aed;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;cursor:pointer;font-family:monospace;display:inline-flex;align-items:center;gap:4px;"
                       ># ${esc(utr)}</button>
@@ -349,7 +349,7 @@ function _renderDepositsTableOrEmptyHtml(rows, sFilter, dupMap) {
                     ${proofUrl ? `
                       <button
                         type="button"
-                        onclick="openDepositProofModal('${esc(proofUrl)}','${esc(uname)}','${esc(_fmtDepositMoney(d.amount))}','${esc(utr)}')"
+                        onclick="openDepositProofModal('${escJs(proofUrl)}','${escJs(uname)}','${escJs(_fmtDepositMoney(d.amount))}','${escJs(utr)}')"
                         class="act-pill act-edit"
                         style="padding:6px 10px;"
                       >${SZ_SVG.image} Proof</button>
@@ -497,7 +497,7 @@ function openRejectDepositModal(depositId) {
           ${presets.map((p) => `
             <button
               type="button"
-              onclick="document.getElementById('rejDepReason').value='${esc(p)}'"
+              onclick="document.getElementById('rejDepReason').value='${escJs(p)}'"
               style="padding:5px 10px;border-radius:999px;border:1px solid #fecaca;background:#fff5f5;color:#b91c1c;font-size:11px;font-weight:700;cursor:pointer;"
             >${esc(p)}</button>`).join('')}
         </div>

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#121218" />
   <title>ScrimZone — eSports Tournament Platform</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js?v=36"></script>
+  <script src="supabase-config.js?v=37"></script>
   <style>
     /* =====================================================================
        1. CSS DESIGN TOKENS & RESET
@@ -1101,6 +1101,7 @@
       roomCredsMap: {},
       communityPosts: [],
       supportTickets: [],
+      myReferrals: [],
 
       joinSelection: {
         tournamentId: null,
@@ -1123,6 +1124,51 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function escJs(str) {
+      return esc(
+        String(str ?? '')
+          .replace(/\\/g, '\\\\')
+          .replace(/'/g, "\\'")
+          .replace(/\r/g, '')
+          .replace(/\n/g, '\\n')
+      );
+    }
+
+    function openSafeUrl(rawUrl) {
+      const url = String(rawUrl || '').trim();
+      if (!url) return;
+      if (/^https?:\/\//i.test(url)) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        showToast('Invalid external link.', 'error');
+      }
+    }
+
+    function capturePendingRefCodeFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        const code = (params.get('ref') || params.get('promo') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (code && code.length >= 3 && code.length <= 24) {
+          localStorage.setItem('sz_pending_ref_code', code);
+          // Clean URL query without reload
+          if (window.history && window.history.replaceState) {
+            const cleanUrl = window.location.pathname + window.location.hash;
+            window.history.replaceState({}, document.title, cleanUrl);
+          }
+          return code;
+        }
+      } catch {}
+      return getPendingRefCode();
+    }
+
+    function getPendingRefCode() {
+      try { return (localStorage.getItem('sz_pending_ref_code') || '').trim().toUpperCase(); } catch { return ''; }
+    }
+
+    function clearPendingRefCode() {
+      try { localStorage.removeItem('sz_pending_ref_code'); } catch {}
     }
 
     function getTotalCoins() {
@@ -1328,7 +1374,7 @@
           tasksRes,
           commRes,
         ] = await Promise.all([
-          sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+          sb.from('app_settings').select('id,brand_name,app_logo_url,signup_bonus,referral_bonus,min_deposit,max_deposit,min_withdrawal,max_withdrawal,upi_id,manual_upi_id,upi_qr_url,manual_qr_url,payment_gateway,support_email,support_hours,telegram_url,telegram_link,whatsapp_url,whatsapp_link,instagram_link,youtube_link,discord_link,maintenance_mode,maintenance_message,marquee_text,about_us,privacy_policy,terms_conditions,faq_items,kyc_compliance_enabled,require_kyc_withdrawal,require_age_18_popup').eq('id', 1).maybeSingle(),
           sb.from('banners').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
           sb.from('game_cards').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
           sb.from('tournaments').select(publicTourCols).order('created_at', { ascending: false }),
@@ -1336,7 +1382,14 @@
           sb.from('community_posts').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(20),
         ]);
 
-        if (settingsRes.data) Object.assign(state.settings, settingsRes.data);
+        if (settingsRes.data) {
+          Object.assign(state.settings, settingsRes.data);
+          // Normalize Admin Settings aliases so User App always reflects latest Admin Settings
+          state.settings.upi_id = state.settings.manual_upi_id || state.settings.upi_id || '';
+          state.settings.upi_qr_url = state.settings.manual_qr_url || state.settings.upi_qr_url || '';
+          state.settings.telegram_url = state.settings.telegram_link || state.settings.telegram_url || '';
+          state.settings.whatsapp_url = state.settings.whatsapp_link || state.settings.whatsapp_url || '';
+        }
         state.banners = bannersRes.data || [];
         state.gameCards = cardsRes.data || [];
         state.tournaments = toursRes.data || [];
@@ -1345,7 +1398,7 @@
 
         if (state.session?.user?.id) {
           const uid = state.session.user.id;
-          const [profRes, entriesRes, wTxRes, legacyTxRes, depRes, wdRes, claimsRes, ticketsRes, notifRes, roomCredsRes] = await Promise.all([
+          const [profRes, entriesRes, wTxRes, legacyTxRes, depRes, wdRes, claimsRes, ticketsRes, notifRes, roomCredsRes, myRefRes] = await Promise.all([
             sb.from('profiles').select('*').eq('id', uid).maybeSingle(),
             sb.from('tournament_entries').select('*').eq('user_id', uid).order('created_at', { ascending: false }),
             sb.from('wallet_transactions').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(100),
@@ -1356,7 +1409,9 @@
             sb.from('support_tickets').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(20),
             sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
             sb.rpc('get_my_room_credentials').then((r) => r).catch(() => ({ data: null, error: true })),
+            sb.rpc('get_my_referrals').then((r) => r).catch(() => ({ data: [], error: true })),
           ]);
+          state.myReferrals = Array.isArray(myRefRes?.data) ? myRefRes.data : [];
 
           const rcMap = {};
           if (Array.isArray(roomCredsRes?.data)) {
@@ -1411,6 +1466,7 @@
           state.withdrawals = [];
           state.claimedTaskIds = [];
           state.supportTickets = [];
+          state.myReferrals = [];
         }
 
         renderCurrentView();
@@ -1524,14 +1580,21 @@
     // =========================================================================
     // 5. AUTHENTICATION (SIGN IN / CREATE ACCOUNT / LOGOUT / CHANGE PASSWORD)
     // =========================================================================
+    let _refValidationTimer = null;
+    let _signupRefState = { code: '', valid: null, message: '' };
+
     function openAuthModal(mode = 'login', hint = '') {
       const isLogin = mode === 'login';
+      const prefillRef = !isLogin ? getPendingRefCode() : '';
+      _signupRefState = { code: prefillRef, valid: null, message: '' };
+      const signupBonus = Number(state.settings.signup_bonus) || 0;
+
       openModal(isLogin ? 'Login to ScrimZone' : 'Create ScrimZone Account', `
         <div style="display:flex;flex-direction:column;gap:12px;">
           ${hint ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);padding:8px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.3);">${esc(hint)}</div>` : ''}
           <div class="seg-tabs">
-            <button class="seg-btn ${isLogin ? 'active' : ''}" onclick="openAuthModal('login', '${esc(hint)}')">Sign In</button>
-            <button class="seg-btn ${!isLogin ? 'active' : ''}" onclick="openAuthModal('signup', '${esc(hint)}')">Create Account</button>
+            <button class="seg-btn ${isLogin ? 'active' : ''}" onclick="openAuthModal('login', '${escJs(hint)}')">Sign In</button>
+            <button class="seg-btn ${!isLogin ? 'active' : ''}" onclick="openAuthModal('signup', '${escJs(hint)}')">Create Account</button>
           </div>
 
           ${!isLogin ? `
@@ -1541,7 +1604,7 @@
             </div>
             <div>
               <label class="text-xs font-bold text-muted">IN-GAME NAME (BGMI / FREE FIRE)</label>
-              <input id="authIgn" class="form-input" placeholder="Exact In-Game Name" />
+              <input id="authIgn" class="form-input" placeholder="Exact BGMI IGN (NOT numeric UID)" />
             </div>
           ` : ''}
 
@@ -1554,11 +1617,82 @@
             <input id="authPassword" type="password" class="form-input" placeholder="${isLogin ? 'Enter password' : 'Min 6 characters'}" onkeydown="if(event.key==='Enter') submitAuth('${mode}')" />
           </div>
 
+          ${!isLogin ? `
+            <div>
+              <label class="text-xs font-bold text-muted">REFERRAL / PROMO CODE (OPTIONAL)</label>
+              <input
+                id="authRefCode"
+                class="form-input"
+                style="text-transform:uppercase;letter-spacing:1px;"
+                value="${esc(prefillRef)}"
+                placeholder="e.g. SZ48K9M2 (Optional)"
+                oninput="onSignupRefInput(this.value)"
+                onblur="validateSignupRefCodeNow()"
+              />
+              <div id="authRefStatus" class="text-xs mt-6" style="min-height:15px;">
+                ${signupBonus > 0 ? `<span class="text-muted">Sign up to unlock <strong>+${signupBonus} Bonus Coins</strong>!</span>` : ''}
+              </div>
+            </div>
+          ` : ''}
+
           <button id="authSubmitBtn" class="btn-primary w-full" onclick="submitAuth('${mode}')">
-            ${isLogin ? 'Sign In' : 'Create Account'}
+            ${isLogin ? 'Sign In' : (signupBonus > 0 ? `Create Account (+${signupBonus} Bonus C)` : 'Create Account')}
           </button>
         </div>
       `);
+
+      if (!isLogin && prefillRef) {
+        validateSignupRefCodeNow();
+      }
+    }
+
+    function onSignupRefInput(rawVal) {
+      const cleaned = String(rawVal || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+      const inp = document.getElementById('authRefCode');
+      if (inp && inp.value !== cleaned) inp.value = cleaned;
+      _signupRefState = { code: cleaned, valid: null, message: '' };
+      const statusEl = document.getElementById('authRefStatus');
+      clearTimeout(_refValidationTimer);
+      if (!cleaned) {
+        if (statusEl) statusEl.innerHTML = '';
+        return;
+      }
+      if (statusEl) statusEl.innerHTML = '<span class="text-muted">Checking referral code...</span>';
+      _refValidationTimer = setTimeout(() => validateSignupRefCodeNow(), 450);
+    }
+
+    async function validateSignupRefCodeNow() {
+      const inp = document.getElementById('authRefCode');
+      const statusEl = document.getElementById('authRefStatus');
+      if (!inp) return { valid: true, code: '' };
+      const code = inp.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      inp.value = code;
+      if (!code) {
+        _signupRefState = { code: '', valid: true, message: '' };
+        if (statusEl) statusEl.innerHTML = '';
+        return _signupRefState;
+      }
+      try {
+        const { data, error } = await sb.rpc('validate_referral_code', { p_code: code });
+        if (error) {
+          // Graceful fallback if SQL not yet run
+          _signupRefState = { code, valid: true, message: '' };
+          if (statusEl) statusEl.innerHTML = '<span class="text-muted">Code will be verified on signup.</span>';
+          return _signupRefState;
+        }
+        if (data?.valid) {
+          const inviter = data.referrer_name || 'a player';
+          _signupRefState = { code, valid: true, message: `Valid code — invited by ${inviter}` };
+          if (statusEl) statusEl.innerHTML = `<span class="text-green font-bold">✓ Valid code — invited by ${esc(inviter)}!</span>`;
+        } else {
+          const reason = data?.reason || 'Invalid referral code — fix it or clear to continue.';
+          _signupRefState = { code, valid: false, message: reason };
+          if (statusEl) statusEl.innerHTML = `<span class="text-red font-bold">✕ ${esc(reason)}</span>`;
+        }
+      } catch {
+        _signupRefState = { code, valid: true, message: '' };
+      }
+      return _signupRefState;
     }
 
     async function submitAuth(mode) {
@@ -1583,6 +1717,8 @@
         } else {
           const fullName = (document.getElementById('authFullName')?.value || '').trim();
           const ign = (document.getElementById('authIgn')?.value || '').trim();
+          const refCode = (document.getElementById('authRefCode')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+
           if (!fullName || !ign) {
             btn.disabled = false;
             btn.textContent = 'Create Account';
@@ -1594,14 +1730,29 @@
             return showToast('Please enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
           }
 
+          if (refCode) {
+            const check = await validateSignupRefCodeNow();
+            if (check.valid === false) {
+              btn.disabled = false;
+              btn.textContent = 'Create Account';
+              return showToast(check.message || 'Invalid referral code — fix it or clear the box.', 'error');
+            }
+          }
+
           const { data, error } = await sb.auth.signUp({
             email,
             password,
             options: {
-              data: { full_name: fullName, in_game_name: ign },
+              data: {
+                full_name: fullName,
+                in_game_name: ign,
+                referred_by_code: refCode || null,
+              },
             },
           });
           if (error) throw error;
+
+          clearPendingRefCode();
 
           if (data.session) {
             state.session = data.session;
@@ -1632,6 +1783,7 @@
       state.withdrawals = [];
       state.claimedTaskIds = [];
       state.supportTickets = [];
+          state.myReferrals = [];
       state.openGameCardId = null;
       state.openContestStatus = null;
       try { localStorage.removeItem('sz_seen_notif_guest'); } catch {}
@@ -1880,11 +2032,11 @@
           </div>
           <div class="flex-between gap-6">
             <span class="text-xs">ID: <strong style="color:#fff;">${esc(roomId || 'TBA')}</strong></span>
-            ${roomId ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${esc(roomId)}', 'Room ID copied!')">Copy ID</button>` : ''}
+            ${roomId ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${escJs(roomId)}', 'Room ID copied!')">Copy ID</button>` : ''}
           </div>
           <div class="flex-between gap-6">
             <span class="text-xs">Pass: <strong style="color:#fff;">${canShowPass ? esc(roomPass || 'TBA') : 'Hidden until start'}</strong></span>
-            ${canShowPass && roomPass ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${esc(roomPass)}', 'Password copied!')">Copy Pass</button>` : ''}
+            ${canShowPass && roomPass ? `<button class="btn-ghost" style="padding:4px 8px;font-size:10px;" onclick="copyText('${escJs(roomPass)}', 'Password copied!')">Copy Pass</button>` : ''}
           </div>
         </div>
       `;
@@ -2330,30 +2482,128 @@
     }
 
     // =========================================================================
-    // 8. EARN TAB (REFERRAL CODE & ONE-TIME BONUS TASKS)
+    // 8. EARN TAB (PRO REFERRAL SYSTEM, 24H GRACE WINDOW, TRACKER & BONUS TASKS)
     // =========================================================================
+    function getMyInviteLink() {
+      const code = state.profile?.referral_code || '';
+      const base = window.location.origin || 'https://scrimzone.pages.dev';
+      return code ? `${base}/?ref=${encodeURIComponent(code)}` : base;
+    }
+
+    function shareReferralWhatsApp() {
+      if (!requireLogin('Sign in to share your referral invite link.')) return;
+      const brand = state.settings.brand_name || 'ScrimZone';
+      const code = state.profile.referral_code;
+      const link = getMyInviteLink();
+      const signupBonus = Number(state.settings.signup_bonus) || 0;
+      const msg = `Join me on ${brand} for daily BGMI & Free Fire custom rooms! ${signupBonus > 0 ? `Get +${signupBonus} Bonus Coins on signup. ` : ''}Use my code ${code} or join directly: ${link}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    }
+
+    function copyReferralInviteLink() {
+      if (!requireLogin('Sign in to copy your invite link.')) return;
+      copyText(getMyInviteLink(), 'Invite link copied! Share it with your squad.');
+    }
+
+    function canShowGraceReferralBox() {
+      const p = state.profile;
+      if (!p || p.referred_by) return false;
+      if ((state.myEntries || []).length > 0) return false;
+      const createdMs = p.created_at ? new Date(p.created_at).getTime() : 0;
+      if (!createdMs) return false;
+      const ageHours = (Date.now() - createdMs) / (1000 * 60 * 60);
+      return ageHours <= 24;
+    }
+
+    async function submitGraceReferralCode() {
+      if (!requireLogin('Sign in to apply a referral code.')) return;
+      const inp = document.getElementById('graceRefInput');
+      const btn = document.getElementById('graceRefBtn');
+      const code = (inp?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!code) return showToast('Enter your friend\'s referral code.', 'error');
+
+      if (btn) { btn.disabled = true; btn.textContent = 'Applying...'; }
+      try {
+        const { data, error } = await sb.rpc('apply_referral_code', { p_code: code });
+        if (error) throw error;
+        showToast(data?.message || 'Referral code applied! Bonus unlocks on your 1st paid match.', 'success');
+        await syncAllData();
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Apply'; }
+        showToast(err.message || 'Could not apply referral code.', 'error');
+      }
+    }
+
     function renderEarn() {
       const refCode = state.profile?.referral_code || 'LOGIN TO VIEW';
-      const refBonus = state.settings.referral_bonus || 15;
+      const customBonus = state.profile?.referral_bonus_override != null ? Number(state.profile.referral_bonus_override) : null;
+      const refBonus = customBonus !== null ? customBonus : (Number(state.settings.referral_bonus) || 15);
+      const signupBonus = Number(state.settings.signup_bonus) || 0;
+      const refs = state.myReferrals || [];
+      const creditedRefs = refs.filter((r) => r.status === 'credited');
+      const totalEarned = creditedRefs.reduce((s, r) => s + (Number(r.reward_amount) || 0), 0);
+      const showGrace = canShowGraceReferralBox();
 
       document.getElementById('mainContent').innerHTML = `
         <div class="refer-hero">
           <div style="width:52px;height:52px;margin:0 auto 10px;border-radius:16px;background:rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;">
             ${SVG.gift}
           </div>
-          <h2 style="font-size:18px;font-weight:900;">Refer &amp; Earn Unlimited</h2>
-          <p class="text-xs" style="color:#e9d5ff;margin-top:4px;">Share your promo code with squad mates &amp; earn ${refBonus} PlayCoins!</p>
+          <h2 style="font-size:18px;font-weight:900;">Refer Squad &amp; Earn ${refBonus} C</h2>
+          <p class="text-xs" style="color:#e9d5ff;margin-top:4px;line-height:1.45;">
+            Earn <strong>+${refBonus} Bonus Coins</strong> when your friend joins their 1st paid match${signupBonus > 0 ? ` — plus they get <strong>+${signupBonus} C</strong> on signup!` : '!'}
+          </p>
+          ${state.profile?.is_partner ? `<div style="display:inline-block;margin-top:6px;background:rgba(251,191,36,0.2);border:1px solid rgba(251,191,36,0.5);color:#fde68a;font-size:10px;font-weight:800;padding:2px 9px;border-radius:999px;">★ CREATOR PARTNER TIER</div>` : ''}
           <div class="promo-box">
             <div style="text-align:left;">
               <div style="font-size:9px;color:#cbd5e1;font-weight:700;">YOUR PROMO CODE</div>
               <div class="promo-code">${esc(refCode)}</div>
             </div>
             ${state.profile
-              ? `<button class="btn-primary" style="padding:8px 14px;font-size:11px;" onclick="copyText('${esc(refCode)}', 'Promo Code copied!')">COPY</button>`
+              ? `<button class="btn-primary" style="padding:8px 14px;font-size:11px;" onclick="copyText('${escJs(refCode)}', 'Promo Code copied!')">COPY</button>`
               : `<button class="btn-primary" style="padding:8px 14px;font-size:11px;" onclick="openAuthModal('login')">LOGIN</button>`
             }
           </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+            <button type="button" class="btn-primary" style="background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 4px 12px rgba(16,185,129,0.3);font-size:12px;" onclick="shareReferralWhatsApp()">WhatsApp Share</button>
+            <button type="button" class="btn-ghost" style="background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.25);color:#fff;font-size:12px;" onclick="copyReferralInviteLink()">Copy Invite Link</button>
+          </div>
         </div>
+
+        ${showGrace ? `
+          <div class="card" style="border-color:rgba(251,191,36,0.35);background:linear-gradient(135deg,rgba(251,191,36,0.08),var(--bg-card));">
+            <div class="font-bold text-gold" style="font-size:12.5px;">Forgot to Enter a Referral Code?</div>
+            <p class="text-xs text-muted mt-6">Available within 24 hours of signup (before your first match).</p>
+            <div style="display:flex;gap:8px;margin-top:10px;">
+              <input id="graceRefInput" class="form-input" style="text-transform:uppercase;letter-spacing:1px;" value="${esc(getPendingRefCode())}" placeholder="Enter friend's code" />
+              <button id="graceRefBtn" type="button" class="btn-primary" style="flex-shrink:0;padding:10px 16px;" onclick="submitGraceReferralCode()">Apply</button>
+            </div>
+          </div>
+        ` : ''}
+
+        ${state.profile ? `
+          <section>
+            <div class="section-header">
+              <h2 class="section-title">My Referrals (${refs.length})</h2>
+              <span class="text-xs font-bold text-green">Earned: +${totalEarned} C</span>
+            </div>
+            ${refs.length === 0
+              ? `<div class="card text-xs text-muted" style="text-align:center;padding:18px;">No friends invited yet. Share your WhatsApp link above — rewards credit automatically on their 1st paid match!</div>`
+              : `<div style="display:flex;flex-direction:column;gap:8px;">
+                  ${refs.map((r) => `
+                    <div class="card flex-between gap-8" style="padding:11px 13px;">
+                      <div style="min-width:0;">
+                        <div class="font-bold" style="font-size:13px;">${esc(r.in_game_name || r.full_name || 'Invited Player')}</div>
+                        <div class="text-xs text-muted mt-6">Joined ${formatDateTime(r.joined_at)}</div>
+                      </div>
+                      <span class="status-pill ${r.status === 'credited' ? 'st-approved' : 'st-pending'}" style="flex-shrink:0;">
+                        ${r.status === 'credited' ? `Credited +${Number(r.reward_amount) || refBonus} C` : 'Pending 1st Match'}
+                      </span>
+                    </div>`).join('')}
+                </div>`
+            }
+          </section>
+        ` : ''}
 
         <section>
           <div class="section-header"><h2 class="section-title">Bonus Tasks</h2></div>
@@ -2368,7 +2618,7 @@
                         <div class="font-bold" style="font-size:13px;">${esc(t.title)}</div>
                         <div class="text-xs text-muted">${esc(t.subtitle)}</div>
                       </div>
-                      <button class="${done ? 'btn-ghost' : 'btn-purple'}" ${done ? 'disabled' : ''} onclick="claimBonusTask('${t.id}', '${esc(t.action_url || '')}')">
+                      <button class="${done ? 'btn-ghost' : 'btn-purple'}" ${done ? 'disabled' : ''} onclick="claimBonusTask('${t.id}', '${escJs(t.action_url || '')}')">
                         ${done ? 'Claimed' : `+${t.reward_coins} C`}
                       </button>
                     </div>`;
@@ -2381,7 +2631,7 @@
 
     async function claimBonusTask(taskId, actionUrl) {
       if (!requireLogin('Sign in to claim bonus PlayCoins.')) return;
-      if (actionUrl) window.open(actionUrl, '_blank', 'noopener');
+      if (actionUrl) openSafeUrl(actionUrl);
 
       const { data, error } = await sb.rpc('claim_bonus_task', { p_task_id: taskId });
       if (error) return showToast(error.message, 'error');
@@ -2458,7 +2708,7 @@
                 ${t.status === 'Upcoming' || t.status === 'Ongoing' ? renderRoomCredBox(t, entries) : ''}
                 <div class="flex-between" style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-subtle);">
                   <span class="text-xs text-muted">Match ID: ${esc(formatMatchIdTag(t))}</span>
-                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${escJs(t.id)}', '${escJs(t.title)}')">Report Issue</button>
                 </div>
               </div>`).join('');
       } else if (f === 'tx') {
@@ -2497,7 +2747,7 @@
                 ${r.note ? `<div class="text-xs text-gold mt-6">Admin Note: ${esc(r.note)}</div>` : ''}
                 <div class="flex-between" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
                   <span class="text-xs text-muted">Ref: #${esc(r.reqId)}</span>
-                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openContactModal('Issue with ${esc(r.kind)} #${esc(r.reqId)} (${r.amount} C)')">Report Issue</button>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openContactModal('Issue with ${escJs(r.kind)} #${escJs(r.reqId)} (${r.amount} C)')">Report Issue</button>
                 </div>
               </div>`).join('');
       }
@@ -2609,7 +2859,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v3.9 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.0 Live</div>
       `;
     }
 
@@ -2647,7 +2897,7 @@
                 ${t.status !== 'Completed' ? renderRoomCredBox(t, entries) : ''}
                 <div class="flex-between text-xs text-muted mt-6">
                   <span>Entry: <strong class="text-gold">${totalFee} C</strong>${totalWon > 0 ? ` &bull; <strong class="text-green">Won: +${totalWon} C</strong>` : ''}</span>
-                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${esc(t.id)}', '${esc(t.title)}')">Report Issue</button>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openMatchIssueTicket('${escJs(t.id)}', '${escJs(t.title)}')">Report Issue</button>
                 </div>
               </div>`).join('')}
           </div>`;
@@ -2728,9 +2978,10 @@
 
     function openDepositModal() {
       if (!requireLogin('Sign in to deposit PlayCoins.')) return;
-      const upi = state.settings.upi_id || '';
-      const qr = state.settings.upi_qr_url || '';
-      const minDep = state.settings.min_deposit || 10;
+      const upi = state.settings.manual_upi_id || state.settings.upi_id || '';
+      const qr = state.settings.manual_qr_url || state.settings.upi_qr_url || '';
+      const minDep = Number(state.settings.min_deposit) || 10;
+      const maxDep = Number(state.settings.max_deposit) || 0;
 
       openModal('Add PlayCoins (UPI)', `
         <div style="display:flex;flex-direction:column;gap:12px;">
@@ -2739,7 +2990,7 @@
             ${upi
               ? `<div class="flex-between mt-6">
                    <strong class="text-gold" style="font-size:13.5px;">${esc(upi)}</strong>
-                   <button class="btn-ghost" style="padding:5px 10px;font-size:11px;" onclick="copyText('${esc(upi)}', 'UPI ID copied!')">Copy UPI</button>
+                   <button class="btn-ghost" style="padding:5px 10px;font-size:11px;" onclick="copyText('${escJs(upi)}', 'UPI ID copied!')">Copy UPI</button>
                  </div>`
               : `<div class="text-xs text-muted mt-6">Official UPI ID is being configured in Admin Settings.</div>`
             }
@@ -2764,10 +3015,12 @@
     async function submitDepositRequest() {
       const amt = parseInt(document.getElementById('depAmount').value, 10);
       const utr = document.getElementById('depUtr').value.trim();
-      const minDep = state.settings.min_deposit || 10;
+      const minDep = Number(state.settings.min_deposit) || 10;
+      const maxDep = Number(state.settings.max_deposit) || 0;
       const btn = document.getElementById('depSubmitBtn');
 
       if (!amt || amt < minDep) return showToast(`Minimum deposit is ₹${minDep}.`, 'error');
+      if (maxDep > 0 && amt > maxDep) return showToast(`Maximum single deposit is ₹${maxDep}.`, 'error');
       if (utr.length < 6) return showToast('Enter a valid UTR / Transaction ID.', 'error');
 
       btn.disabled = true;
@@ -2846,6 +3099,13 @@
       const method = document.getElementById('wdMethod').value;
       const amount = parseInt(document.getElementById('wdAmount').value, 10);
       const upi_id = (document.getElementById('wdUpi')?.value || '').trim();
+      const minWd = Number(state.settings.min_withdrawal) || 10;
+      const maxWd = Number(state.settings.max_withdrawal) || 0;
+      if (!amount || amount < minWd) return showToast(`Minimum withdrawal is ${minWd} C.`, 'error');
+      if (maxWd > 0 && amount > maxWd) return showToast(`Maximum withdrawal is ${maxWd} C.`, 'error');
+      if (state.settings.kyc_compliance_enabled && state.settings.require_kyc_withdrawal && String(state.profile?.kyc_status || '').toLowerCase() !== 'verified') {
+        return showToast('KYC verification is required before withdrawing.', 'error');
+      }
       const bank_details = method === 'bank'
         ? {
             holder_name: (document.getElementById('wdBankName')?.value || '').trim(),
@@ -2968,10 +3228,10 @@
             <div class="font-bold text-gold mt-6">${esc(s.support_email)}</div>
           </div>
 
-          ${s.telegram_url || s.whatsapp_url ? `
+          ${(s.telegram_link || s.telegram_url || s.whatsapp_link || s.whatsapp_url) ? `
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              ${s.telegram_url ? `<button class="btn-purple" onclick="window.open('${esc(s.telegram_url)}','_blank','noopener')">Telegram</button>` : ''}
-              ${s.whatsapp_url ? `<button class="btn-primary" onclick="window.open('${esc(s.whatsapp_url)}','_blank','noopener')">WhatsApp</button>` : ''}
+              ${(s.telegram_link || s.telegram_url) ? `<button class="btn-purple" onclick="openSafeUrl('${escJs(s.telegram_link || s.telegram_url)}')">Telegram</button>` : ''}
+              ${(s.whatsapp_link || s.whatsapp_url) ? `<button class="btn-primary" onclick="openSafeUrl('${escJs(s.whatsapp_link || s.whatsapp_url)}')">WhatsApp</button>` : ''}
             </div>` : ''}
 
           <div class="card" style="background:var(--bg-app);display:flex;flex-direction:column;gap:8px;">
@@ -3076,6 +3336,7 @@
       document.getElementById('backIconSvg').innerHTML = SVG.arrowLeft;
       document.getElementById('closeIconSvg').innerHTML = SVG.close;
 
+      const urlRefCode = capturePendingRefCodeFromUrl();
       const { data: { session } } = await sb.auth.getSession();
       state.session = session;
 
@@ -3086,6 +3347,9 @@
 
       setupRealtime();
       await syncAllData();
+      if (!state.session && urlRefCode) {
+        openAuthModal('signup', `Invited with promo code ${urlRefCode}! Create your account to activate.`);
+      }
     }
 
     window.addEventListener('DOMContentLoaded', initApp);

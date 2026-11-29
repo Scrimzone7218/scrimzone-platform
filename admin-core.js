@@ -280,6 +280,16 @@ function esc(str) {
     .replace(/'/g, '&#39;');
 }
 
+function escJs(str) {
+  return esc(
+    String(str ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\r/g, '')
+      .replace(/\n/g, '\\n')
+  );
+}
+
 function showToast(msg, type = 'ok') {
   const box = document.getElementById('toastBox');
   box.textContent = msg;
@@ -741,12 +751,21 @@ async function syncAllData(notify = false, opts = {}) {
     if (!wTxnRes.error) state.walletTransactions = wTxnRes.data || [];
 
     if (state.isSuperAdmin) {
-      const [stRes, logRes] = await Promise.all([
+      const [stRes, logRes, secRes] = await Promise.all([
         sb.from('staff_accounts').select('*').order('created_at', { ascending: false }),
         sb.from('staff_activity_logs').select('*').order('created_at', { ascending: false }).limit(150),
+        sb.from('app_secrets').select('auri_api_key,zapupi_api_key').eq('id', 1).maybeSingle().then((r) => r).catch(() => ({ data: null, error: true })),
       ]);
       if (!stRes.error) state.staffAccounts = stRes.data || [];
       if (!logRes.error) state.activityLogs = logRes.data || [];
+      if (!secRes?.error && secRes?.data) {
+        state.secrets = secRes.data;
+        state.settings = {
+          ...(state.settings || {}),
+          auri_api_key: secRes.data.auri_api_key || state.settings?.auri_api_key || '',
+          zapupi_api_key: secRes.data.zapupi_api_key || state.settings?.zapupi_api_key || '',
+        };
+      }
     }
 
     state._initialSyncDone = true;
@@ -981,18 +1000,16 @@ function renderPage() {
     el.insertBefore(subBar, el.firstChild);
   }
 
-  // Inject live search bars, Results Pro Tools, User Activity Search, Removal Refund Ledger Hook & internal scroll containers
+  // Inject live search bars, Results Pro Tools, User Activity Search & internal scroll containers
   if (el) {
     _injectProTournamentSearchBars(el);
     _injectResultsProTools(el);
     _injectUserActivitySearchBar(el);
-    _hookSlotRemovalRefundTransparency(el);
     _applyInternalScrollBoxes(el);
     setTimeout(() => {
       _injectProTournamentSearchBars(el);
       _injectResultsProTools(el);
       _injectUserActivitySearchBar(el);
-      _hookSlotRemovalRefundTransparency(el);
       _applyInternalScrollBoxes(el);
     }, 60);
   }
@@ -1211,10 +1228,7 @@ function _injectResultsProTools(rootEl) {
         style="background:#fff;color:#dc2626;border:1px solid #fecaca;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;">
         ↺ Reset Scores
       </button>
-      <button type="button" onclick="_toggleAllResultStatusBadges()"
-        style="background:#fff;color:#059669;border:1px solid #a7f3d0;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;">
-        ✓ Toggle Credited / Pending
-      </button>
+      <span style="font-size:11px;font-weight:700;color:#64748b;">Status syncs live when you click <strong>Save &amp; Credit Prizes</strong></span>
       <span id="szResultsGrandTotalBadge" style="margin-left:auto;font-size:12px;font-weight:800;color:#0f172a;background:#eef2ff;border:1px solid #c7d2fe;padding:4px 10px;border-radius:8px;">
         Total Payout: 0 C
       </span>
@@ -1300,21 +1314,7 @@ function _wireResultsTableInteractiveRows(rootEl) {
       });
     });
 
-    // Make STATUS badge clickable for instant 1-click toggle
-    const statusCell = cells[cells.length - 1];
-    if (statusCell) {
-      const badge = statusCell.querySelector('span, button, div') || statusCell;
-      badge.style.cursor = 'pointer';
-      badge.title = 'Click to toggle PENDING / CREDITED';
-      badge.addEventListener('click', () => {
-        const cur = (badge.textContent || '').trim().toUpperCase();
-        const nextCredited = cur !== 'CREDITED';
-        badge.textContent = nextCredited ? 'CREDITED' : 'PENDING';
-        badge.style.background = nextCredited ? '#dcfce7' : '#f1f5f9';
-        badge.style.color = nextCredited ? '#15803d' : '#475569';
-        badge.style.borderColor = nextCredited ? '#86efac' : '#cbd5e1';
-      });
-    }
+    // Status badge reflects live database state (updated via Save & Credit Prizes)
   });
 
   _updateResultsGrandTotal(tbl);
@@ -1383,30 +1383,6 @@ function _resetAllResultScores() {
   _updateResultsGrandTotal(tbl);
   showToast('All kills, rank prizes, and ranks reset to 0.', 'ok');
 }
-
-function _toggleAllResultStatusBadges() {
-  const rootEl = document.getElementById('pageContent') || document.body;
-  const tbl = rootEl.querySelector('table');
-  if (!tbl) return;
-  const rows = Array.from(tbl.querySelectorAll('tbody tr'));
-  const anyPending = rows.some((tr) => {
-    const cells = tr.querySelectorAll('td');
-    return (cells[cells.length - 1]?.textContent || '').trim().toUpperCase() !== 'CREDITED';
-  });
-
-  rows.forEach((tr) => {
-    const cells = tr.querySelectorAll('td');
-    const statusCell = cells[cells.length - 1];
-    if (!statusCell) return;
-    const badge = statusCell.querySelector('span, button, div') || statusCell;
-    badge.textContent = anyPending ? 'CREDITED' : 'PENDING';
-    badge.style.background = anyPending ? '#dcfce7' : '#f1f5f9';
-    badge.style.color = anyPending ? '#15803d' : '#475569';
-    badge.style.borderColor = anyPending ? '#86efac' : '#cbd5e1';
-  });
-  showToast(anyPending ? 'All rows marked CREDITED.' : 'All rows reset to PENDING.', 'ok');
-}
-
 
 // ============================================================================
 // V35 PRO FEATURES:
@@ -1536,137 +1512,5 @@ function _filterUserActivityTable(cardEl) {
   const countEl = document.getElementById('szUserActivityMatchCount');
   if (countEl) {
     countEl.textContent = rows.length ? `${shown}/${rows.length} shown` : '';
-  }
-}
-
-// ----------------------------------------------------------------------------
-// 2. PLAYER REMOVAL & REFUND LEDGER TRANSPARENCY (WITH REMOVAL REASON)
-// ----------------------------------------------------------------------------
-// Intercepts slot/player removal buttons in Matches & Rooms (Slots) or Registrations
-// so whenever an admin removes a player (with or without refund), we ensure:
-//  (a) A transparent 'refund' entry is recorded in `wallet_transactions` with the
-//      Tournament Title AND the exact Removal Reason (e.g. "UID not allowed").
-//  (b) A direct player notification is inserted in `notifications` so the player
-//      sees the exact removal reason in their User App.
-function _hookSlotRemovalRefundTransparency(rootEl) {
-  if (!rootEl) return;
-  if (state.activePage !== 'tournaments' && state.activePage !== 'tournament-mgmt') return;
-
-  // Watch for any Remove button clicks on player slot cards or registration rows
-  if (!rootEl.dataset.szRemovalHooked) {
-    rootEl.dataset.szRemovalHooked = '1';
-    rootEl.addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      const label = (btn.textContent || '').trim();
-      const titleAttr = (btn.getAttribute('title') || '').trim();
-      if (!/\bremove\b/i.test(label) && !/\bremove\b/i.test(titleAttr)) return;
-
-      // Capture context from the surrounding slot card or table row before DOM mutates
-      const rowOrCard = btn.closest('tr') || btn.closest('[data-slot-card], .slot-card') || btn.parentElement?.parentElement;
-      const contextText = rowOrCard ? rowOrCard.textContent.trim() : '';
-      window._szPendingRemovalContext = {
-        capturedAt: Date.now(),
-        contextText,
-        tourId: state.tourPlayersMatchId || state.tmResultMatchId || null,
-      };
-    }, true);
-  }
-}
-
-// Wrap window.prompt once so when admin types a removal reason (e.g. "uid not allowed"),
-// we capture that exact reason and sync it to wallet_transactions + notifications
-(function _installRemovalReasonLedgerBridge() {
-  if (window._szPromptBridgeInstalled) return;
-  window._szPromptBridgeInstalled = true;
-  const origPrompt = window.prompt;
-
-  window.prompt = function (message, defaultValue) {
-    const result = origPrompt.call(window, message, defaultValue);
-    const msgLower = String(message || '').toLowerCase();
-
-    // Check if this prompt is asking for a player removal / kick / refund reason
-    if (result !== null && /(remove|kick|reason|refund|disqualif)/i.test(msgLower)) {
-      const reasonText = String(result || '').trim() || 'Removed by Admin';
-      const ctx = window._szPendingRemovalContext || {};
-      if (ctx.capturedAt && (Date.now() - ctx.capturedAt) < 15000) {
-        setTimeout(() => {
-          _recordTransparentRemovalLedgerAndNotice(ctx, reasonText).catch((err) => {
-            console.warn('[ScrimZone] Removal ledger transparency sync:', err);
-          });
-        }, 900);
-      }
-    }
-    return result;
-  };
-})();
-
-async function _recordTransparentRemovalLedgerAndNotice(ctx, reasonText) {
-  if (!window.sb) return;
-  const tour = (state.tournaments || []).find((t) => String(t.id) === String(ctx.tourId)) || null;
-  const tourTitle = tour ? (tour.title || tour.name || 'Tournament') : 'Tournament';
-  const entryFee = tour ? (Number(tour.entry_fee) || 0) : 0;
-
-  // Try to locate the affected user from profiles / entries via IGN or text match
-  const rawTxt = String(ctx.contextText || '').toLowerCase();
-  let matchedEntry = null;
-  if (tour) {
-    matchedEntry = (state.entries || []).find((en) =>
-      String(en.tournament_id) === String(tour.id) &&
-      (
-        (en.ign && rawTxt.includes(String(en.ign).toLowerCase())) ||
-        (en.game_id && rawTxt.includes(String(en.game_id).toLowerCase()))
-      )
-    );
-  }
-  const userId = matchedEntry?.user_id || null;
-  if (!userId) return;
-
-  // Check if a refund transaction for this user & tournament was already logged in the last 15s
-  const fifteenSecAgo = new Date(Date.now() - 15000).toISOString();
-  const { data: recentTxns } = await sb
-    .from('wallet_transactions')
-    .select('*')
-    .eq('user_id', userId)
-    .gte('created_at', fifteenSecAgo);
-
-  const existingRefund = (recentTxns || []).find((t) =>
-    String(t.type || '').toLowerCase() === 'refund'
-  );
-
-  const transparentDesc = `Refund: ${tourTitle} — Reason: ${reasonText}`;
-
-  if (existingRefund) {
-    // Enrich the existing auto-refund ledger entry so the removal reason is clearly visible in Ledger!
-    await sb
-      .from('wallet_transactions')
-      .update({
-        description: transparentDesc,
-        remark: reasonText,
-      })
-      .eq('id', existingRefund.id);
-  } else if (entryFee > 0) {
-    // Insert a transparent ledger record if only manual/status refund occurred without ledger row
-    await sb.from('wallet_transactions').insert({
-      user_id: userId,
-      type: 'refund',
-      amount: entryFee,
-      status: 'success',
-      description: transparentDesc,
-      reference_id: tour ? String(tour.id) : null,
-    });
-  }
-
-  // Send direct notification with the exact removal reason to the player
-  await sb.from('notifications').insert({
-    user_id: userId,
-    title: `Slot Removed — ${tourTitle}`,
-    message: `You were removed from ${tourTitle}. Reason: ${reasonText}. ${entryFee > 0 ? `Entry fee (${entryFee} C) refunded to your wallet.` : ''}`,
-    type: 'tournament',
-    created_by: state.session?.user?.id || null,
-  });
-
-  if (typeof syncAllData === 'function') {
-    await syncAllData(false);
   }
 }

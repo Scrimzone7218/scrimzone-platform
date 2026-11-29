@@ -733,7 +733,7 @@ function openCommunitySettingsModal(tab = 'settings') {
                       <div style="font-size:12px;font-weight:800;color:#1e1b4b;">${esc(uname)}</div>
                       <div style="font-size:10.5px;color:#dc2626;font-weight:700;margin-top:1px;">${expTxt}${b.reason ? ` • ${esc(b.reason)}` : ''}</div>
                     </div>
-                    <button type="button" class="act-pill act-disable" onclick="unbanCommunityUser('${b.id}','${esc(uname)}')">Unban</button>
+                    <button type="button" class="act-pill act-disable" onclick="unbanCommunityUser('${b.id}','${escJs(uname)}')">Unban</button>
                   </div>`;
               }).join('')}
             </div>`

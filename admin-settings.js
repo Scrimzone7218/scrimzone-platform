@@ -30,16 +30,16 @@ function _initSettingsDraft(forceReset = false) {
       max_withdrawal: Number(s.max_withdrawal ?? 500),
       min_deposit: Number(s.min_deposit ?? 1),
       max_deposit: Number(s.max_deposit ?? 1000),
-      whatsapp_link: s.whatsapp_link || '',
-      telegram_link: s.telegram_link || '',
+      whatsapp_link: s.whatsapp_link || s.whatsapp_url || '',
+      telegram_link: s.telegram_link || s.telegram_url || '',
       support_email: s.support_email || '',
       instagram_link: s.instagram_link || '',
       youtube_link: s.youtube_link || '',
       discord_link: s.discord_link || '',
       payment_gateway: (s.payment_gateway || 'manual').toLowerCase() === 'zapupi' ? 'zapupi' : 'manual',
-      manual_upi_id: s.manual_upi_id || '',
-      manual_qr_url: s.manual_qr_url || '',
-      zapupi_api_key: s.zapupi_api_key || '',
+      manual_upi_id: s.manual_upi_id || s.upi_id || '',
+      manual_qr_url: s.manual_qr_url || s.upi_qr_url || '',
+      zapupi_api_key: (state.secrets?.zapupi_api_key ?? s.zapupi_api_key) || '',
       zapupi_webhook_url: s.zapupi_webhook_url || `${window.location.origin}/api/zapupi-webhook`,
       // Pro Add-on 1: Maintenance Mode
       maintenance_mode: Boolean(s.maintenance_mode),
@@ -835,15 +835,19 @@ async function saveAllPlatformSettings() {
     min_deposit: Number(d.min_deposit) || 1,
     max_deposit: Number(d.max_deposit) || 1000,
     whatsapp_link: (d.whatsapp_link || '').trim(),
+    whatsapp_url: (d.whatsapp_link || '').trim(),
     telegram_link: (d.telegram_link || '').trim(),
+    telegram_url: (d.telegram_link || '').trim(),
     support_email: (d.support_email || '').trim(),
     instagram_link: (d.instagram_link || '').trim(),
     youtube_link: (d.youtube_link || '').trim(),
     discord_link: (d.discord_link || '').trim(),
     payment_gateway: d.payment_gateway === 'zapupi' ? 'zapupi' : 'manual',
     manual_upi_id: (d.manual_upi_id || '').trim(),
+    upi_id: (d.manual_upi_id || '').trim(),
     manual_qr_url: (d.manual_qr_url || '').trim(),
-    zapupi_api_key: (d.zapupi_api_key || '').trim(),
+    upi_qr_url: (d.manual_qr_url || '').trim(),
+    zapupi_api_key: '', // Stored exclusively in Super-Admin app_secrets
     zapupi_webhook_url: (d.zapupi_webhook_url || '').trim(),
     maintenance_mode: Boolean(d.maintenance_mode),
     maintenance_message: (d.maintenance_message || '').trim(),
@@ -860,11 +864,26 @@ async function saveAllPlatformSettings() {
     privacy_policy: d.privacy_policy || '',
   };
 
+  const zapKey = (d.zapupi_api_key || '').trim();
+
   try {
-    const { error } = await sb.from('app_settings').upsert(payload, { onConflict: 'id' });
+    if (zapKey || state.secrets?.zapupi_api_key) {
+      const secRes = await sb.from('app_secrets').upsert({ id: 1, zapupi_api_key: zapKey, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+      if (secRes.error) {
+        throw new Error('Could not save ZapUPI key securely to app_secrets. Run scrimzone-v4.0-pro-security-and-referrals.sql in Supabase first.');
+      }
+      state.secrets = { ...(state.secrets || {}), zapupi_api_key: zapKey };
+    }
+
+    let { error } = await sb.from('app_settings').upsert(payload, { onConflict: 'id' });
+    if (error && /upi_id|upi_qr_url|telegram_url|whatsapp_url/i.test(error.message || '')) {
+      const { upi_id, upi_qr_url, telegram_url, whatsapp_url, ...fallbackPayload } = payload;
+      const retry = await sb.from('app_settings').upsert(fallbackPayload, { onConflict: 'id' });
+      error = retry.error;
+    }
     if (error) throw error;
 
-    state.settings = { ...(state.settings || {}), ...payload };
+    state.settings = { ...(state.settings || {}), ...payload, zapupi_api_key: zapKey };
     document.getElementById('sidebarBrandName').textContent = payload.brand_name;
     _initSettingsDraft(true);
     showToast('Platform settings saved & applied live!');
