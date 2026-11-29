@@ -975,14 +975,18 @@ function renderPage() {
     el.insertBefore(subBar, el.firstChild);
   }
 
-  // Inject live search bars, Results Pro Tools & internal scroll containers
+  // Inject live search bars, Results Pro Tools, User Activity Search, Removal Refund Ledger Hook & internal scroll containers
   if (el) {
     _injectProTournamentSearchBars(el);
     _injectResultsProTools(el);
+    _injectUserActivitySearchBar(el);
+    _hookSlotRemovalRefundTransparency(el);
     _applyInternalScrollBoxes(el);
     setTimeout(() => {
       _injectProTournamentSearchBars(el);
       _injectResultsProTools(el);
+      _injectUserActivitySearchBar(el);
+      _hookSlotRemovalRefundTransparency(el);
       _applyInternalScrollBoxes(el);
     }, 60);
   }
@@ -1395,4 +1399,268 @@ function _toggleAllResultStatusBadges() {
     badge.style.borderColor = anyPending ? '#86efac' : '#cbd5e1';
   });
   showToast(anyPending ? 'All rows marked CREDITED.' : 'All rows reset to PENDING.', 'ok');
+}
+
+
+// ============================================================================
+// V35 PRO FEATURES:
+// 1. User Profile -> Activity History Live Search & Status Filter Bar
+// 2. Player Slot Removal -> Refund Ledger Entry + Removal Reason Transparency
+// ============================================================================
+
+function _injectUserActivitySearchBar(rootEl) {
+  if (!rootEl || state.activePage !== 'users') return;
+
+  // Detect User Profile view by "ACTIVITY HISTORY" marker
+  const activityMarker = Array.from(rootEl.querySelectorAll('div,span,h3,h4')).find(
+    (n) => /^ACTIVITY HISTORY\b/i.test((n.textContent || '').trim())
+  );
+  if (!activityMarker) return;
+
+  const card = activityMarker.closest('div[style*="background"]') || activityMarker.parentElement;
+  if (!card) return;
+
+  // Find the tab row ("Tournaments", "Deposits", "Withdrawals")
+  const tabBtn = Array.from(card.querySelectorAll('button')).find(
+    (b) => /^(Tournaments|Deposits|Withdrawals)\b/i.test((b.textContent || '').trim())
+  );
+  const tabRow = tabBtn ? tabBtn.parentElement : null;
+  if (!tabRow) return;
+
+  // Bind tab clicks to re-run filter after render
+  if (!tabRow.dataset.szActivityTabsWired) {
+    tabRow.dataset.szActivityTabsWired = '1';
+    tabRow.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setTimeout(() => {
+          _injectUserActivitySearchBar(document.getElementById('pageContent') || document.body);
+          _filterUserActivityTable(card);
+        }, 40);
+      });
+    });
+  }
+
+  if (!document.getElementById('szUserActivitySearchWrap')) {
+    const wrap = document.createElement('div');
+    wrap.id = 'szUserActivitySearchWrap';
+    wrap.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 8px 0;padding:7px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;';
+    wrap.innerHTML = `
+      <span style="font-size:12px;color:#6366f1;font-weight:800;">🔍</span>
+      <input id="szUserActivitySearchInput" type="text" class="input-field"
+        placeholder="Search tournament, UTR, amount, status, or date..."
+        value="${esc(state.userActivitySearch || '')}"
+        style="flex:1;min-width:210px;height:34px;padding:6px 11px;font-size:12px;border-radius:8px;background:#fff;" />
+      <select id="szUserActivityStatusFilter" class="input-field"
+        style="width:145px;height:34px;padding:4px 9px;font-size:12px;border-radius:8px;background:#fff;">
+        <option value="all">All Statuses</option>
+        <option value="success">Success / Approved</option>
+        <option value="pending">Pending</option>
+        <option value="rejected">Rejected / Cancelled</option>
+        <option value="refund">Refunded</option>
+      </select>
+      <button type="button" id="szUserActivityClearBtn"
+        style="height:34px;padding:0 11px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-size:11.5px;font-weight:700;cursor:pointer;">
+        Clear
+      </button>
+      <span id="szUserActivityMatchCount" style="font-size:11px;font-weight:800;color:#64748b;padding:0 4px;"></span>
+    `;
+
+    // Insert right after the tab row (above the table)
+    if (tabRow.parentElement) {
+      tabRow.parentElement.insertBefore(wrap, tabRow.nextSibling);
+    }
+
+    const inp = document.getElementById('szUserActivitySearchInput');
+    const sel = document.getElementById('szUserActivityStatusFilter');
+    const clr = document.getElementById('szUserActivityClearBtn');
+    if (sel && state.userActivityStatusFilter) sel.value = state.userActivityStatusFilter;
+
+    if (inp) {
+      inp.addEventListener('input', () => {
+        state.userActivitySearch = inp.value;
+        _filterUserActivityTable(card);
+      });
+    }
+    if (sel) {
+      sel.addEventListener('change', () => {
+        state.userActivityStatusFilter = sel.value;
+        _filterUserActivityTable(card);
+      });
+    }
+    if (clr) {
+      clr.addEventListener('click', () => {
+        state.userActivitySearch = '';
+        state.userActivityStatusFilter = 'all';
+        if (inp) inp.value = '';
+        if (sel) sel.value = 'all';
+        _filterUserActivityTable(card);
+      });
+    }
+  }
+
+  _filterUserActivityTable(card);
+}
+
+function _filterUserActivityTable(cardEl) {
+  if (!cardEl) return;
+  const q = String(state.userActivitySearch || '').trim().toLowerCase();
+  const st = String(state.userActivityStatusFilter || 'all').toLowerCase();
+  const rows = Array.from(cardEl.querySelectorAll('table tbody tr'));
+  let shown = 0;
+
+  rows.forEach((tr) => {
+    const txt = (tr.textContent || '').toLowerCase();
+    const matchText = !q || txt.includes(q);
+    let matchStatus = true;
+    if (st === 'success') {
+      matchStatus = /(success|approved|completed|credited|won|paid)/i.test(txt);
+    } else if (st === 'pending') {
+      matchStatus = /(pending|upcoming|processing|open)/i.test(txt);
+    } else if (st === 'rejected') {
+      matchStatus = /(rejected|failed|cancelled|removed|banned)/i.test(txt);
+    } else if (st === 'refund') {
+      matchStatus = /refund/i.test(txt);
+    }
+
+    const visible = matchText && matchStatus;
+    tr.style.display = visible ? '' : 'none';
+    if (visible) shown++;
+  });
+
+  const countEl = document.getElementById('szUserActivityMatchCount');
+  if (countEl) {
+    countEl.textContent = rows.length ? `${shown}/${rows.length} shown` : '';
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 2. PLAYER REMOVAL & REFUND LEDGER TRANSPARENCY (WITH REMOVAL REASON)
+// ----------------------------------------------------------------------------
+// Intercepts slot/player removal buttons in Matches & Rooms (Slots) or Registrations
+// so whenever an admin removes a player (with or without refund), we ensure:
+//  (a) A transparent 'refund' entry is recorded in `wallet_transactions` with the
+//      Tournament Title AND the exact Removal Reason (e.g. "UID not allowed").
+//  (b) A direct player notification is inserted in `notifications` so the player
+//      sees the exact removal reason in their User App.
+function _hookSlotRemovalRefundTransparency(rootEl) {
+  if (!rootEl) return;
+  if (state.activePage !== 'tournaments' && state.activePage !== 'tournament-mgmt') return;
+
+  // Watch for any Remove button clicks on player slot cards or registration rows
+  if (!rootEl.dataset.szRemovalHooked) {
+    rootEl.dataset.szRemovalHooked = '1';
+    rootEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const label = (btn.textContent || '').trim();
+      const titleAttr = (btn.getAttribute('title') || '').trim();
+      if (!/\bremove\b/i.test(label) && !/\bremove\b/i.test(titleAttr)) return;
+
+      // Capture context from the surrounding slot card or table row before DOM mutates
+      const rowOrCard = btn.closest('tr') || btn.closest('[data-slot-card], .slot-card') || btn.parentElement?.parentElement;
+      const contextText = rowOrCard ? rowOrCard.textContent.trim() : '';
+      window._szPendingRemovalContext = {
+        capturedAt: Date.now(),
+        contextText,
+        tourId: state.tourPlayersMatchId || state.tmResultMatchId || null,
+      };
+    }, true);
+  }
+}
+
+// Wrap window.prompt once so when admin types a removal reason (e.g. "uid not allowed"),
+// we capture that exact reason and sync it to wallet_transactions + notifications
+(function _installRemovalReasonLedgerBridge() {
+  if (window._szPromptBridgeInstalled) return;
+  window._szPromptBridgeInstalled = true;
+  const origPrompt = window.prompt;
+
+  window.prompt = function (message, defaultValue) {
+    const result = origPrompt.call(window, message, defaultValue);
+    const msgLower = String(message || '').toLowerCase();
+
+    // Check if this prompt is asking for a player removal / kick / refund reason
+    if (result !== null && /(remove|kick|reason|refund|disqualif)/i.test(msgLower)) {
+      const reasonText = String(result || '').trim() || 'Removed by Admin';
+      const ctx = window._szPendingRemovalContext || {};
+      if (ctx.capturedAt && (Date.now() - ctx.capturedAt) < 15000) {
+        setTimeout(() => {
+          _recordTransparentRemovalLedgerAndNotice(ctx, reasonText).catch((err) => {
+            console.warn('[ScrimZone] Removal ledger transparency sync:', err);
+          });
+        }, 900);
+      }
+    }
+    return result;
+  };
+})();
+
+async function _recordTransparentRemovalLedgerAndNotice(ctx, reasonText) {
+  if (!window.sb) return;
+  const tour = (state.tournaments || []).find((t) => String(t.id) === String(ctx.tourId)) || null;
+  const tourTitle = tour ? (tour.title || tour.name || 'Tournament') : 'Tournament';
+  const entryFee = tour ? (Number(tour.entry_fee) || 0) : 0;
+
+  // Try to locate the affected user from profiles / entries via IGN or text match
+  const rawTxt = String(ctx.contextText || '').toLowerCase();
+  let matchedEntry = null;
+  if (tour) {
+    matchedEntry = (state.entries || []).find((en) =>
+      String(en.tournament_id) === String(tour.id) &&
+      (
+        (en.ign && rawTxt.includes(String(en.ign).toLowerCase())) ||
+        (en.game_id && rawTxt.includes(String(en.game_id).toLowerCase()))
+      )
+    );
+  }
+  const userId = matchedEntry?.user_id || null;
+  if (!userId) return;
+
+  // Check if a refund transaction for this user & tournament was already logged in the last 15s
+  const fifteenSecAgo = new Date(Date.now() - 15000).toISOString();
+  const { data: recentTxns } = await sb
+    .from('wallet_transactions')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('created_at', fifteenSecAgo);
+
+  const existingRefund = (recentTxns || []).find((t) =>
+    String(t.type || '').toLowerCase() === 'refund'
+  );
+
+  const transparentDesc = `Refund: ${tourTitle} — Reason: ${reasonText}`;
+
+  if (existingRefund) {
+    // Enrich the existing auto-refund ledger entry so the removal reason is clearly visible in Ledger!
+    await sb
+      .from('wallet_transactions')
+      .update({
+        description: transparentDesc,
+        remark: reasonText,
+      })
+      .eq('id', existingRefund.id);
+  } else if (entryFee > 0) {
+    // Insert a transparent ledger record if only manual/status refund occurred without ledger row
+    await sb.from('wallet_transactions').insert({
+      user_id: userId,
+      type: 'refund',
+      amount: entryFee,
+      status: 'success',
+      description: transparentDesc,
+      reference_id: tour ? String(tour.id) : null,
+    });
+  }
+
+  // Send direct notification with the exact removal reason to the player
+  await sb.from('notifications').insert({
+    user_id: userId,
+    title: `Slot Removed — ${tourTitle}`,
+    message: `You were removed from ${tourTitle}. Reason: ${reasonText}. ${entryFee > 0 ? `Entry fee (${entryFee} C) refunded to your wallet.` : ''}`,
+    type: 'tournament',
+    created_by: state.session?.user?.id || null,
+  });
+
+  if (typeof syncAllData === 'function') {
+    await syncAllData(false);
+  }
 }
