@@ -283,11 +283,25 @@ export async function onRequest(context) {
         return json({ error: 'Cannot delete your own Super Admin account.' }, 400);
       }
 
-      const targetRes = await sbAdminFetch(
-        env,
-        `/rest/v1/staff_accounts?user_id=eq.${encodeURIComponent(user_id)}&select=full_name,email`
-      );
+      const [targetRes, targetProfRes] = await Promise.all([
+        sbAdminFetch(
+          env,
+          `/rest/v1/staff_accounts?user_id=eq.${encodeURIComponent(user_id)}&select=user_id,full_name,email`
+        ),
+        sbAdminFetch(
+          env,
+          `/rest/v1/profiles?id=eq.${encodeURIComponent(user_id)}&select=id,role`
+        ),
+      ]);
       const target = Array.isArray(targetRes.body) ? targetRes.body[0] : null;
+      const targetProf = Array.isArray(targetProfRes.body) ? targetProfRes.body[0] : null;
+
+      if (!target) {
+        return json({ error: 'Target account is not a registered staff member.' }, 404);
+      }
+      if (targetProf && targetProf.role !== 'staff') {
+        return json({ error: 'Forbidden: Only accounts with the staff role can be deleted via this endpoint.' }, 403);
+      }
 
       const delAuth = await sbAdminFetch(
         env,
