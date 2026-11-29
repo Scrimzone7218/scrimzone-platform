@@ -677,7 +677,7 @@ function renderTournamentPlayersView(el, tourId) {
       const slotMatch = `slot ${s} #${s}`.includes(pSearch);
       const memberMatch = members.some((e) => {
         const prof = getProfileById(e.user_id);
-        const hay = `${e.in_game_name || ''} ${e.game_uid || ''} ${prof?.game_uid || ''} ${prof?.referral_code || ''} ${prof?.full_name || ''} ${prof?.email || ''}`.toLowerCase();
+        const hay = `${e.in_game_name || ''} ${e.game_uid || ''} ${prof?.in_game_id || ''} ${prof?.game_uid || ''} ${prof?.referral_code || ''} ${prof?.full_name || ''} ${prof?.email || ''}`.toLowerCase();
         return hay.includes(pSearch);
       });
       if (!slotMatch && !memberMatch) continue;
@@ -800,7 +800,7 @@ function renderTournamentPlayersView(el, tourId) {
               <div style="padding:10px 14px;display:flex;flex-direction:column;gap:8px;">
                 ${members.map((e, mIdx) => {
                   const prof = getProfileById(e.user_id);
-                  const gameId = e.game_uid || prof?.game_uid || prof?.referral_code || '—';
+                  const gameId = e.game_uid || prof?.in_game_id || prof?.game_uid || '—';
                   const userName = prof?.full_name || prof?.email || 'Player';
                   const txn = e.txn_ref || `TXN${String(e.id || '').replace(/-/g, '').slice(0, 14).toUpperCase()}`;
                   return `
