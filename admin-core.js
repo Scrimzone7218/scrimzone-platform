@@ -204,6 +204,8 @@ const state = {
   tourView: 'list',
   tourPlayersMatchId: null,
   tourPlayersSlotFilter: 'all',
+  tourPlayersSearch: '',
+  tmRegSearch: '',
   tourSearch: '',
   tourFilterOpen: false,
   tourStatusFilter: 'ALL',
@@ -959,6 +961,11 @@ function renderPage() {
   };
   (map[state.activePage] || renderDashboard)(el);
 
+  // Inject live search bars for Tournament Players (Slots) and Registrations & Results
+  if (el && (state.activePage === 'tournaments' || state.activePage === 'tournament-mgmt')) {
+    _injectProTournamentSearchBars(el);
+  }
+
   // Inject quick sub-tab switcher bar at top of multi-page hubs for 1-click navigation
   const siblings = MENU_ITEMS.filter((m) => m.section === meta.section && canAccessPage(m));
   if (siblings.length > 1 && el) {
@@ -992,3 +999,99 @@ window.addEventListener('DOMContentLoaded', async () => {
     showToast(err?.message || 'Session check failed.', 'err');
   }
 });
+
+
+function _injectProTournamentSearchBars(rootEl) {
+  if (!rootEl) return;
+
+  // 1. Tournament Players (Slots) Search Bar (Matches & Rooms -> Tournament Detail)
+  if (state.activePage === 'tournaments' && state.tourView === 'players') {
+    const slotBtn = Array.from(rootEl.querySelectorAll('button')).find(
+      (b) => b.textContent.trim() === 'Vacant' && b.parentElement
+    );
+    const filterWrap = slotBtn ? slotBtn.parentElement : null;
+    if (filterWrap && !document.getElementById('szTourPlayerSearchInput')) {
+      filterWrap.style.display = 'flex';
+      filterWrap.style.alignItems = 'center';
+      filterWrap.style.gap = '8px';
+      filterWrap.style.flexWrap = 'wrap';
+
+      const inp = document.createElement('input');
+      inp.id = 'szTourPlayerSearchInput';
+      inp.type = 'text';
+      inp.className = 'input-field';
+      inp.placeholder = 'Search IGN, Game ID, or Slot #...';
+      inp.value = state.tourPlayersSearch || '';
+      inp.style.cssText = 'width:230px;max-width:100%;height:34px;padding:6px 11px;font-size:12px;border-radius:9px;';
+      inp.oninput = function () {
+        state.tourPlayersSearch = this.value;
+        _filterTournamentSlotCards(rootEl, this.value);
+      };
+      filterWrap.insertBefore(inp, filterWrap.firstChild);
+      if (state.tourPlayersSearch) {
+        _filterTournamentSlotCards(rootEl, state.tourPlayersSearch);
+      }
+    }
+  }
+
+  // 2. Registrations & Results Table Search Bar
+  if (state.activePage === 'tournament-mgmt' && (state.tmTab || 'registrations') === 'registrations') {
+    const sel = rootEl.querySelector('select');
+    const barWrap = sel ? sel.parentElement : null;
+    if (barWrap && !document.getElementById('szTmRegSearchInput')) {
+      barWrap.style.display = 'flex';
+      barWrap.style.alignItems = 'center';
+      barWrap.style.gap = '10px';
+      barWrap.style.flexWrap = 'wrap';
+
+      const inp = document.createElement('input');
+      inp.id = 'szTmRegSearchInput';
+      inp.type = 'text';
+      inp.className = 'input-field';
+      inp.placeholder = 'Search Player IGN, Email, or Slot...';
+      inp.value = state.tmRegSearch || '';
+      inp.style.cssText = 'width:260px;max-width:100%;height:36px;padding:7px 12px;font-size:12.5px;border-radius:9px;';
+      inp.oninput = function () {
+        state.tmRegSearch = this.value;
+        _filterRegistrationsTableRows(rootEl, this.value);
+      };
+      barWrap.appendChild(inp);
+      if (state.tmRegSearch) {
+        _filterRegistrationsTableRows(rootEl, state.tmRegSearch);
+      }
+    }
+  }
+}
+
+function _filterTournamentSlotCards(rootEl, rawQuery) {
+  const q = String(rawQuery || '').trim().toLowerCase();
+  const cards = rootEl.querySelectorAll('[data-slot-card], .slot-card');
+  if (cards.length > 0) {
+    cards.forEach((card) => {
+      const txt = card.textContent.toLowerCase();
+      card.style.display = !q || txt.includes(q) ? '' : 'none';
+    });
+    return;
+  }
+  // Fallback: match slot containers by "Slot <number>" heading
+  const allBlocks = Array.from(rootEl.querySelectorAll('div')).filter((d) => {
+    const t = d.textContent || '';
+    return /\bSlot\s+\d+\b/i.test(t) && t.length < 450 && d.children.length >= 1;
+  });
+  allBlocks.forEach((blk) => {
+    // Only toggle outermost card wrapper containing one Slot label
+    const slotMatches = (blk.textContent.match(/\bSlot\s+\d+\b/gi) || []).length;
+    if (slotMatches === 1) {
+      blk.style.display = !q || blk.textContent.toLowerCase().includes(q) ? '' : 'none';
+    }
+  });
+}
+
+function _filterRegistrationsTableRows(rootEl, rawQuery) {
+  const q = String(rawQuery || '').trim().toLowerCase();
+  const rows = rootEl.querySelectorAll('table tbody tr');
+  rows.forEach((tr) => {
+    const txt = tr.textContent.toLowerCase();
+    tr.style.display = !q || txt.includes(q) ? '' : 'none';
+  });
+}
