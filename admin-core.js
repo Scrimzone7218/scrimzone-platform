@@ -787,11 +787,14 @@ async function syncAllData(notify = false, opts = {}) {
 
     if (notify) showToast('Synced live data from Supabase!');
     renderSidebar();
-    if (!isBg || !_isUserTypingOrModalOpen()) {
-      renderPage();
-    } else if (state.activePage === 'support' && typeof refreshSupportLivePanes === 'function') {
+    if (isBg && state.activePage === 'community' && typeof refreshCommunityLivePane === 'function') {
+      const modalOpen = document.getElementById('adminModal')?.classList.contains('open');
+      if (!modalOpen) refreshCommunityLivePane();
+    } else if (isBg && state.activePage === 'support' && typeof refreshSupportLivePanes === 'function') {
       const modalOpen = document.getElementById('adminModal')?.classList.contains('open');
       if (!modalOpen) refreshSupportLivePanes();
+    } else if (!isBg || !_isUserTypingOrModalOpen()) {
+      renderPage();
     }
   } finally {
     state.syncInFlight = false;
@@ -893,12 +896,13 @@ function setupRealtime() {
   state.pollTimer = setInterval(() => {
     if (document.hidden || !state.session) return;
     tick++;
-    if (state.realtimeStatus !== 'SUBSCRIBED') {
+    const isLiveChatPage = state.activePage === 'community' || state.activePage === 'support';
+    if (state.realtimeStatus !== 'SUBSCRIBED' || isLiveChatPage) {
       syncAllData(false, { background: true });
     } else if (tick % 3 === 0) {
       syncAllData(false, { background: true });
     }
-  }, 8000);
+  }, 6000);
 }
 
 // -------------------- Sidebar & Router --------------------

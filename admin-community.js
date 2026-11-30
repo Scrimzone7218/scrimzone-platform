@@ -152,7 +152,7 @@ function renderCommunityPage(el) {
             font-size:10.5px;font-weight:800;padding:3.5px 10px;border-radius:999px;
           ">
             <span style="display:inline-flex;width:12px;height:12px;align-items:center;">${SZ_SVG.chatBubble}</span>
-            <span>${posts.length}</span>
+            <span id="commMsgCountBadge">${posts.length}</span>
           </span>
         </div>
       </div>
@@ -235,6 +235,28 @@ function renderCommunityPage(el) {
     const feed = document.getElementById('commChatFeed');
     if (feed) feed.scrollTop = feed.scrollHeight;
   }, 20);
+}
+
+// Typing-safe live refresh for Admin Community feed (preserves #commAnnounceInput text & focus)
+function refreshCommunityLivePane() {
+  const feed = document.getElementById('commChatFeed');
+  if (!feed) return;
+  const posts = [...(state.communityPosts || [])].sort(
+    (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0)
+  );
+  const wasAtBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 70;
+  feed.innerHTML = posts.length === 0
+    ? `
+      <div style="margin:auto;text-align:center;color:#94a3b8;padding:30px;">
+        <div style="width:48px;height:48px;border-radius:14px;background:#ede9fe;color:#7c3aed;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;">${SZ_SVG.chatBubble}</div>
+        <div style="font-size:14px;font-weight:800;color:#475569;">Live Community is quiet right now</div>
+        <div style="font-size:11.5px;margin-top:4px;">Send an Admin Announcement below or wait for players to chat.</div>
+      </div>`
+    : posts.map((p) => _renderCommBubbleHtml(p, posts)).join('');
+
+  const badge = document.getElementById('commMsgCountBadge');
+  if (badge) badge.textContent = String(posts.length);
+  if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
 }
 
 function _renderCommBubbleHtml(p, allPosts) {
