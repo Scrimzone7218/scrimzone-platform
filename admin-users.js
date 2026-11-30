@@ -51,6 +51,82 @@ function _getUserName(u) {
   return (u?.full_name || u?.username || (u?.email ? u.email.split('@')[0] : '') || 'Player').trim();
 }
 
+function _normalizeKycStatus(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'verified') return 'Verified';
+  if (s === 'pending') return 'Pending';
+  return 'Unverified';
+}
+
+function _kycBadgeHtml(raw) {
+  const st = _normalizeKycStatus(raw);
+  if (st === 'Verified') return `<span style="display:inline-block;background:#dcfce7;color:#15803d;font-size:9px;font-weight:800;padding:2px 7px;border-radius:6px;">✓ KYC VERIFIED</span>`;
+  if (st === 'Pending') return `<span style="display:inline-block;background:#fef3c7;color:#b45309;font-size:9px;font-weight:800;padding:2px 7px;border-radius:6px;">⏳ KYC PENDING</span>`;
+  return `<span style="display:inline-block;background:#f1f5f9;color:#64748b;font-size:9px;font-weight:800;padding:2px 7px;border-radius:6px;">UNVERIFIED</span>`;
+}
+
+function _fmtBankDetails(w) {
+  if (!w) return '—';
+  if (w.upi_id && String(w.upi_id).trim()) return `UPI: ${String(w.upi_id).trim()}`;
+  const raw = w.bank_details || w.payout_details;
+  if (!raw) return '—';
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '{}') return '—';
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        const parts = [parsed.holder_name, parsed.account_no ? `A/C ${parsed.account_no}` : '', parsed.ifsc].filter(Boolean);
+        return parts.length ? parts.join(' • ') : '—';
+      }
+    } catch {
+      return trimmed;
+    }
+    return trimmed;
+  }
+  if (typeof raw === 'object') {
+    const parts = [raw.holder_name, raw.account_no ? `A/C ${raw.account_no}` : '', raw.ifsc].filter(Boolean);
+    return parts.length ? parts.join(' • ') : '—';
+  }
+  return String(raw);
+}
+
+function exportUsersCsv() {
+  const all = state.profiles || [];
+  const rows = _getFilteredUsers();
+  if (!rows.length) return showToast('No users to export.', 'err');
+  const headers = ['ID', 'Name', 'IGN', 'Email', 'Phone', 'Referral Code', 'KYC', 'Partner', 'Wallet', 'Bonus', 'Winnings', 'Total', 'Status', 'Joined'];
+  const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [headers.map(csvCell).join(',')];
+  rows.forEach((u) => {
+    const { wallet, bonus, winnings, total } = _getUserBalances(u);
+    lines.push([
+      `#${getAutoId(u, all)}`,
+      _getUserName(u),
+      u.in_game_name || '',
+      u.email || '',
+      u.phone || '',
+      u.referral_code || '',
+      _normalizeKycStatus(u.kyc_status),
+      u.is_partner ? 'Yes' : 'No',
+      wallet,
+      bonus,
+      winnings,
+      total,
+      u.is_banned ? 'Banned' : 'Active',
+      _fmtUserDateOnly(u.created_at),
+    ].map(csvCell).join(','));
+  });
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `scrimzone-users-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showToast(`Exported ${rows.length} users to CSV!`);
+}
+
 function _getUserAvatarHtml(u, size = 34, radius = 10, fontSize = 13) {
   const name = _getUserName(u);
   const initial = (name[0] || 'U').toUpperCase();
@@ -66,6 +142,7 @@ function _getFilteredUsers() {
   const dateFilter = state.usersDateFilter || '';
   const balFilter = state.usersBalanceFilter || 'all';
   const stFilter = state.usersStatusFilter || 'all';
+  const kycFilter = state.usersKycFilter || 'all';
 
   let filtered = list.filter((u) => {
     const { total } = _getUserBalances(u);
@@ -73,6 +150,7 @@ function _getFilteredUsers() {
     if (balFilter === 'positive' && total <= 0) return false;
     if (stFilter === 'banned' && !u.is_banned) return false;
     if (stFilter === 'active' && u.is_banned) return false;
+    if (kycFilter !== 'all' && _normalizeKycStatus(u.kyc_status).toLowerCase() !== kycFilter) return false;
 
     if (dateFilter && u.created_at) {
       const d = new Date(u.created_at);
@@ -140,7 +218,7 @@ function renderUsersListView(el) {
   });
 
   const filtered = _getFilteredUsers();
-  const hasFilters = Boolean(state.usersSearch || state.usersDateFilter || state.usersBalanceFilter !== 'all' || state.usersStatusFilter !== 'all');
+  const hasFilters = Boolean(state.usersSearch || state.usersDateFilter || state.usersBalanceFilter !== 'all' || state.usersStatusFilter !== 'all' || (state.usersKycFilter && state.usersKycFilter !== 'all'));
 
   el.innerHTML = `
     <!-- 4 Pastel Gradient KPI Cards (Exact Colors) -->
@@ -210,6 +288,13 @@ function renderUsersListView(el) {
           style="padding:8px 15px;border-radius:10px;"
         >${SZ_SVG.filterFunnel} Filter</button>
 
+        <button
+          type="button"
+          onclick="exportUsersCsv()"
+          class="btn-purple btn-sm btn-outline"
+          style="padding:8px 13px;border-radius:10px;"
+        >${SZ_SVG.fileDoc} Export CSV</button>
+
         ${hasFilters ? `<button type="button" class="act-pill" style="background:#f1f5f9;color:#475569;padding:8px 11px;" onclick="resetUsersFilters()">${SZ_SVG.rotate} Clear</button>` : ''}
       </div>
 
@@ -233,6 +318,17 @@ function renderUsersListView(el) {
               { k: 'banned', lbl: 'Banned' },
             ].map((o) => `
               <button type="button" onclick="state.usersStatusFilter='${o.k}';renderPage()" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${state.usersStatusFilter === o.k ? '#7c3aed' : '#e2e8f0'};background:${state.usersStatusFilter === o.k ? '#7c3aed' : '#f8fafc'};color:${state.usersStatusFilter === o.k ? '#fff' : '#475569'};">${o.lbl}</button>`).join('')}
+          </div>
+
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:10px;font-weight:800;color:#94a3b8;text-transform:uppercase;">KYC:</span>
+            ${[
+              { k: 'all', lbl: 'All' },
+              { k: 'verified', lbl: 'Verified' },
+              { k: 'pending', lbl: 'Pending' },
+              { k: 'unverified', lbl: 'Unverified' },
+            ].map((o) => `
+              <button type="button" onclick="state.usersKycFilter='${o.k}';renderPage()" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${(state.usersKycFilter || 'all') === o.k ? '#7c3aed' : '#e2e8f0'};background:${(state.usersKycFilter || 'all') === o.k ? '#7c3aed' : '#f8fafc'};color:${(state.usersKycFilter || 'all') === o.k ? '#fff' : '#475569'};">${o.lbl}</button>`).join('')}
           </div>
 
           <button type="button" class="act-pill" style="margin-left:auto;background:#f1f5f9;color:#475569;" onclick="resetUsersFilters()">${SZ_SVG.rotate} Reset Filters</button>
@@ -337,6 +433,7 @@ function resetUsersFilters() {
   state.usersDateFilter = '';
   state.usersBalanceFilter = 'all';
   state.usersStatusFilter = 'all';
+  state.usersKycFilter = 'all';
   renderPage();
 }
 
@@ -471,6 +568,7 @@ function renderUserProfileView(el, userId) {
   const userEntries = (state.entries || []).filter((e) => e.user_id === u.id);
   const userDeposits = (state.deposits || []).filter((d) => d.user_id === u.id);
   const userWithdrawals = (state.withdrawals || []).filter((w) => w.user_id === u.id);
+  const userLedger = (state.walletTransactions || []).filter((tx) => tx.user_id === u.id);
 
   const isApproved = (r) => ['approved', 'completed', 'paid', 'success'].includes(String(r.status || '').toLowerCase());
   const totalDeposited = userDeposits.filter(isApproved).reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
@@ -504,8 +602,11 @@ function renderUserProfileView(el, userId) {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span style="font-size:20px;font-weight:900;color:#1e1b4b;line-height:1.15;">${esc(name)}</span>
             <span style="background:#f3e8ff;color:#7c3aed;font-size:10px;font-weight:800;padding:2.5px 8px;border-radius:6px;">#${autoId}</span>
+            ${_kycBadgeHtml(u.kyc_status)}
+            ${u.is_partner ? `<span style="background:#fef3c7;color:#b45309;font-size:9px;font-weight:900;padding:2px 7px;border-radius:6px;">★ PARTNER</span>` : ''}
             ${u.is_banned ? `<span class="status-pill status-inactive">● BANNED</span>` : ''}
           </div>
+          ${u.is_banned && u.ban_reason ? `<div style="margin-top:5px;font-size:11px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:3px 9px;border-radius:7px;display:inline-block;">Ban Reason: ${esc(u.ban_reason)}</div>` : ''}
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:#64748b;font-weight:600;">
             <span style="display:inline-flex;align-items:center;gap:5px;"><span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.mail}</span> ${esc(u.email || 'Not provided')}</span>
             <span style="display:inline-flex;align-items:center;gap:5px;"><span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.phone}</span> ${esc(u.phone || 'Not provided')}</span>
@@ -523,7 +624,7 @@ function renderUserProfileView(el, userId) {
           <button type="button" onclick="openAdjustBalanceModal('${u.id}','wallet')" style="display:inline-flex;align-items:center;gap:6px;padding:8px 15px;border-radius:10px;border:none;background:linear-gradient(135deg,#10b981,#059669);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(16,185,129,0.28);">
             ${SZ_SVG.wallet} Adjust Wallet
           </button>` : ''}
-        ${(can('users_ban') || state.isSuperAdmin) ? `
+        ${(can('users_delete') || state.isSuperAdmin) ? `
           <button type="button" onclick="deleteUserAccount('${u.id}')" style="display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border-radius:10px;border:1px solid #fecaca;background:#fff;color:#dc2626;font-size:12px;font-weight:700;cursor:pointer;">
             ${SZ_SVG.trash} Delete
           </button>` : ''}
@@ -584,9 +685,9 @@ function renderUserProfileView(el, userId) {
           ${_detailTile('#10b981', 'linear-gradient(110deg,#ecfdf5 0%,#d1fae5 100%)', SZ_SVG.phone, 'PHONE', u.phone ? `<strong style="color:#1e1b4b;">${esc(u.phone)}</strong>` : `<span style="display:inline-block;background:#fff;color:#94a3b8;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;">• Not provided</span>`)}
           ${_detailTile('#f59e0b', 'linear-gradient(110deg,#fffbeb 0%,#fef3c7 100%)', SZ_SVG.flag, 'COUNTRY CODE', `<strong style="color:#1e1b4b;">${esc(countryCode)}</strong>`)}
           ${_detailTile('#8b5cf6', 'linear-gradient(110deg,#f5f3ff 0%,#e9d5ff 100%)', SZ_SVG.gamepad, 'GAME NAME', gameName ? `<strong style="color:#1e1b4b;">${esc(gameName)}</strong>` : `<span style="display:inline-block;background:#fff;color:#94a3b8;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;">• Not set</span>`)}
-          ${_detailTile('#0ea5e9', 'linear-gradient(110deg,#f0f9ff 0%,#e0f2fe 100%)', SZ_SVG.idCard, 'GAME ID', gameUid ? `<strong style="color:#1e1b4b;">${esc(gameUid)}</strong>` : `<span style="display:inline-block;background:#fff;color:#94a3b8;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;">• Not set</span>`)}
+          ${_detailTile('#0ea5e9', 'linear-gradient(110deg,#f0f9ff 0%,#e0f2fe 100%)', SZ_SVG.shield, 'KYC & TIER', `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${_kycBadgeHtml(u.kyc_status)}${u.is_partner ? `<span style="background:#fef3c7;color:#b45309;font-size:9px;font-weight:900;padding:2px 6px;border-radius:5px;">★ PARTNER</span>` : ''}</div>`)}
           ${_detailTile('#f59e0b', 'linear-gradient(110deg,#fffbeb 0%,#fef3c7 100%)', SZ_SVG.share, 'REFERRAL CODE', u.referral_code ? `<span style="display:inline-block;background:#fef08a;color:#854d0e;font-size:11px;font-weight:900;padding:2px 9px;border-radius:6px;letter-spacing:0.4px;">${esc(u.referral_code)}</span>` : `<span style="color:#94a3b8;">Not set</span>`)}
-          ${_detailTile('#10b981', 'linear-gradient(110deg,#ecfdf5 0%,#d1fae5 100%)', SZ_SVG.userPlus, 'REFERRED BY', referredByText ? `<strong style="color:#065f46;">${esc(referredByText)}</strong>` : `<span style="display:inline-block;background:#fff;color:#64748b;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;">• Organic signup</span>`)}
+          ${_detailTile('#10b981', 'linear-gradient(110deg,#ecfdf5 0%,#d1fae5 100%)', SZ_SVG.userPlus, 'REFERRED BY', referrer ? `<button type="button" onclick="openUserProfile('${referrer.id}')" style="border:none;background:none;padding:0;cursor:pointer;font-size:12px;font-weight:800;color:#065f46;text-decoration:underline;">${esc(referredByText)} ↗</button>` : (referredByText ? `<strong style="color:#065f46;">${esc(referredByText)}</strong>` : `<span style="display:inline-block;background:#fff;color:#64748b;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;">• Organic signup</span>`))}
           ${_detailTile('#7c3aed', 'linear-gradient(110deg,#faf5ff 0%,#ede9fe 100%)', SZ_SVG.calendar, 'SIGNUP DATE', `<strong style="color:#1e1b4b;">${_fmtUserDateTime(u.created_at)}</strong>`)}
         </div>
 
@@ -717,7 +818,7 @@ function renderUserProfileView(el, userId) {
         <span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.history}</span> ACTIVITY HISTORY
       </div>
 
-      ${_renderUserActivityHistoryHtml(userEntries, userDeposits, userWithdrawals)}
+      ${_renderUserActivityHistoryHtml(userEntries, userDeposits, userWithdrawals, userLedger)}
     </div>
   `;
 }
@@ -745,10 +846,10 @@ function _renderStatusChip(status) {
   return `<span class="status-pill" style="background:#fffbeb;color:#d97706;">${s}</span>`;
 }
 
-function _renderUserActivityHistoryHtml(entries, deposits, withdrawals) {
+function _renderUserActivityHistoryHtml(entries, deposits, withdrawals, ledger = []) {
   const tab = state.userActivityTab || 'tournaments';
   const pageSize = Number(state.userActivityPageSize) || 10;
-  const activeRows = tab === 'deposits' ? deposits : tab === 'withdrawals' ? withdrawals : entries;
+  const activeRows = tab === 'deposits' ? deposits : tab === 'withdrawals' ? withdrawals : tab === 'ledger' ? ledger : entries;
   const totalRows = activeRows.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
   const page = Math.min(Math.max(1, Number(state.userActivityPage) || 1), totalPages);
@@ -793,7 +894,7 @@ function _renderUserActivityHistoryHtml(entries, deposits, withdrawals) {
             ? `<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:28px;">No tournaments joined yet.</td></tr>`
             : paged.map((e) => {
                 const t = getTourById(e.tournament_id);
-                const prize = (Number(e.kills) || 0) * (Number(t?.per_kill) || 0) + (Number(e.extra_amount) || 0);
+                const prize = Number(e.total_prize) || ((Number(e.kills) || 0) * (Number(t?.per_kill) || 0) + (Number(e.extra_amount) || 0));
                 return `
                   <tr>
                     <td style="padding-left:18px;font-weight:800;color:#1e1b4b;">${esc(t?.title || 'Tournament')}</td>
@@ -814,7 +915,7 @@ function _renderUserActivityHistoryHtml(entries, deposits, withdrawals) {
           <tr>
             <th style="padding-left:18px;">AMOUNT</th>
             <th>STATUS</th>
-            <th>TRANSACTION ID</th>
+            <th>UTR / TRANSACTION ID</th>
             <th style="padding-right:18px;">DATE</th>
           </tr>
         </thead>
@@ -825,20 +926,20 @@ function _renderUserActivityHistoryHtml(entries, deposits, withdrawals) {
                 <tr>
                   <td style="padding-left:18px;font-weight:800;color:#1e1b4b;">${_fmtMoney2(d.amount)}</td>
                   <td>${_renderStatusChip(d.status)}</td>
-                  <td style="font-family:monospace;font-size:11.5px;color:#475569;">${esc(d.utr || d.transaction_id || d.reference_id || '—')}</td>
+                  <td style="font-family:monospace;font-size:11.5px;color:#475569;">${esc(d.utr || d.utr_number || d.transaction_id || d.reference_id || '—')}</td>
                   <td style="padding-right:18px;color:#64748b;white-space:nowrap;">${_fmtUserDateTime(d.created_at)}</td>
                 </tr>`).join('')
           }
         </tbody>
       </table>`;
-  } else {
+  } else if (tab === 'withdrawals') {
     tableHtml = `
       <table>
         <thead>
           <tr>
             <th style="padding-left:18px;">AMOUNT</th>
             <th>STATUS</th>
-            <th>DETAILS</th>
+            <th>PAYOUT DETAILS</th>
             <th style="padding-right:18px;">DATE</th>
           </tr>
         </thead>
@@ -849,9 +950,43 @@ function _renderUserActivityHistoryHtml(entries, deposits, withdrawals) {
                 <tr>
                   <td style="padding-left:18px;font-weight:800;color:#1e1b4b;">${_fmtMoney2(w.amount)}</td>
                   <td>${_renderStatusChip(w.status)}</td>
-                  <td style="color:#475569;">${esc(w.upi_id || w.bank_details || w.payout_details || '—')}</td>
+                  <td style="color:#475569;font-size:11.5px;">${esc(_fmtBankDetails(w))}</td>
                   <td style="padding-right:18px;color:#64748b;white-space:nowrap;">${_fmtUserDateTime(w.created_at)}</td>
                 </tr>`).join('')
+          }
+        </tbody>
+      </table>`;
+  } else {
+    tableHtml = `
+      <table>
+        <thead>
+          <tr>
+            <th style="padding-left:18px;">TYPE</th>
+            <th>DESCRIPTION / REASON</th>
+            <th>AMOUNT</th>
+            <th>STATUS</th>
+            <th style="padding-right:18px;">DATE</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${paged.length === 0
+            ? `<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:28px;">No wallet ledger entries found.</td></tr>`
+            : paged.map((tx) => {
+                const amt = Number(tx.amount) || 0;
+                const tType = String(tx.type || 'txn').toLowerCase();
+                const isDebit = amt < 0 || ['tournament_entry', 'withdrawal', 'debit', 'deduct'].includes(tType);
+                return `
+                  <tr>
+                    <td style="padding-left:18px;"><span class="kpi-badge b-purple" style="text-transform:uppercase;">${esc(tType.replace(/_/g, ' '))}</span></td>
+                    <td style="color:#334155;font-size:11.5px;max-width:260px;">
+                      <div style="font-weight:700;">${esc(tx.description || tx.title || '—')}</div>
+                      ${tx.remark ? `<div style="font-size:10.5px;color:#64748b;">Note: ${esc(tx.remark)}</div>` : ''}
+                    </td>
+                    <td style="font-weight:900;color:${isDebit ? '#dc2626' : '#059669'};white-space:nowrap;">${isDebit ? '−' : '+'}${_fmtMoney2(Math.abs(amt))}</td>
+                    <td>${_renderStatusChip(tx.status || 'success')}</td>
+                    <td style="padding-right:18px;color:#64748b;white-space:nowrap;">${_fmtUserDateTime(tx.created_at)}</td>
+                  </tr>`;
+              }).join('')
           }
         </tbody>
       </table>`;
@@ -859,10 +994,11 @@ function _renderUserActivityHistoryHtml(entries, deposits, withdrawals) {
 
   return `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #eef0f6;margin-bottom:0;">
-      <div style="display:flex;align-items:center;gap:18px;">
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
         ${tabBtn('tournaments', SZ_SVG.trophy, 'Tournaments', entries.length)}
         ${tabBtn('deposits', SZ_SVG.arrowDown, 'Deposits', deposits.length)}
         ${tabBtn('withdrawals', SZ_SVG.arrowUp, 'Withdrawals', withdrawals.length)}
+        ${tabBtn('ledger', SZ_SVG.swapArrows, 'Wallet Ledger', ledger.length)}
       </div>
 
       <div style="display:flex;align-items:center;gap:10px;padding-bottom:8px;">
@@ -960,6 +1096,19 @@ function openEditUserModal(userId) {
 
       <div class="form-grid-2" style="margin-bottom:0;gap:12px;">
         <div>
+          <label class="field-label">IN-GAME NAME (IGN)</label>
+          <input id="euIgn" class="input-field" value="${esc(u.in_game_name || '')}" placeholder="Exact BGMI IGN" />
+        </div>
+        <div>
+          <label class="field-label">KYC VERIFICATION STATUS</label>
+          <select id="euKyc" class="select-field">
+            ${['Unverified', 'Pending', 'Verified'].map((k) => `<option value="${k}" ${_normalizeKycStatus(u.kyc_status) === k ? 'selected' : ''}>${k}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid-2" style="margin-bottom:0;gap:12px;">
+        <div>
           <label class="field-label">PHONE</label>
           <input id="euPhone" class="input-field" value="${esc(u.phone || '')}" placeholder="Not provided" />
         </div>
@@ -1047,6 +1196,7 @@ function removeEditUserPhoto(fallbackName) {
 }
 
 async function saveEditUserProfile(userId) {
+  if (!can('users_edit_profile')) return showToast('Permission denied to edit user profiles.', 'err');
   const u = getProfileById(userId);
   if (!u) return;
 
@@ -1067,11 +1217,15 @@ async function saveEditUserProfile(userId) {
     const overrideRaw = overrideEl ? overrideEl.value.trim() : '';
     const refBonusOverride = overrideRaw === '' ? null : Math.max(0, parseInt(overrideRaw, 10) || 0);
 
+    const ignVal = (document.getElementById('euIgn')?.value || '').trim();
+    const kycVal = _normalizeKycStatus(document.getElementById('euKyc')?.value || u.kyc_status);
     const payload = {
       full_name: document.getElementById('euName').value.trim() || u.full_name,
+      in_game_name: ignVal || u.in_game_name || '',
       email: document.getElementById('euEmail').value.trim() || u.email,
       phone: document.getElementById('euPhone').value.trim(),
       referral_code: document.getElementById('euRef').value.trim().toUpperCase(),
+      kyc_status: kycVal,
       avatar_url: avatarUrl,
     };
     if (state.isSuperAdmin && partnerEl) {
@@ -1087,6 +1241,8 @@ async function saveEditUserProfile(userId) {
       p_phone: payload.phone,
       p_referral_code: payload.referral_code,
       p_avatar_url: payload.avatar_url,
+      p_kyc_status: payload.kyc_status,
+      p_in_game_name: payload.in_game_name,
     };
     if (state.isSuperAdmin && partnerEl) {
       rpcParams.p_is_partner = payload.is_partner;
@@ -1094,8 +1250,8 @@ async function saveEditUserProfile(userId) {
     }
 
     let { data: rpcData, error: rpcErr } = await sb.rpc('admin_update_user_profile', rpcParams);
-    if (rpcErr && /p_is_partner|p_referral_bonus_override|function.*admin_update_user_profile/i.test(rpcErr.message || '')) {
-      const { p_is_partner, p_referral_bonus_override, ...baseRpc } = rpcParams;
+    if (rpcErr && /p_kyc_status|p_in_game_name|p_is_partner|p_referral_bonus_override|function.*admin_update_user_profile/i.test(rpcErr.message || '')) {
+      const { p_kyc_status, p_in_game_name, p_is_partner, p_referral_bonus_override, ...baseRpc } = rpcParams;
       const retryRpc = await sb.rpc('admin_update_user_profile', baseRpc);
       rpcData = retryRpc.data;
       rpcErr = retryRpc.error;
@@ -1293,6 +1449,7 @@ function selectAdjustAction(action) {
 }
 
 async function applyUserWalletAdjustment() {
+  if (!can('users_adjust_wallet')) return showToast('Permission denied to adjust wallets.', 'err');
   const { userId, field, action } = _adjustBalanceState;
   const amount = parseFloat(document.getElementById('abAmount')?.value || '0');
   const reason = (document.getElementById('abReason')?.value || '').trim();
@@ -1338,6 +1495,7 @@ async function applyUserWalletAdjustment() {
 
 // ==================== 5. BAN / UNBAN & DELETE USER ====================
 async function toggleUserBanStatus(userId, banFlag) {
+  if (!can('users_ban')) return showToast('Permission denied to ban/unban users.', 'err');
   const u = getProfileById(userId);
   if (!u) return;
   if (u.id === state.profile?.id) return showToast('You cannot ban your own account.', 'err');
@@ -1345,41 +1503,52 @@ async function toggleUserBanStatus(userId, banFlag) {
 
   const desiredBan = Boolean(banFlag);
   const verb = desiredBan ? 'Ban' : 'Unban';
-  if (!confirm(`${verb} user "${_getUserName(u)}"?`)) return;
+  let banReason = '';
+
+  if (desiredBan) {
+    const entered = prompt(`Enter reason for banning "${_getUserName(u)}" (shown to the player):`, u.ban_reason || 'Violation of Fair Play / Terms');
+    if (entered === null) return;
+    banReason = String(entered || '').trim() || 'Violation of Fair Play / Terms';
+  } else {
+    if (!confirm(`Unban user "${_getUserName(u)}" and restore full access?`)) return;
+  }
 
   try {
-    // Primary: SECURITY DEFINER RPC (guaranteed to bypass RLS and verify the row changed)
     let { data: rpcData, error: rpcErr } = await sb.rpc('admin_set_user_ban', {
       p_user_id: userId,
       p_is_banned: desiredBan,
+      p_ban_reason: desiredBan ? banReason : '',
     });
 
+    if (rpcErr && /p_ban_reason|function.*admin_set_user_ban/i.test(rpcErr.message || '')) {
+      const retryRpc = await sb.rpc('admin_set_user_ban', {
+        p_user_id: userId,
+        p_is_banned: desiredBan,
+      });
+      rpcData = retryRpc.data;
+      rpcErr = retryRpc.error;
+    }
+
     if (rpcErr && /admin_set_user_ban/i.test(rpcErr.message || '')) {
-      // Fallback: direct update WITH .select() so 0-row RLS blocks are caught immediately
       const { data: rows, error } = await sb
         .from('profiles')
-        .update({ is_banned: desiredBan })
+        .update({ is_banned: desiredBan, ban_reason: desiredBan ? banReason : '' })
         .eq('id', userId)
         .select('id, is_banned');
 
       if (error) throw error;
       if (!rows || rows.length === 0) {
-        throw new Error('Status NOT updated: Supabase RLS blocked the change. Run the 1-time Ban/Unban SQL fix first.');
-      }
-      if (Boolean(rows[0].is_banned) !== desiredBan) {
-        throw new Error('Database did not accept the new ban status. Run the 1-time Ban/Unban SQL fix.');
+        throw new Error('Status NOT updated: Supabase RLS blocked the change. Run the v4.4 SQL first.');
       }
     } else if (rpcErr) {
       throw rpcErr;
-    } else if (rpcData && Boolean(rpcData.is_banned) !== desiredBan) {
-      throw new Error('Status verification failed after RPC.');
     }
 
-    // Update local state immediately for instant UI feedback, then sync from DB
     u.is_banned = desiredBan;
+    u.ban_reason = desiredBan ? banReason : '';
     renderPage();
     showToast(`User ${desiredBan ? 'banned' : 'unbanned'} successfully.`);
-    logActivity('users', `${verb}ned user ${_getUserName(u)}`, 'Users');
+    logActivity('users', `${verb}ned user ${_getUserName(u)}${banReason ? ` (${banReason})` : ''}`, 'Users');
     await syncAllData(false);
   } catch (err) {
     showToast(err.message || `Failed to ${verb.toLowerCase()} user.`, 'err');
@@ -1387,6 +1556,9 @@ async function toggleUserBanStatus(userId, banFlag) {
 }
 
 async function deleteUserAccount(userId) {
+  if (!can('users_delete') && !state.isSuperAdmin) {
+    return showToast('Permission denied: Delete Players permission required.', 'err');
+  }
   const u = getProfileById(userId);
   if (!u) return;
   if (u.id === state.profile?.id) return showToast('You cannot delete your own account.', 'err');
@@ -1409,7 +1581,7 @@ async function deleteUserAccount(userId) {
         .select('id');
       if (error) throw error;
       if (!rows || rows.length === 0) {
-        throw new Error('User NOT deleted: Supabase RLS blocked delete. Run the 1-time Users SQL fix first.');
+        throw new Error('User NOT deleted: Supabase RLS blocked delete. Run the v4.4 SQL first.');
       }
     } else if (rpcErr) {
       throw rpcErr;

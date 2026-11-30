@@ -1064,6 +1064,7 @@
       bannerTimer: null,
       historyFilter: 'matches', // 'matches' | 'tx' | 'requests'
       leaderboardTab: 'fulltime',
+      leaderboardMetric: 'coins',
       openGameCardId: null,
       openContestStatus: null,
       realtimeTimer: null,
@@ -1387,7 +1388,7 @@
         const grp = map.get(tour.id);
         grp.entries.push(e);
         grp.totalFee += Number(e.entry_fee_paid) || 0;
-        grp.totalWon += Number(e.total_prize) || 0;
+        grp.totalWon += Number(e.total_prize) || ((Number(e.kills) || 0) * (Number(tour.per_kill) || 0) + (Number(e.extra_amount) || 0));
       });
       return Array.from(map.values()).sort(
         (a, b) => new Date(b.tournament.created_at) - new Date(a.tournament.created_at)
@@ -1471,7 +1472,15 @@
             (n) => !n.user_id || String(n.user_id) === String(uid)
           );
 
-          state.profile = profRes.data || null;
+          let resolvedProfile = profRes.data || null;
+          if (!resolvedProfile) {
+            try {
+              await sb.rpc('ensure_my_profile');
+              const retryProf = await sb.from('profiles').select('*').eq('id', uid).maybeSingle();
+              resolvedProfile = retryProf.data || null;
+            } catch {}
+          }
+          state.profile = resolvedProfile;
           state.myEntries = entriesRes.data || [];
 
           // Merge wallet_transactions (primary ledger) + any legacy transactions rows seamlessly
@@ -1946,6 +1955,12 @@
         : '';
 
       document.getElementById('mainContent').innerHTML = `
+        ${state.profile?.is_banned ? `
+          <div class="card" style="background:rgba(239,68,68,0.14);border-color:rgba(239,68,68,0.45);padding:12px 14px;">
+            <div class="font-bold text-red" style="font-size:13px;">Account Suspended</div>
+            <div class="text-xs mt-6" style="color:#fecaca;">${esc(state.profile.ban_reason || 'Your account has been restricted by Admin. Contact support for help.')}</div>
+          </div>` : ''}
+
         <!-- Marquee -->
         <div class="marquee-bar">
           <div class="marquee-icon">${SVG.megaphone}</div>
@@ -2830,23 +2845,69 @@
       const isAdminOrStaff = p && (p.role === 'super_admin' || p.role === 'staff');
 
       document.getElementById('mainContent').innerHTML = `
-        ${p ? `
-          <div class="card flex-between gap-10" style="background:linear-gradient(135deg, #272736, #1e1e2a);">
-            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-              <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--orange-start),var(--purple-start));display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                ${SVG.user}
-              </div>
-              <div style="min-width:0;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <span style="font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.full_name || 'Player')}</span>
-                  <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(p))}', 'Player ID #${esc(getEntityNumId(p))} copied!')">ID #${esc(getEntityNumId(p))}</button>
+        ${p ? (() => {
+          const careerGroups = getMyJoinedMatchesGrouped();
+          const careerMatches = careerGroups.length;
+          const careerKills = (state.myEntries || []).reduce((s, e) => s + (Number(e.kills) || 0), 0);
+          const careerWins = (state.myEntries || []).filter((e) => Number(e.rank_pos) === 1).length;
+          const careerWon = careerGroups.reduce((s, g) => s + (Number(g.totalWon) || 0), 0);
+          const kycRaw = String(p.kyc_status || 'Unverified');
+          const kycNorm = kycRaw.toLowerCase() === 'verified' ? 'Verified' : kycRaw.toLowerCase() === 'pending' ? 'Pending' : 'Unverified';
+          const kycColor = kycNorm === 'Verified' ? '#6ee7b7' : kycNorm === 'Pending' ? '#fde047' : '#94a3b8';
+          return `
+          ${p.is_banned ? `
+            <div class="card" style="background:rgba(239,68,68,0.14);border-color:rgba(239,68,68,0.45);padding:12px 14px;">
+              <div class="flex-between gap-8">
+                <div>
+                  <div class="font-bold text-red" style="font-size:13px;">Account Suspended</div>
+                  <div class="text-xs mt-6" style="color:#fecaca;">${esc(p.ban_reason || 'Your account has been restricted by Admin.')}</div>
                 </div>
-                <div class="text-xs text-muted">IGN: ${esc(p.in_game_name || 'Not Set')}</div>
-                <div class="text-xs text-green font-bold mt-6">${esc(p.kyc_status)}</div>
+                <button type="button" class="btn-ghost" style="padding:6px 10px;font-size:11px;flex-shrink:0;" onclick="openContactModal('Account Ban Appeal — ID #${escJs(getEntityNumId(p))}', { category: 'account' })">Appeal</button>
+              </div>
+            </div>` : ''}
+
+          <div class="card" style="background:linear-gradient(135deg, #272736, #1e1e2a);display:flex;flex-direction:column;gap:12px;">
+            <div class="flex-between gap-10">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                ${p.avatar_url
+                  ? `<img src="${esc(p.avatar_url)}" alt="Avatar" style="width:52px;height:52px;border-radius:16px;object-fit:cover;border:2px solid rgba(255,255,255,0.2);flex-shrink:0;" />`
+                  : `<div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,var(--orange-start),var(--purple-start));display:flex;align-items:center;justify-content:center;flex-shrink:0;">${SVG.user}</div>`
+                }
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span style="font-size:15px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.full_name || 'Player')}</span>
+                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(p))}', 'Player ID #${esc(getEntityNumId(p))} copied!')">ID #${esc(getEntityNumId(p))}</button>
+                  </div>
+                  <div class="text-xs text-muted mt-6">IGN: <strong style="color:#e2e8f0;">${esc(p.in_game_name || 'Not Set')}</strong></div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;">
+                    <span style="font-size:10px;font-weight:800;color:${kycColor};background:rgba(255,255,255,0.06);padding:2px 7px;border-radius:6px;">KYC: ${esc(kycNorm)}</span>
+                    ${p.is_partner ? `<span style="font-size:10px;font-weight:800;color:#fde68a;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.4);padding:1.5px 7px;border-radius:6px;">★ PARTNER</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              <button class="btn-ghost" onclick="openProfileModal()">Edit</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:rgba(18,18,24,0.55);border:1px solid var(--border-subtle);border-radius:12px;padding:9px 6px;text-align:center;">
+              <div>
+                <div class="font-black" style="font-size:14px;color:#fff;">${careerMatches}</div>
+                <div style="font-size:9.5px;color:var(--text-secondary);font-weight:700;">Matches</div>
+              </div>
+              <div>
+                <div class="font-black" style="font-size:14px;color:#c4b5fd;">${careerKills}</div>
+                <div style="font-size:9.5px;color:var(--text-secondary);font-weight:700;">Kills</div>
+              </div>
+              <div>
+                <div class="font-black text-gold" style="font-size:14px;">${careerWins}</div>
+                <div style="font-size:9.5px;color:var(--text-secondary);font-weight:700;">#1 Wins</div>
+              </div>
+              <div>
+                <div class="font-black text-green" style="font-size:14px;">${careerWon} C</div>
+                <div style="font-size:9.5px;color:var(--text-secondary);font-weight:700;">Won</div>
               </div>
             </div>
-            <button class="btn-ghost" onclick="openProfileModal()">Edit</button>
-          </div>
+          </div>`;
+        })()
 
           <div class="card" style="display:flex;flex-direction:column;gap:12px;">
             <div class="flex-between">
@@ -2914,7 +2975,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.3 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.4 Live</div>
       `;
     }
 
@@ -3196,40 +3257,139 @@
     }
 
     async function openLeaderboardModal() {
-      const tab = state.leaderboardTab;
-      openModal('Top Players Leaderboard', `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading rankings...</div>`);
+      const tab = state.leaderboardTab || 'fulltime';
+      const metric = state.leaderboardMetric || 'coins';
+      openModal('Top Players Leaderboard', `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading live rankings...</div>`);
 
-      const { data, error } = await sb.rpc('get_leaderboard', { p_period: tab });
-      const rows = error ? [] : (data || []);
+      const queries = [
+        sb.rpc('get_leaderboard', { p_period: tab, p_metric: metric }).then((r) => r).catch(() => ({ data: null, error: true })),
+      ];
+      if (state.session?.user?.id) {
+        queries.push(
+          sb.rpc('get_my_leaderboard_rank', { p_period: tab, p_metric: metric }).then((r) => r).catch(() => ({ data: null, error: true }))
+        );
+      }
+
+      let [lbRes, myRankRes] = await Promise.all(queries);
+      if (lbRes?.error) {
+        const retry = await sb.rpc('get_leaderboard', { p_period: tab });
+        lbRes = retry;
+      }
+
+      const rows = Array.isArray(lbRes?.data) ? lbRes.data : [];
+      const myRank = myRankRes?.data && !myRankRes.error ? myRankRes.data : null;
+      const myId = state.profile?.id || '';
+
+      const fmtScore = (r) => {
+        if (metric === 'kills') return `<span class="font-black" style="color:#c4b5fd;font-size:13px;">${Number(r.kills) || 0} Kills</span>`;
+        if (metric === 'wins') return `<span class="font-black text-gold" style="font-size:13px;">🏆 ${Number(r.wins) || 0} Wins</span>`;
+        return `<span class="flex-center gap-6 font-black text-gold" style="font-size:13px;"><span class="coin-badge coin-badge-sm">C</span>${Number(r.coins) || 0}</span>`;
+      };
+
+      const top3 = rows.slice(0, 3);
+      const restRows = rows.slice(3);
+      const podiumOrder = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3;
+      const medalMap = { 1: '🥇', 2: '🥈', 3: '🥉' };
+
+      const podiumHtml = top3.length > 0 ? `
+        <div style="display:grid;grid-template-columns:repeat(${top3.length},1fr);gap:7px;align-items:end;padding-top:4px;">
+          ${podiumOrder.map((r) => {
+            const isFirst = Number(r.rank) === 1;
+            const initial = String(r.in_game_name || 'P')[0].toUpperCase();
+            return `
+              <div style="
+                background:${isFirst ? 'linear-gradient(160deg,rgba(251,191,36,0.22),rgba(249,115,22,0.12))' : 'var(--bg-app)'};
+                border:1px solid ${isFirst ? 'rgba(251,191,36,0.55)' : 'var(--border-subtle)'};
+                border-radius:12px;padding:${isFirst ? '12px 7px' : '9px 6px'};text-align:center;
+              ">
+                <div style="font-size:${isFirst ? '18px' : '14px'};line-height:1;">${medalMap[r.rank] || '#' + r.rank}</div>
+                ${r.avatar_url
+                  ? `<img src="${esc(r.avatar_url)}" alt="" style="width:${isFirst ? '40px' : '32px'};height:${isFirst ? '40px' : '32px'};border-radius:50%;object-fit:cover;margin:6px auto 5px;display:block;border:2px solid ${isFirst ? 'var(--gold)' : 'var(--border-strong)'};" />`
+                  : `<div style="width:${isFirst ? '40px' : '32px'};height:${isFirst ? '40px' : '32px'};border-radius:50%;background:linear-gradient(135deg,var(--orange-start),var(--purple-start));color:#fff;font-weight:900;font-size:${isFirst ? '15px' : '12px'};display:flex;align-items:center;justify-content:center;margin:6px auto 5px;">${esc(initial)}</div>`
+                }
+                <div class="font-bold" style="font-size:11.5px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.in_game_name)}</div>
+                <div class="mt-6" style="display:flex;justify-content:center;">${fmtScore(r)}</div>
+              </div>`;
+          }).join('')}
+        </div>` : '';
+
+      const myRankBarHtml = myRank && myRank.rank ? `
+        <div style="background:linear-gradient(135deg,rgba(109,40,217,0.25),rgba(249,115,22,0.16));border:1px solid rgba(167,139,250,0.45);border-radius:12px;padding:10px 12px;">
+          <div class="flex-between gap-8">
+            <div>
+              <div style="font-size:10px;font-weight:800;color:#ddd6fe;">YOUR LIVE RANK</div>
+              <div class="font-black" style="font-size:15px;color:#fff;margin-top:2px;">#${myRank.rank} <span class="text-xs text-muted" style="font-weight:600;">of ${myRank.total_players}</span></div>
+            </div>
+            <div style="text-align:right;">
+              ${fmtScore(myRank)}
+              ${Number(myRank.gap_to_next) > 0
+                ? `<div style="font-size:10px;color:#fde68a;font-weight:700;margin-top:3px;">+${myRank.gap_to_next} ${metric === 'kills' ? 'kills' : metric === 'wins' ? 'wins' : 'C'} to reach #${myRank.rank - 1}</div>`
+                : (myRank.rank === 1 ? `<div style="font-size:10px;color:#6ee7b7;font-weight:800;margin-top:3px;">👑 You are #1!</div>` : '')
+              }
+            </div>
+          </div>
+        </div>` : '';
 
       document.getElementById('modalBody').innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;flex-direction:column;gap:11px;">
           <div class="seg-tabs seg-tabs-3">
-            ${['fulltime', 'weekly', 'monthly'].map((t) => `
-              <button class="seg-btn ${tab === t ? 'active' : ''}" style="text-transform:capitalize;" onclick="setLeaderboardTab('${t}')">${t}</button>
+            ${[
+              { k: 'fulltime', l: 'All-Time' },
+              { k: 'monthly', l: 'Monthly' },
+              { k: 'weekly', l: 'Weekly' },
+            ].map((t) => `
+              <button class="seg-btn ${tab === t.k ? 'active' : ''}" onclick="setLeaderboardTab('${t.k}')">${t.l}</button>
             `).join('')}
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;">
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            ${[
+              { k: 'coins', l: '💰 Earnings' },
+              { k: 'kills', l: '🎯 Kills' },
+              { k: 'wins', l: '🏆 Wins' },
+            ].map((m) => `
+              <button type="button" onclick="setLeaderboardMetric('${m.k}')" style="
+                padding:7px 6px;border-radius:9px;font-size:11px;font-weight:800;
+                background:${metric === m.k ? 'rgba(249,115,22,0.2)' : 'var(--bg-app)'};
+                border:1px solid ${metric === m.k ? 'var(--orange-start)' : 'var(--border-subtle)'};
+                color:${metric === m.k ? '#fdba74' : 'var(--text-secondary)'};
+              ">${m.l}</button>`).join('')}
+          </div>
+
+          ${podiumHtml}
+
+          <div style="display:flex;flex-direction:column;gap:7px;">
             ${rows.length === 0
-              ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No leaderboard winners recorded yet for this period.</div>`
-              : rows.map((r) => `
-                  <div class="task-row">
-                    <div style="display:flex;align-items:center;gap:10px;">
-                      <span style="width:26px;font-weight:900;color:${r.rank <= 3 ? 'var(--gold)' : 'var(--text-secondary)'};">#${r.rank}</span>
-                      <span class="font-bold" style="font-size:13px;">${esc(r.in_game_name)}</span>
-                    </div>
-                    <span class="flex-center gap-6 font-black text-gold" style="font-size:13px;">
-                      <span class="coin-badge coin-badge-sm">C</span>${r.coins}
-                    </span>
-                  </div>`).join('')
+              ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);padding:22px;">No ranked winners recorded yet for this period.</div>`
+              : restRows.map((r) => {
+                  const isMe = myId && String(r.user_id) === String(myId);
+                  return `
+                    <div class="task-row" style="${isMe ? 'border-color:rgba(249,115,22,0.55);background:rgba(249,115,22,0.1);' : ''}">
+                      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                        <span style="width:26px;font-weight:900;color:var(--text-secondary);">#${r.rank}</span>
+                        <div style="min-width:0;">
+                          <div class="font-bold" style="font-size:12.5px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.in_game_name)}${isMe ? ' <span class="text-gold">(You)</span>' : ''}</div>
+                          <div style="font-size:10px;color:var(--text-secondary);">${Number(r.matches) || 0}M • ${Number(r.kills) || 0}K • ${Number(r.wins) || 0}W</div>
+                        </div>
+                      </div>
+                      ${fmtScore(r)}
+                    </div>`;
+                }).join('')
             }
           </div>
+
+          ${myRankBarHtml}
         </div>
       `;
     }
 
     function setLeaderboardTab(tab) {
       state.leaderboardTab = tab;
+      openLeaderboardModal();
+    }
+
+    function setLeaderboardMetric(metric) {
+      state.leaderboardMetric = metric;
       openLeaderboardModal();
     }
 
