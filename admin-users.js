@@ -380,6 +380,7 @@ function _renderUsersTableHtml(filtered) {
                         <div style="display:flex;align-items:center;gap:6px;">
                           <span style="font-size:12.5px;font-weight:800;color:#1e1b4b;">${esc(name)}</span>
                           ${u.is_banned ? `<span class="status-pill status-inactive" style="padding:1.5px 6px;font-size:8.5px;">BANNED</span>` : ''}
+                          ${u.role === 'player' && (u.profile_completed === false || !u.phone) ? `<span style="background:#fef3c7;color:#b45309;font-size:8.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;">PENDING SETUP</span>` : ''}
                         </div>
                         <div style="font-size:10.5px;color:#94a3b8;font-weight:500;">${esc(u.email || '—')}</div>
                       </div>
@@ -604,6 +605,7 @@ function renderUserProfileView(el, userId) {
             <span style="background:#f3e8ff;color:#7c3aed;font-size:10px;font-weight:800;padding:2.5px 8px;border-radius:6px;">#${autoId}</span>
             ${_kycBadgeHtml(u.kyc_status)}
             ${u.is_partner ? `<span style="background:#fef3c7;color:#b45309;font-size:9px;font-weight:900;padding:2px 7px;border-radius:6px;">★ PARTNER</span>` : ''}
+            ${u.role === 'player' && (u.profile_completed === false || !u.phone) ? `<span style="background:#fef3c7;color:#b45309;font-size:9px;font-weight:900;padding:2px 7px;border-radius:6px;">⏳ SETUP PENDING</span>` : ''}
             ${u.is_banned ? `<span class="status-pill status-inactive">● BANNED</span>` : ''}
           </div>
           ${u.is_banned && u.ban_reason ? `<div style="margin-top:5px;font-size:11px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:3px 9px;border-radius:7px;display:inline-block;">Ban Reason: ${esc(u.ban_reason)}</div>` : ''}
@@ -1219,11 +1221,19 @@ async function saveEditUserProfile(userId) {
 
     const ignVal = (document.getElementById('euIgn')?.value || '').trim();
     const kycVal = _normalizeKycStatus(document.getElementById('euKyc')?.value || u.kyc_status);
+    let rawPhone = document.getElementById('euPhone').value.trim();
+    let cleanPhone = rawPhone.replace(/\D/g, '');
+    if (cleanPhone.length === 12 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.slice(2);
+    else if (cleanPhone.length === 11 && cleanPhone.startsWith('0')) cleanPhone = cleanPhone.slice(1);
+    if (rawPhone && !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      throw new Error('Mobile number must be a valid 10-digit Indian number (or leave blank).');
+    }
+
     const payload = {
       full_name: document.getElementById('euName').value.trim() || u.full_name,
       in_game_name: ignVal || u.in_game_name || '',
       email: document.getElementById('euEmail').value.trim() || u.email,
-      phone: document.getElementById('euPhone').value.trim(),
+      phone: rawPhone ? cleanPhone : '',
       referral_code: document.getElementById('euRef').value.trim().toUpperCase(),
       kyc_status: kycVal,
       avatar_url: avatarUrl,

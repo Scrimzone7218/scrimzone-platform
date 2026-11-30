@@ -1012,7 +1012,7 @@
       <div class="modal-card">
         <div class="modal-head">
           <h3 id="modalTitle" style="font-size:14px;font-weight:800;">Details</h3>
-          <button class="icon-btn" style="width:28px;height:28px;background:rgba(255,255,255,0.16);border:none;" onclick="closeModal()" aria-label="Close">
+          <button id="modalCloseBtn" class="icon-btn" style="width:28px;height:28px;background:rgba(255,255,255,0.16);border:none;" onclick="closeModal()" aria-label="Close">
             <span id="closeIconSvg"></span>
           </button>
         </div>
@@ -1053,6 +1053,7 @@
       check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`,
       lock: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
       chat: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+      google: `<svg width="18" height="18" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/></svg>`,
     };
 
     // =========================================================================
@@ -1067,6 +1068,8 @@
       leaderboardMetric: 'coins',
       openGameCardId: null,
       openContestStatus: null,
+      modalLocked: false,
+      onboardingModalOpen: false,
       realtimeTimer: null,
       realtimeStarted: false,
 
@@ -1191,6 +1194,42 @@
       try { localStorage.removeItem('sz_pending_ref_code'); } catch {}
     }
 
+    function normalizeIndianPhone(raw) {
+      let digits = String(raw || '').replace(/\D/g, '');
+      if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+      else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+      return digits;
+    }
+
+    function isValidIndianPhone(raw) {
+      return /^[6-9]\d{9}$/.test(normalizeIndianPhone(raw));
+    }
+
+    function _isEmbeddedWebView() {
+      const ua = navigator.userAgent || '';
+      return /FBAN|FBAV|Instagram|WhatsApp|Snapchat|Line\/|;\s*wv\)/i.test(ua);
+    }
+
+    function _hasEmailPasswordIdentity() {
+      const u = state.session?.user;
+      if (!u) return false;
+      const providers = Array.isArray(u.app_metadata?.providers) ? u.app_metadata.providers : [];
+      if (providers.length > 0) return providers.includes('email');
+      return (u.app_metadata?.provider || 'email') === 'email';
+    }
+
+    function _needsProfileCompletion(p) {
+      if (!p) return false;
+      const role = String(p.role || 'player').toLowerCase();
+      if (role === 'super_admin' || role === 'staff') return false;
+      if (p.is_banned) return false;
+      const ign = String(p.in_game_name || '').trim();
+      if (!ign || /^\d+$/.test(ign)) return true;
+      if (!isValidIndianPhone(p.phone)) return true;
+      if (p.profile_completed === false) return true;
+      return false;
+    }
+
     function getTotalCoins() {
       if (!state.profile) return 0;
       return (
@@ -1308,7 +1347,11 @@
       }
     }
 
-    function openModal(title, html) {
+    function openModal(title, html, opts = {}) {
+      state.modalLocked = Boolean(opts && opts.locked);
+      state.onboardingModalOpen = Boolean(opts && opts.isOnboarding);
+      const closeBtn = document.getElementById('modalCloseBtn');
+      if (closeBtn) closeBtn.style.display = state.modalLocked ? 'none' : 'flex';
       document.getElementById('modalTitle').textContent = title;
       document.getElementById('modalBody').innerHTML = html;
       document.getElementById('modalBackdrop').classList.add('open');
@@ -1335,16 +1378,21 @@
       }
     }
 
-    function closeModal() {
+    function closeModal(force = false) {
+      if (state.modalLocked && !force) return;
+      state.modalLocked = false;
+      state.onboardingModalOpen = false;
       state.openContestStatus = null;
       state.activeTicketId = null;
+      const closeBtn = document.getElementById('modalCloseBtn');
+      if (closeBtn) closeBtn.style.display = 'flex';
       teardownSupportRealtime();
       teardownCommunityRealtime();
       document.getElementById('modalBackdrop').classList.remove('open');
     }
 
     document.getElementById('modalBackdrop').addEventListener('click', (e) => {
-      if (e.target.id === 'modalBackdrop') closeModal();
+      if (e.target.id === 'modalBackdrop' && !state.modalLocked) closeModal();
     });
 
     function openOverlay(title, html) {
@@ -1363,6 +1411,10 @@
       if (state.session && state.profile) {
         if (state.profile.is_banned) {
           showToast('Account Banned. Contact support.', 'error');
+          return false;
+        }
+        if (_needsProfileCompletion(state.profile)) {
+          openCompleteProfileModal();
           return false;
         }
         return true;
@@ -1620,6 +1672,11 @@
       if (state.openContestStatus) {
         openContestModal(state.openContestStatus);
       }
+      if (state.session && state.profile && _needsProfileCompletion(state.profile)) {
+        if (!state.onboardingModalOpen) {
+          openCompleteProfileModal();
+        }
+      }
     }
 
     function switchTab(tab) {
@@ -1637,46 +1694,144 @@
     }
 
     // =========================================================================
-    // 5. AUTHENTICATION (SIGN IN / CREATE ACCOUNT / LOGOUT / CHANGE PASSWORD)
+    // 5. AUTHENTICATION (GOOGLE SIGN-IN + MANDATORY UNIQUE MOBILE ONBOARDING)
     // =========================================================================
     let _refValidationTimer = null;
     let _signupRefState = { code: '', valid: null, message: '' };
 
     function openAuthModal(mode = 'login', hint = '') {
-      const isLogin = mode === 'login';
-      const prefillRef = !isLogin ? getPendingRefCode() : '';
-      _signupRefState = { code: prefillRef, valid: null, message: '' };
+      const pendingRef = getPendingRefCode();
       const signupBonus = Number(state.settings.signup_bonus) || 0;
+      const inWebView = _isEmbeddedWebView();
+      const showEmailBox = mode === 'email';
 
-      openModal(isLogin ? 'Login to ScrimZone' : 'Create ScrimZone Account', `
+      openModal('Sign In to ScrimZone', `
         <div style="display:flex;flex-direction:column;gap:12px;">
           ${hint ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);padding:8px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.3);">${esc(hint)}</div>` : ''}
-          <div class="seg-tabs">
-            <button class="seg-btn ${isLogin ? 'active' : ''}" onclick="openAuthModal('login', '${escJs(hint)}')">Sign In</button>
-            <button class="seg-btn ${!isLogin ? 'active' : ''}" onclick="openAuthModal('signup', '${escJs(hint)}')">Create Account</button>
+          ${pendingRef ? `<div class="text-xs text-green font-bold" style="background:rgba(16,185,129,0.12);padding:8px 10px;border-radius:8px;border:1px solid rgba(16,185,129,0.35);">Referral code <strong>${esc(pendingRef)}</strong> saved — sign in with Google to activate!</div>` : ''}
+
+          ${inWebView ? `
+            <div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);border-radius:10px;padding:10px 11px;">
+              <div class="text-xs font-bold text-gold">Open in Chrome for Google Sign-In</div>
+              <p class="text-xs mt-6" style="color:#fde68a;line-height:1.4;">Instagram / WhatsApp in-app browsers block Google Sign-In. Tap the <strong>⋮ menu → Open in Chrome</strong>, or copy the link below:</p>
+              <button type="button" class="btn-ghost w-full mt-6" style="font-size:11.5px;padding:7px 10px;" onclick="copyText(window.location.href, 'Link copied! Paste it in Chrome to sign in.')">Copy Link for Chrome</button>
+            </div>` : ''}
+
+          <div class="card" style="background:var(--bg-app);padding:14px;text-align:center;">
+            <div style="font-size:14px;font-weight:900;color:#fff;">Instant Verified Sign-In</div>
+            <p class="text-xs text-muted mt-6" style="line-height:1.45;">
+              Sign in with your verified Google account to book tournament slots, earn referral coins${signupBonus > 0 ? `, and unlock <strong>+${signupBonus} Bonus C</strong>` : ''}.
+            </p>
+            <button
+              id="googleAuthBtn"
+              type="button"
+              onclick="signInWithGoogle()"
+              style="
+                width:100%;margin-top:12px;padding:11px 16px;border-radius:12px;
+                background:#ffffff;color:#111827;font-size:13.5px;font-weight:800;
+                display:flex;align-items:center;justify-content:center;gap:10px;
+                box-shadow:0 4px 14px rgba(0,0,0,0.35);cursor:pointer;
+              "
+            >
+              ${SVG.google}
+              <span>Continue with Google</span>
+            </button>
+            <div class="text-xs text-muted mt-6" style="font-size:10.5px;">New players add their BGMI IGN &amp; 10-digit Mobile on the next step.</div>
           </div>
 
-          ${!isLogin ? `
+          <div style="text-align:center;">
+            <button
+              type="button"
+              class="text-xs text-muted"
+              style="text-decoration:underline;font-weight:700;"
+              onclick="document.getElementById('legacyEmailLoginWrap').style.display = document.getElementById('legacyEmailLoginWrap').style.display === 'none' ? 'flex' : 'none'"
+            >Already have an email &amp; password account? Sign in here</button>
+          </div>
+
+          <div id="legacyEmailLoginWrap" style="display:${showEmailBox ? 'flex' : 'none'};flex-direction:column;gap:10px;padding-top:4px;border-top:1px solid var(--border-subtle);">
             <div>
-              <label class="text-xs font-bold text-muted">FULL NAME</label>
-              <input id="authFullName" class="form-input" placeholder="Your full name" />
+              <label class="text-xs font-bold text-muted">REGISTERED EMAIL</label>
+              <input id="authEmail" type="email" class="form-input" placeholder="player@example.com" />
             </div>
             <div>
-              <label class="text-xs font-bold text-muted">IN-GAME NAME (BGMI / FREE FIRE)</label>
-              <input id="authIgn" class="form-input" placeholder="Exact BGMI IGN (NOT numeric UID)" />
+              <label class="text-xs font-bold text-muted">PASSWORD</label>
+              <input id="authPassword" type="password" class="form-input" placeholder="Enter password" onkeydown="if(event.key==='Enter') submitAuth('login')" />
             </div>
-          ` : ''}
+            <button id="authSubmitBtn" class="btn-purple w-full" onclick="submitAuth('login')">Sign In with Email</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function signInWithGoogle() {
+      const btn = document.getElementById('googleAuthBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `${SVG.google}<span>Connecting to Google...</span>`;
+      }
+      try {
+        const redirectUrl = `${window.location.origin}/`;
+        const { error } = await sb.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: redirectUrl,
+            queryParams: { prompt: 'select_account' },
+          },
+        });
+        if (error) throw error;
+      } catch (err) {
+        showToast(err.message || 'Google Sign-In failed. Check Supabase Google Provider setup.', 'error');
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `${SVG.google}<span>Continue with Google</span>`;
+        }
+      }
+    }
+
+    function openCompleteProfileModal() {
+      const p = state.profile;
+      if (!p) return;
+      const prefillRef = p.referred_by ? '' : getPendingRefCode();
+      const hasReferrerAlready = Boolean(p.referred_by);
+      const signupBonus = Number(state.settings.signup_bonus) || 0;
+      const showBonusHint = signupBonus > 0 && !p.signup_bonus_credited;
+      _signupRefState = { code: prefillRef, valid: null, message: '' };
+
+      openModal('Complete Your Player Profile', `
+        <div style="display:flex;flex-direction:column;gap:11px;">
+          <div style="background:rgba(109,40,217,0.18);border:1px solid rgba(167,139,250,0.4);border-radius:10px;padding:9px 11px;">
+            <div class="text-xs font-bold" style="color:#ddd6fe;">One-Time Verification Step</div>
+            <div class="text-xs text-muted mt-6" style="line-height:1.4;">
+              Add your exact In-Game Name and unique 10-digit Mobile Number to unlock tournaments, wallet &amp; payouts${showBonusHint ? ` (+<strong>${signupBonus} Bonus C</strong>)` : ''}.
+            </div>
+          </div>
 
           <div>
-            <label class="text-xs font-bold text-muted">EMAIL ADDRESS</label>
-            <input id="authEmail" type="email" class="form-input" placeholder="player@example.com" />
-          </div>
-          <div>
-            <label class="text-xs font-bold text-muted">PASSWORD</label>
-            <input id="authPassword" type="password" class="form-input" placeholder="${isLogin ? 'Enter password' : 'Min 6 characters'}" onkeydown="if(event.key==='Enter') submitAuth('${mode}')" />
+            <label class="text-xs font-bold text-muted">FULL NAME</label>
+            <input id="onbFullName" class="form-input" value="${esc(p.full_name || '')}" placeholder="Your full name" />
           </div>
 
-          ${!isLogin ? `
+          <div>
+            <label class="text-xs font-bold text-muted">IN-GAME NAME (BGMI / FREE FIRE)</label>
+            <input id="onbIgn" class="form-input" value="${esc(p.in_game_name || '')}" placeholder="Exact BGMI IGN (NOT numeric UID)" />
+          </div>
+
+          <div>
+            <label class="text-xs font-bold text-muted">10-DIGIT MOBILE NUMBER (REQUIRED &amp; UNIQUE)</label>
+            <input
+              id="onbPhone"
+              type="tel"
+              inputmode="numeric"
+              maxlength="14"
+              class="form-input"
+              value="${esc(normalizeIndianPhone(p.phone || ''))}"
+              placeholder="e.g. 9876543210"
+              oninput="this.value=this.value.replace(/[^0-9+\s-]/g,'')"
+            />
+            <div class="text-xs text-muted mt-6" style="font-size:10px;">10-digit Indian mobile number (1 account per mobile number).</div>
+          </div>
+
+          ${!hasReferrerAlready ? `
             <div>
               <label class="text-xs font-bold text-muted">REFERRAL / PROMO CODE (OPTIONAL)</label>
               <input
@@ -1688,20 +1843,68 @@
                 oninput="onSignupRefInput(this.value)"
                 onblur="validateSignupRefCodeNow()"
               />
-              <div id="authRefStatus" class="text-xs mt-6" style="min-height:15px;">
-                ${signupBonus > 0 ? `<span class="text-muted">Sign up to unlock <strong>+${signupBonus} Bonus Coins</strong>!</span>` : ''}
-              </div>
-            </div>
-          ` : ''}
+              <div id="authRefStatus" class="text-xs mt-6" style="min-height:15px;"></div>
+            </div>` : ''}
 
-          <button id="authSubmitBtn" class="btn-primary w-full" onclick="submitAuth('${mode}')">
-            ${isLogin ? 'Sign In' : (signupBonus > 0 ? `Create Account (+${signupBonus} Bonus C)` : 'Create Account')}
+          <button id="onbSubmitBtn" type="button" class="btn-primary w-full" onclick="submitCompleteProfile()">
+            ${showBonusHint ? `Save &amp; Claim +${signupBonus} Bonus C` : 'Save &amp; Continue to ScrimZone'}
+          </button>
+
+          <button type="button" class="btn-ghost w-full" style="font-size:11.5px;color:#fca5a5;border-color:rgba(239,68,68,0.35);" onclick="logoutUser()">
+            Switch Google Account / Logout
           </button>
         </div>
-      `);
+      `, { locked: true, isOnboarding: true });
 
-      if (!isLogin && prefillRef) {
+      if (!hasReferrerAlready && prefillRef) {
         validateSignupRefCodeNow();
+      }
+    }
+
+    async function submitCompleteProfile() {
+      const fullName = (document.getElementById('onbFullName')?.value || '').trim();
+      const ign = (document.getElementById('onbIgn')?.value || '').trim();
+      const rawPhone = (document.getElementById('onbPhone')?.value || '').trim();
+      const phone = normalizeIndianPhone(rawPhone);
+      const refCode = (document.getElementById('authRefCode')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      const btn = document.getElementById('onbSubmitBtn');
+
+      if (!fullName || fullName.length < 2) return showToast('Enter your full name.', 'error');
+      if (!ign || ign.length < 2) return showToast('Enter your exact In-Game Name (IGN).', 'error');
+      if (/^\d+$/.test(ign)) return showToast('Enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
+      if (!isValidIndianPhone(phone)) return showToast('Enter a valid 10-digit Indian mobile number (starts with 6-9).', 'error');
+
+      if (refCode) {
+        const check = await validateSignupRefCodeNow();
+        if (check.valid === false) {
+          return showToast(check.message || 'Invalid referral code — fix it or clear the box.', 'error');
+        }
+      }
+
+      if (btn) { btn.disabled = true; btn.textContent = 'Verifying & Saving...'; }
+
+      try {
+        const { data, error } = await sb.rpc('complete_player_profile', {
+          p_full_name: fullName,
+          p_in_game_name: ign,
+          p_phone: phone,
+          p_referral_code: refCode || null,
+        });
+        if (error) {
+          if (/complete_player_profile/i.test(error.message || '')) {
+            throw new Error('Run scrimzone-v4.5-google-auth-and-security.sql in Supabase first.');
+          }
+          throw error;
+        }
+
+        clearPendingRefCode();
+        closeModal(true);
+        const bonus = Number(data?.signup_bonus_awarded) || 0;
+        showToast(bonus > 0 ? `Profile verified! +${bonus} Bonus Coins credited!` : 'Profile verified! Welcome to ScrimZone!', 'success');
+        await syncAllData();
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save & Continue to ScrimZone'; }
+        showToast(err.message || 'Could not complete profile.', 'error');
       }
     }
 
@@ -1734,9 +1937,8 @@
       try {
         const { data, error } = await sb.rpc('validate_referral_code', { p_code: code });
         if (error) {
-          // Graceful fallback if SQL not yet run
           _signupRefState = { code, valid: true, message: '' };
-          if (statusEl) statusEl.innerHTML = '<span class="text-muted">Code will be verified on signup.</span>';
+          if (statusEl) statusEl.innerHTML = '<span class="text-muted">Code will be verified on save.</span>';
           return _signupRefState;
         }
         if (data?.valid) {
@@ -1762,71 +1964,18 @@
       if (!email || !email.includes('@')) return showToast('Enter a valid email address.', 'error');
       if (password.length < 6) return showToast('Password must be at least 6 characters.', 'error');
 
-      btn.disabled = true;
-      btn.textContent = mode === 'login' ? 'Signing in...' : 'Creating account...';
+      if (btn) { btn.disabled = true; btn.textContent = 'Signing in...'; }
 
       try {
-        if (mode === 'login') {
-          const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          state.session = data.session;
-          closeModal();
-          showToast('Logged in to ScrimZone!', 'success');
-          await syncAllData();
-        } else {
-          const fullName = (document.getElementById('authFullName')?.value || '').trim();
-          const ign = (document.getElementById('authIgn')?.value || '').trim();
-          const refCode = (document.getElementById('authRefCode')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-
-          if (!fullName || !ign) {
-            btn.disabled = false;
-            btn.textContent = 'Create Account';
-            return showToast('Enter both Full Name and In-Game Name.', 'error');
-          }
-          if (/^\d+$/.test(ign)) {
-            btn.disabled = false;
-            btn.textContent = 'Create Account';
-            return showToast('Please enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
-          }
-
-          if (refCode) {
-            const check = await validateSignupRefCodeNow();
-            if (check.valid === false) {
-              btn.disabled = false;
-              btn.textContent = 'Create Account';
-              return showToast(check.message || 'Invalid referral code — fix it or clear the box.', 'error');
-            }
-          }
-
-          const { data, error } = await sb.auth.signUp({
-            email,
-            password,
-            options: {
-              data: {
-                full_name: fullName,
-                in_game_name: ign,
-                referred_by_code: refCode || null,
-              },
-            },
-          });
-          if (error) throw error;
-
-          clearPendingRefCode();
-
-          if (data.session) {
-            state.session = data.session;
-            closeModal();
-            showToast('Welcome to ScrimZone! Account created.', 'success');
-            await syncAllData();
-          } else {
-            closeModal();
-            showToast('Account created! Check your email inbox to confirm.', 'info');
-          }
-        }
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        state.session = data.session;
+        closeModal(true);
+        showToast('Logged in to ScrimZone!', 'success');
+        await syncAllData();
       } catch (err) {
-        showToast(err.message || 'Authentication failed.', 'error');
-        btn.disabled = false;
-        btn.textContent = mode === 'login' ? 'Sign In' : 'Create Account';
+        showToast(err.message || 'Sign in failed. Use Continue with Google for new accounts.', 'error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Sign In with Email'; }
       }
     }
 
@@ -1848,7 +1997,7 @@
       state.openContestStatus = null;
       try { localStorage.removeItem('sz_seen_notif_guest'); } catch {}
       closeOverlay();
-      closeModal();
+      closeModal(true);
       showToast('Logged out successfully.', 'info');
       await syncAllData();
     }
@@ -2843,18 +2992,20 @@
     function renderMe() {
       const p = state.profile;
       const isAdminOrStaff = p && (p.role === 'super_admin' || p.role === 'staff');
+      const canChangePass = p && _hasEmailPasswordIdentity();
 
-      document.getElementById('mainContent').innerHTML = `
-        ${p ? (() => {
-          const careerGroups = getMyJoinedMatchesGrouped();
-          const careerMatches = careerGroups.length;
-          const careerKills = (state.myEntries || []).reduce((s, e) => s + (Number(e.kills) || 0), 0);
-          const careerWins = (state.myEntries || []).filter((e) => Number(e.rank_pos) === 1).length;
-          const careerWon = careerGroups.reduce((s, g) => s + (Number(g.totalWon) || 0), 0);
-          const kycRaw = String(p.kyc_status || 'Unverified');
-          const kycNorm = kycRaw.toLowerCase() === 'verified' ? 'Verified' : kycRaw.toLowerCase() === 'pending' ? 'Pending' : 'Unverified';
-          const kycColor = kycNorm === 'Verified' ? '#6ee7b7' : kycNorm === 'Pending' ? '#fde047' : '#94a3b8';
-          return `
+      let profileSectionHtml = '';
+      if (p) {
+        const careerGroups = getMyJoinedMatchesGrouped();
+        const careerMatches = careerGroups.length;
+        const careerKills = (state.myEntries || []).reduce((s, e) => s + (Number(e.kills) || 0), 0);
+        const careerWins = (state.myEntries || []).filter((e) => Number(e.rank_pos) === 1).length;
+        const careerWon = careerGroups.reduce((s, g) => s + (Number(g.totalWon) || 0), 0);
+        const kycRaw = String(p.kyc_status || 'Unverified');
+        const kycNorm = kycRaw.toLowerCase() === 'verified' ? 'Verified' : kycRaw.toLowerCase() === 'pending' ? 'Pending' : 'Unverified';
+        const kycColor = kycNorm === 'Verified' ? '#6ee7b7' : kycNorm === 'Pending' ? '#fde047' : '#94a3b8';
+
+        profileSectionHtml = `
           ${p.is_banned ? `
             <div class="card" style="background:rgba(239,68,68,0.14);border-color:rgba(239,68,68,0.45);padding:12px 14px;">
               <div class="flex-between gap-8">
@@ -2906,8 +3057,7 @@
                 <div style="font-size:9.5px;color:var(--text-secondary);font-weight:700;">Won</div>
               </div>
             </div>
-          </div>`;
-        })()
+          </div>
 
           <div class="card" style="display:flex;flex-direction:column;gap:12px;">
             <div class="flex-between">
@@ -2925,17 +3075,27 @@
               <button class="btn-primary" onclick="openDepositModal()">+ Add Coins</button>
               <button class="btn-purple" onclick="openWithdrawModal()">Redeem Coins</button>
             </div>
-          </div>
-        ` : `
+          </div>`;
+      } else {
+        profileSectionHtml = `
           <div class="card" style="text-align:center;padding:24px 16px;">
             <div style="font-size:16px;font-weight:900;">Join ${esc(state.settings.brand_name)}</div>
-            <p class="text-xs text-muted mt-6">Sign in to join tournaments, book slots, and win PlayCoins.</p>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
-              <button class="btn-primary" onclick="openAuthModal('login')">Sign In</button>
-              <button class="btn-purple" onclick="openAuthModal('signup')">Create Account</button>
-            </div>
-          </div>
-        `}
+            <p class="text-xs text-muted mt-6">Sign in with your verified Google account to join tournaments, book slots, and win PlayCoins.</p>
+            <button
+              type="button"
+              onclick="openAuthModal('login')"
+              style="
+                width:100%;margin-top:14px;padding:11px 16px;border-radius:12px;
+                background:#ffffff;color:#111827;font-size:13.5px;font-weight:800;
+                display:flex;align-items:center;justify-content:center;gap:10px;
+                box-shadow:0 4px 14px rgba(0,0,0,0.35);cursor:pointer;
+              "
+            >${SVG.google}<span>Continue with Google</span></button>
+          </div>`;
+      }
+
+      document.getElementById('mainContent').innerHTML = `
+        ${profileSectionHtml}
 
         <div class="menu-list">
           ${isAdminOrStaff ? `
@@ -2955,7 +3115,7 @@
             <div class="menu-left"><span class="menu-icon-wrap">${SVG.headset}</span><span>Customer Support &amp; Tickets</span></div>
             ${SVG.arrowRight}
           </button>
-          ${p ? `
+          ${canChangePass ? `
             <button class="menu-item" onclick="openChangePasswordModal()">
               <div class="menu-left"><span class="menu-icon-wrap">${SVG.lock}</span><span>Change Password</span></div>
               ${SVG.arrowRight}
@@ -2975,7 +3135,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.4 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.5 Live</div>
       `;
     }
 
@@ -3027,15 +3187,15 @@
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div>
             <label class="text-xs text-muted font-bold">FULL NAME</label>
-            <input id="editFullName" class="form-input" value="${esc(p.full_name)}" />
+            <input id="editFullName" class="form-input" value="${esc(p.full_name || '')}" />
           </div>
           <div>
             <label class="text-xs text-muted font-bold">IN-GAME NAME (IGN)</label>
-            <input id="editIgn" class="form-input" value="${esc(p.in_game_name)}" />
+            <input id="editIgn" class="form-input" value="${esc(p.in_game_name || '')}" placeholder="Exact BGMI IGN (NOT numeric UID)" />
           </div>
           <div>
-            <label class="text-xs text-muted font-bold">MOBILE NUMBER (OPTIONAL)</label>
-            <input id="editPhone" class="form-input" value="${esc(p.phone || '')}" placeholder="10-digit mobile number" />
+            <label class="text-xs text-muted font-bold">10-DIGIT MOBILE NUMBER (REQUIRED &amp; UNIQUE)</label>
+            <input id="editPhone" type="tel" inputmode="numeric" maxlength="14" class="form-input" value="${esc(normalizeIndianPhone(p.phone || ''))}" placeholder="10-digit mobile number" />
           </div>
           <button id="saveProfBtn" class="btn-primary w-full" onclick="saveProfile()">Save Profile</button>
         </div>
@@ -3046,26 +3206,38 @@
       const btn = document.getElementById('saveProfBtn');
       const full_name = document.getElementById('editFullName').value.trim();
       const in_game_name = document.getElementById('editIgn').value.trim();
-      const phone = document.getElementById('editPhone').value.trim();
+      const phone = normalizeIndianPhone(document.getElementById('editPhone').value);
 
       if (!full_name || !in_game_name) return showToast('Full Name and In-Game Name are required.', 'error');
       if (/^\d+$/.test(in_game_name)) return showToast('Please enter your exact BGMI In-Game Name (IGN), NOT numeric UID!', 'error');
+      if (!isValidIndianPhone(phone)) return showToast('Enter a valid 10-digit Indian mobile number (starts with 6-9).', 'error');
+
       btn.disabled = true;
       btn.textContent = 'Saving...';
 
-      const { error } = await sb
-        .from('profiles')
-        .update({ full_name, in_game_name, phone })
-        .eq('id', state.profile.id);
-
-      if (error) {
+      try {
+        let { error } = await sb.rpc('update_my_profile', {
+          p_full_name: full_name,
+          p_in_game_name: in_game_name,
+          p_phone: phone,
+        });
+        if (error && /update_my_profile/i.test(error.message || '')) {
+          const retry = await sb
+            .from('profiles')
+            .update({ full_name, in_game_name, phone })
+            .eq('id', state.profile.id);
+          error = retry.error;
+        }
+        if (error) throw error;
+        closeModal(true);
+        showToast('Profile saved!', 'success');
+        await syncAllData();
+      } catch (err) {
         btn.disabled = false;
         btn.textContent = 'Save Profile';
-        return showToast(error.message, 'error');
+        const msg = err?.code === '23505' ? 'This mobile number is already registered to another account.' : (err?.message || 'Could not save profile.');
+        showToast(msg, 'error');
       }
-      closeModal();
-      showToast('Profile saved!', 'success');
-      await syncAllData();
     }
 
     function openWalletModal() {
@@ -4511,6 +4683,19 @@
       document.getElementById('backIconSvg').innerHTML = SVG.arrowLeft;
       document.getElementById('closeIconSvg').innerHTML = SVG.close;
 
+      // Handle any OAuth redirect errors (e.g. cancelled Google login)
+      try {
+        const qParams = new URLSearchParams(window.location.search || '');
+        const hParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+        const oauthErr = qParams.get('error_description') || hParams.get('error_description') || qParams.get('error') || hParams.get('error');
+        if (oauthErr) {
+          showToast(decodeURIComponent(String(oauthErr).replace(/\+/g, ' ')), 'error');
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+      } catch {}
+
       const urlRefCode = capturePendingRefCodeFromUrl();
       const { data: { session } } = await sb.auth.getSession();
       state.session = session;
@@ -4523,7 +4708,7 @@
       setupRealtime();
       await syncAllData();
       if (!state.session && urlRefCode) {
-        openAuthModal('signup', `Invited with promo code ${urlRefCode}! Create your account to activate.`);
+        openAuthModal('login', `Invited with promo code ${urlRefCode}! Sign in with Google to activate.`);
       }
     }
 
