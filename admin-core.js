@@ -178,7 +178,10 @@ const state = {
   tmTab: 'registrations',
   tmMatchFilter: 'ALL',
   tmResultMatchId: '',
-  groupSize: 4,
+  tmResultGroupFilter: 'ALL',
+  groupSize: 48,
+  tmTeamAwareGrouping: true,
+  tmShuffledOrder: {},
   depositFilter: 'pending',
   depositMethodFilter: 'all',
   depositSearch: '',
@@ -720,11 +723,12 @@ async function syncAllData(notify = false, opts = {}) {
       sb.from('support_messages').select('*').order('created_at', { ascending: true }),
       sb.from('support_canned_replies').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
       sb.from('wallet_transactions').select('*').order('created_at', { ascending: false }).limit(500),
+      sb.from('tournament_rooms').select('*').then((r) => r).catch(() => ({ data: [], error: true })),
     ];
 
     const [
       setRes, banRes, cardRes, modeRes, tourRes, entRes,
-      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes, wTxnRes
+      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes, wTxnRes, roomRes
     ] = await Promise.all(queries);
 
     if (setRes.data) {
@@ -734,7 +738,22 @@ async function syncAllData(notify = false, opts = {}) {
     if (!banRes.error) state.banners = banRes.data || [];
     if (!cardRes.error) state.gameCards = cardRes.data || [];
     if (!modeRes.error) state.gameModes = modeRes.data || [];
-    if (!tourRes.error) state.tournaments = tourRes.data || [];
+    if (!tourRes.error) {
+      const roomMap = {};
+      if (!roomRes?.error && Array.isArray(roomRes.data)) {
+        roomRes.data.forEach((rm) => { roomMap[rm.tournament_id] = rm; });
+      }
+      state.tournaments = (tourRes.data || []).map((t) => {
+        const rm = roomMap[t.id];
+        if (!rm) return t;
+        return {
+          ...t,
+          room_id: rm.room_id || t.room_id || '',
+          room_password: rm.room_password || t.room_password || '',
+          show_room_password: Boolean(rm.show_room_password ?? t.show_room_password),
+        };
+      });
+    }
     if (!entRes.error) state.entries = entRes.data || [];
     if (!profRes.error) state.profiles = profRes.data || [];
     if (!depRes.error) state.deposits = depRes.data || [];
@@ -821,6 +840,7 @@ function _startRealtimeChannel() {
 
   const tables = [
     'tournaments',
+    'tournament_rooms',
     'tournament_entries',
     'profiles',
     'deposit_requests',
@@ -1004,15 +1024,11 @@ function renderPage() {
     el.insertBefore(subBar, el.firstChild);
   }
 
-  // Inject live search bars, Results Pro Tools, User Activity Search & internal scroll containers
+  // User Activity Search & internal scroll containers (Tournaments search & results tools are now native)
   if (el) {
-    _injectProTournamentSearchBars(el);
-    _injectResultsProTools(el);
     _injectUserActivitySearchBar(el);
     _applyInternalScrollBoxes(el);
     setTimeout(() => {
-      _injectProTournamentSearchBars(el);
-      _injectResultsProTools(el);
       _injectUserActivitySearchBar(el);
       _applyInternalScrollBoxes(el);
     }, 60);
@@ -1038,104 +1054,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     showToast(err?.message || 'Session check failed.', 'err');
   }
 });
-
-
-function _injectProTournamentSearchBars(rootEl) {
-  if (!rootEl) return;
-
-  // 1. Tournament Players (Slots) Search Bar (detect by "PLAYER SLOTS" heading OR "Vacant" button, regardless of state.tourView)
-  if (state.activePage === 'tournaments') {
-    const vacantBtn = Array.from(rootEl.querySelectorAll('button')).find(
-      (b) => /^vacant$/i.test(b.textContent.trim()) && b.parentElement
-    );
-    const filterWrap = vacantBtn ? vacantBtn.parentElement : null;
-    if (filterWrap && !document.getElementById('szTourPlayerSearchInput')) {
-      filterWrap.style.display = 'flex';
-      filterWrap.style.alignItems = 'center';
-      filterWrap.style.gap = '8px';
-      filterWrap.style.flexWrap = 'wrap';
-
-      const inp = document.createElement('input');
-      inp.id = 'szTourPlayerSearchInput';
-      inp.type = 'text';
-      inp.className = 'input-field';
-      inp.placeholder = 'Search IGN, User, or Slot #...';
-      inp.value = state.tourPlayersSearch || '';
-      inp.style.cssText = 'width:240px;max-width:100%;height:34px;padding:6px 11px;font-size:12px;border-radius:9px;background:#fff;';
-      inp.oninput = function () {
-        state.tourPlayersSearch = this.value;
-        _filterTournamentSlotCards(rootEl, this.value);
-      };
-      filterWrap.insertBefore(inp, filterWrap.firstChild);
-      if (state.tourPlayersSearch) {
-        _filterTournamentSlotCards(rootEl, state.tourPlayersSearch);
-      }
-    }
-  }
-
-  // 2. Registrations & Results Table Search Bar
-  if (state.activePage === 'tournament-mgmt') {
-    const sel = rootEl.querySelector('select');
-    const barWrap = sel ? sel.parentElement : null;
-    if (barWrap && !document.getElementById('szTmRegSearchInput')) {
-      barWrap.style.display = 'flex';
-      barWrap.style.alignItems = 'center';
-      barWrap.style.gap = '10px';
-      barWrap.style.flexWrap = 'wrap';
-
-      const inp = document.createElement('input');
-      inp.id = 'szTmRegSearchInput';
-      inp.type = 'text';
-      inp.className = 'input-field';
-      inp.placeholder = 'Search Player IGN, Email, or Slot...';
-      inp.value = state.tmRegSearch || '';
-      inp.style.cssText = 'width:260px;max-width:100%;height:36px;padding:7px 12px;font-size:12.5px;border-radius:9px;background:#fff;';
-      inp.oninput = function () {
-        state.tmRegSearch = this.value;
-        _filterRegistrationsTableRows(rootEl, this.value);
-      };
-      barWrap.appendChild(inp);
-      if (state.tmRegSearch) {
-        _filterRegistrationsTableRows(rootEl, state.tmRegSearch);
-      }
-    }
-  }
-}
-
-function _filterTournamentSlotCards(rootEl, rawQuery) {
-  const q = String(rawQuery || '').trim().toLowerCase();
-  const explicitCards = rootEl.querySelectorAll('[data-slot-card], .slot-card');
-  if (explicitCards.length > 0) {
-    explicitCards.forEach((card) => {
-      card.style.display = !q || card.textContent.toLowerCase().includes(q) ? '' : 'none';
-    });
-    return;
-  }
-
-  // Find each slot section header ("Slot 1", "Slot 2", ...) and hide/show its outer card container
-  const candidates = Array.from(rootEl.querySelectorAll('div')).filter((d) => {
-    const txt = d.textContent || '';
-    const matches = txt.match(/\bSlot\s+\d+\b/gi) || [];
-    return matches.length === 1 && /\b\d+\s*\/\s*\d+\s*filled\b/i.test(txt) && txt.length < 900;
-  });
-
-  // Deduplicate nested divs: keep only the outermost matching slot card container
-  const slotCards = candidates.filter(
-    (el) => !candidates.some((other) => other !== el && other.contains(el))
-  );
-
-  slotCards.forEach((card) => {
-    card.style.display = !q || card.textContent.toLowerCase().includes(q) ? '' : 'none';
-  });
-}
-
-function _filterRegistrationsTableRows(rootEl, rawQuery) {
-  const q = String(rawQuery || '').trim().toLowerCase();
-  const rows = rootEl.querySelectorAll('table tbody tr');
-  rows.forEach((tr) => {
-    tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
-  });
-}
 
 
 function _applyInternalScrollBoxes(rootEl) {
@@ -1184,209 +1102,6 @@ function _applyInternalScrollBoxes(rootEl) {
   }
 }
 
-
-// ============================================================================
-// RESULTS & PRIZE CREDIT PRO TOOLS (Match ID Jump, Auto-Calculate, Reset, Status)
-// ============================================================================
-function _injectResultsProTools(rootEl) {
-  if (!rootEl || state.activePage !== 'tournament-mgmt') return;
-
-  // Detect if we are on the Results & Prize Credit tab (presence of "Save & Credit Prizes" button or "Select Tournament:" label)
-  const saveBtn = Array.from(rootEl.querySelectorAll('button')).find(
-    (b) => /save\s*&\s*credit\s*prizes/i.test((b.textContent || '').trim())
-  );
-  if (!saveBtn) return;
-
-  const sel = rootEl.querySelector('select');
-  const controlBar = sel ? sel.parentElement : null;
-  if (!controlBar) return;
-
-  // 1. Direct Match / Tournament ID Input Box (e.g. #1, #SZ281, or exact/partial ID/title)
-  if (!document.getElementById('szDirectMatchIdInput')) {
-    const idWrap = document.createElement('div');
-    idWrap.id = 'szDirectMatchIdWrap';
-    idWrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:9px;padding:2px 6px;height:36px;';
-    idWrap.innerHTML = `
-      <span style="font-size:11px;font-weight:800;color:#6366f1;padding-left:4px;">ID:</span>
-      <input id="szDirectMatchIdInput" type="text" placeholder="#1 or Match ID..."
-        style="width:125px;border:none;background:transparent;outline:none;font-size:12px;font-weight:700;color:#0f172a;"
-        onkeydown="if(event.key==='Enter'){ event.preventDefault(); _jumpToTournamentById(this.value); }" />
-      <button type="button" onclick="_jumpToTournamentById(document.getElementById('szDirectMatchIdInput').value)"
-        style="background:#6366f1;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer;">Load</button>
-    `;
-    controlBar.insertBefore(idWrap, sel);
-  }
-
-  // 2. Pro Action Bar: Auto Calculate All, Reset Scores, Mark All Credited / Pending
-  if (!document.getElementById('szResultsProActionBar')) {
-    const actionBar = document.createElement('div');
-    actionBar.id = 'szResultsProActionBar';
-    actionBar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 6px 0;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;';
-    actionBar.innerHTML = `
-      <span style="font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.4px;margin-right:4px;">⚡ Quick Tools:</span>
-      <button type="button" onclick="_autoCalculateAllResults()"
-        style="background:linear-gradient(135deg,#7c3aed,#6366f1);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;box-shadow:0 2px 6px rgba(99,102,241,0.25);">
-        🧮 Auto Calculate All
-      </button>
-      <button type="button" onclick="_resetAllResultScores()"
-        style="background:#fff;color:#dc2626;border:1px solid #fecaca;border-radius:8px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;">
-        ↺ Reset Scores
-      </button>
-      <span style="font-size:11px;font-weight:700;color:#64748b;">Status syncs live when you click <strong>Save &amp; Credit Prizes</strong></span>
-      <span id="szResultsGrandTotalBadge" style="margin-left:auto;font-size:12px;font-weight:800;color:#0f172a;background:#eef2ff;border:1px solid #c7d2fe;padding:4px 10px;border-radius:8px;">
-        Total Payout: 0 C
-      </span>
-    `;
-    // Insert right above the table wrapper
-    const tbl = rootEl.querySelector('table');
-    const tblContainer = tbl ? tbl.parentElement : null;
-    if (tblContainer && tblContainer.parentElement) {
-      tblContainer.parentElement.insertBefore(actionBar, tblContainer);
-    } else {
-      controlBar.parentElement.appendChild(actionBar);
-    }
-  }
-
-  // 3. Make individual STATUS badges clickable & attach live auto-recalc on Kills / Extra Prize inputs
-  _wireResultsTableInteractiveRows(rootEl);
-}
-
-function _jumpToTournamentById(rawInput) {
-  const q = String(rawInput || '').trim().replace(/^#/, '').toLowerCase();
-  if (!q) return showToast('Enter a Tournament # or Match ID (e.g. 1 or SZ281).', 'err');
-
-  const rootEl = document.getElementById('pageContent') || document.body;
-  const sel = rootEl.querySelector('select');
-  if (!sel) return;
-
-  // Match against state.tournaments first (by numeric index+1, serial/match_number, id, or title)
-  const tours = Array.isArray(state.tournaments) ? state.tournaments : [];
-  let matchedTour = null;
-
-  if (/^\d+$/.test(q)) {
-    const num = parseInt(q, 10);
-    matchedTour = tours.find((t, idx) =>
-      Number(t.match_number) === num ||
-      Number(t.serial_no) === num ||
-      String(t.id) === q ||
-      (idx + 1) === num
-    );
-  }
-  if (!matchedTour) {
-    matchedTour = tours.find((t) =>
-      String(t.id || '').toLowerCase().includes(q) ||
-      String(t.code || t.tournament_code || '').toLowerCase().includes(q) ||
-      String(t.title || t.name || '').toLowerCase().includes(q)
-    );
-  }
-
-  // Match option in <select>
-  const opts = Array.from(sel.options);
-  let targetOpt = null;
-  if (matchedTour) {
-    targetOpt = opts.find((o) => o.value === String(matchedTour.id)) ||
-                opts.find((o) => o.text.toLowerCase().includes(String(matchedTour.title || '').toLowerCase()));
-  }
-  if (!targetOpt) {
-    targetOpt = opts.find((o) => o.value.toLowerCase().includes(q) || o.text.toLowerCase().includes(q));
-  }
-
-  if (!targetOpt) {
-    return showToast(`No tournament found matching "${rawInput}".`, 'err');
-  }
-
-  sel.value = targetOpt.value;
-  sel.dispatchEvent(new Event('change', { bubbles: true }));
-  showToast(`Loaded: ${targetOpt.text}`, 'ok');
-}
-
-function _wireResultsTableInteractiveRows(rootEl) {
-  const tbl = rootEl.querySelector('table');
-  if (!tbl) return;
-
-  tbl.querySelectorAll('tbody tr').forEach((tr) => {
-    if (tr.dataset.szResultsWired) return;
-    tr.dataset.szResultsWired = '1';
-
-    const cells = tr.querySelectorAll('td');
-    // Expected columns: [0]=PLAYER IGN, [1]=SLOT, [2]=PER KILL, [3]=KILLS, [4]=EXTRA/RANK PRIZE, [5]=RANK, [6]=TOTAL PRIZE, [7]=STATUS
-    const inputs = tr.querySelectorAll('input[type="number"], input');
-    inputs.forEach((inp) => {
-      inp.addEventListener('input', () => {
-        _recalculateSingleResultRow(tr);
-        _updateResultsGrandTotal(tbl);
-      });
-    });
-
-    // Status badge reflects live database state (updated via Save & Credit Prizes)
-  });
-
-  _updateResultsGrandTotal(tbl);
-}
-
-function _recalculateSingleResultRow(tr) {
-  const cells = tr.querySelectorAll('td');
-  if (cells.length < 7) return;
-  const perKillMatch = (cells[2]?.textContent || '').match(/[\d.]+/);
-  const perKill = perKillMatch ? parseFloat(perKillMatch[0]) : 0;
-
-  const numInputs = tr.querySelectorAll('input');
-  const kills = numInputs[0] ? (parseFloat(numInputs[0].value) || 0) : 0;
-  const extraPrize = numInputs[1] ? (parseFloat(numInputs[1].value) || 0) : 0;
-  const total = Math.round((kills * perKill + extraPrize) * 100) / 100;
-
-  const totalCell = cells[6];
-  if (totalCell) {
-    const targetSpan = totalCell.querySelector('span, strong, div') || totalCell;
-    targetSpan.textContent = `${total} C`;
-  }
-  return total;
-}
-
-function _updateResultsGrandTotal(tbl) {
-  const badge = document.getElementById('szResultsGrandTotalBadge');
-  if (!badge || !tbl) return;
-  let sum = 0;
-  tbl.querySelectorAll('tbody tr').forEach((tr) => {
-    const cells = tr.querySelectorAll('td');
-    const txt = cells[6]?.textContent || '0';
-    const m = txt.match(/[\d.]+/);
-    if (m) sum += parseFloat(m[0]);
-  });
-  badge.textContent = `Total Payout: ${Math.round(sum * 100) / 100} C`;
-}
-
-function _autoCalculateAllResults() {
-  const rootEl = document.getElementById('pageContent') || document.body;
-  const tbl = rootEl.querySelector('table');
-  if (!tbl) return;
-  let grandTotal = 0;
-  tbl.querySelectorAll('tbody tr').forEach((tr) => {
-    grandTotal += _recalculateSingleResultRow(tr) || 0;
-  });
-  _updateResultsGrandTotal(tbl);
-  showToast(`Auto-calculated all rows! Total Payout: ${Math.round(grandTotal * 100) / 100} C`, 'ok');
-}
-
-function _resetAllResultScores() {
-  const rootEl = document.getElementById('pageContent') || document.body;
-  const tbl = rootEl.querySelector('table');
-  if (!tbl) return;
-  tbl.querySelectorAll('tbody tr').forEach((tr) => {
-    tr.querySelectorAll('input').forEach((inp) => {
-      inp.value = '0';
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const cells = tr.querySelectorAll('td');
-    const totalCell = cells[6];
-    if (totalCell) {
-      const targetSpan = totalCell.querySelector('span, strong, div') || totalCell;
-      targetSpan.textContent = '0 C';
-    }
-  });
-  _updateResultsGrandTotal(tbl);
-  showToast('All kills, rank prizes, and ranks reset to 0.', 'ok');
-}
 
 // ============================================================================
 // V35 PRO FEATURES:

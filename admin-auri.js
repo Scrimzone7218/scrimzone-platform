@@ -1084,10 +1084,20 @@ function _dispatchGeminiFunctionCall(fnCall) {
       detail: `Room ID: ${roomId} • Password: ${roomPass} • Visible to players: ${showPass ? 'YES' : 'NO'}`,
       spokenPrompt: `Set Room ID ${roomId} and password ${roomPass} for ${targetTour.title}? Say Confirm or Cancel.`,
       run: async () => {
-        const { error } = await sb
-          .from('tournaments')
-          .update({ room_id: roomId, room_password: roomPass, show_room_password: showPass })
-          .eq('id', targetTour.id);
+        let { error } = await sb.rpc('admin_set_tournament_room', {
+          p_tournament_id: targetTour.id,
+          p_room_id: roomId,
+          p_room_password: roomPass,
+          p_show_room_password: showPass,
+          p_notify_players: showPass,
+        });
+        if (error && /admin_set_tournament_room/i.test(error.message || '')) {
+          const retry = await sb
+            .from('tournaments')
+            .update({ room_id: roomId, room_password: roomPass, show_room_password: showPass })
+            .eq('id', targetTour.id);
+          error = retry.error;
+        }
         if (error) throw error;
         logActivity('tournament', `Voice AI updated room credentials for #${numId} (${targetTour.title})`, 'Tournaments');
         return `Room ID and password updated for ${targetTour.title}.`;
