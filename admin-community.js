@@ -40,19 +40,41 @@ function _getPostUser(p) {
   const prof = uid ? getProfileById(uid) : null;
   const displayName = (
     p.author_name ||
+    prof?.in_game_name ||
     prof?.full_name ||
     prof?.username ||
     (prof?.email ? prof.email.split('@')[0] : '') ||
     'Player'
   ).trim();
-  const handleRaw = (p.author_handle || displayName).replace(/^@/, '').replace(/\s+/g, '');
+  const handleRaw = (p.author_handle || displayName).replace(/^@/, '').replace(/[^a-zA-Z0-9_.-]/g, '') || 'Player';
+  const userAutoId = prof ? getAutoId(prof, state.profiles || []) : null;
   return {
     uid,
     prof,
+    userAutoId,
     displayName,
     handle: `@${handleRaw}`,
     avatarUrl: prof?.avatar_url || '',
   };
+}
+
+function _formatCommMentionsHtml(rawText, isAdminBanner = false) {
+  const safe = esc(rawText || '');
+  return safe.replace(/(^|[\s(])(@[A-Za-z0-9_.-]{2,32})/g, (_m, lead, mention) => {
+    const bg = isAdminBanner ? 'rgba(180,83,9,0.16)' : '#ede9fe';
+    const col = isAdminBanner ? '#92400e' : '#6d28d9';
+    return `${lead}<span style="background:${bg};color:${col};font-weight:800;padding:0.5px 5px;border-radius:5px;">${mention}</span>`;
+  });
+}
+
+function _tagUserInAdminAnnounce(handle) {
+  _closeCommContextMenu();
+  const inp = document.getElementById('commAnnounceInput');
+  if (!inp) return;
+  const cur = inp.value || '';
+  const sep = cur && !cur.endsWith(' ') ? ' ' : '';
+  inp.value = `${cur}${sep}${handle} `;
+  inp.focus();
 }
 
 function _getActiveChatBans() {
@@ -264,13 +286,14 @@ function _renderCommBubbleHtml(p, allPosts) {
   const text = _getPostText(p);
   const timeStr = _fmtCommTime(p.created_at);
   const isAdmin = _isAdminPost(p);
-  const editedTag = p.is_edited ? ` <span style="opacity:0.75;">(edited)</span>` : '';
+  const editedTag = p.is_edited
+    ? `<span style="background:#f1f5f9;color:#64748b;font-size:8.5px;font-weight:800;font-style:italic;padding:1px 5px;border-radius:4px;">edited</span>`
+    : '';
   const imgHtml = p.image_url
     ? `<img src="${esc(p.image_url)}" alt="Attachment" style="max-width:260px;max-height:160px;object-fit:cover;border-radius:9px;margin-top:6px;border:1px solid rgba(15,23,42,0.08);display:block;" />`
     : '';
 
   if (isAdmin) {
-    // Cream/Gold Full-Width Admin Announcement Strip (Matches Screenshot Top & Bottom Cream Bars)
     return `
       <div
         data-comm-msg-id="${p.id}"
@@ -284,12 +307,15 @@ function _renderCommBubbleHtml(p, allPosts) {
         "
       >
         <div style="min-width:0;flex:1;">
-          <div style="font-size:12.5px;font-weight:700;color:#713f12;line-height:1.45;word-break:break-word;">${esc(text)}</div>
+          <div style="font-size:12.5px;font-weight:700;color:#713f12;line-height:1.45;word-break:break-word;">${_formatCommMentionsHtml(text, true)}</div>
           ${imgHtml}
         </div>
         <div style="text-align:right;flex-shrink:0;">
           <div style="font-size:9.5px;font-weight:900;color:#b45309;letter-spacing:0.5px;">ADMIN</div>
-          <div style="font-size:9.5px;color:#a16207;font-weight:600;margin-top:1px;">${timeStr} • #${autoId}${editedTag}</div>
+          <div style="font-size:9.5px;color:#a16207;font-weight:600;margin-top:1px;display:flex;align-items:center;gap:5px;justify-content:flex-end;">
+            <span>${timeStr} • Msg #${autoId}</span>
+            ${p.is_edited ? `<span style="background:rgba(180,83,9,0.14);color:#92400e;font-size:8.5px;font-weight:800;font-style:italic;padding:1px 5px;border-radius:4px;">edited</span>` : ''}
+          </div>
         </div>
       </div>`;
   }
@@ -297,36 +323,61 @@ function _renderCommBubbleHtml(p, allPosts) {
   const u = _getPostUser(p);
   const activeBans = _getActiveChatBans();
   const isChatBanned = u.uid && activeBans.some((b) => b.user_id === u.uid);
+  const userIdLabel = u.userAutoId ? `ID #${u.userAutoId}` : (u.uid ? `ID #${String(u.uid).slice(0, 6).toUpperCase()}` : '');
 
-  const avatarEl = u.avatarUrl
+  const avatarInner = u.avatarUrl
     ? `<img src="${esc(u.avatarUrl)}" alt="${esc(u.displayName)}" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid #fff;box-shadow:0 2px 6px rgba(124,58,237,0.2);" />`
     : `<div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 7px rgba(124,58,237,0.28);">${SZ_SVG.userSingle}</div>`;
 
+  const avatarEl = u.uid
+    ? `<button type="button" onclick="event.stopPropagation(); jumpToUserProfile('${u.uid}','tournaments')" title="Open ${esc(u.displayName)}'s Profile (${esc(userIdLabel)})" style="border:none;background:none;padding:0;cursor:pointer;flex-shrink:0;">${avatarInner}</button>`
+    : avatarInner;
+
+  const replyQuoteHtml = (p.reply_to_preview || p.reply_to_name)
+    ? `<div style="background:#f8f7ff;border-left:3px solid #7c3aed;border-radius:6px;padding:4px 8px;margin-bottom:5px;font-size:10.5px;color:#64748b;line-height:1.35;">
+         <span style="font-weight:800;color:#6d28d9;">↩ ${esc(p.reply_to_name || 'Message')}</span>
+         ${p.reply_to_preview ? `<div style="color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px;">${esc(p.reply_to_preview)}</div>` : ''}
+       </div>`
+    : '';
+
   return `
-    <div style="display:flex;align-items:flex-end;gap:10px;max-width:78%;">
+    <div style="display:flex;align-items:flex-end;gap:10px;max-width:82%;">
       ${avatarEl}
       <div
         data-comm-msg-id="${p.id}"
         onclick="openCommMsgMenu(event, '${p.id}')"
-        title="Click to Moderate (Edit / Delete / Ban)"
+        title="Click to Moderate (Manage User / Edit / Delete / Ban)"
         style="
           background:#ffffff;border:1px solid #ece8fb;border-radius:14px;border-bottom-left-radius:4px;
-          padding:8px 13px;cursor:pointer;min-width:130px;
+          padding:8px 13px;cursor:pointer;min-width:160px;
           box-shadow:0 2px 8px rgba(109,40,217,0.06);transition:border-color 0.14s, box-shadow 0.14s;
         "
         onmouseover="this.style.borderColor='#c4b5fd'"
         onmouseout="this.style.borderColor='#ece8fb'"
       >
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
-          <span style="font-size:11px;font-weight:800;color:#4c1d95;">${esc(u.displayName)}</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+          ${u.uid
+            ? `<button type="button" onclick="event.stopPropagation(); jumpToUserProfile('${u.uid}','tournaments')" title="Open User Profile" style="border:none;background:none;padding:0;cursor:pointer;font-size:11.5px;font-weight:800;color:#4c1d95;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${esc(u.displayName)}</button>`
+            : `<span style="font-size:11.5px;font-weight:800;color:#4c1d95;">${esc(u.displayName)}</span>`
+          }
           <span style="font-size:10px;font-weight:600;color:#94a3b8;">${esc(u.handle)}</span>
+          ${u.uid && userIdLabel ? `
+            <button
+              type="button"
+              onclick="event.stopPropagation(); jumpToUserProfile('${u.uid}','tournaments')"
+              title="Click to manage ${esc(u.displayName)} in Players & Wallets"
+              style="border:1px solid #ddd6fe;background:#f5f3ff;color:#6d28d9;font-size:9px;font-weight:900;padding:1.5px 6px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:3px;"
+              onmouseover="this.style.background='#7c3aed';this.style.color='#fff'"
+              onmouseout="this.style.background='#f5f3ff';this.style.color='#6d28d9'"
+            >${esc(userIdLabel)} ↗</button>` : ''}
           ${isChatBanned ? `<span style="background:#fee2e2;color:#dc2626;font-size:8.5px;font-weight:800;padding:1px 5px;border-radius:4px;">MUTED</span>` : ''}
         </div>
-        <div style="font-size:12.5px;font-weight:600;color:#1e1b4b;line-height:1.4;white-space:pre-wrap;word-break:break-word;">${esc(text)}</div>
+        ${replyQuoteHtml}
+        <div style="font-size:12.5px;font-weight:600;color:#1e1b4b;line-height:1.45;white-space:pre-wrap;word-break:break-word;">${_formatCommMentionsHtml(text, false)}</div>
         ${imgHtml}
-        <div style="font-size:9.5px;color:#94a3b8;font-weight:600;margin-top:4px;display:flex;align-items:center;gap:6px;">
+        <div style="font-size:9.5px;color:#94a3b8;font-weight:600;margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <span>${timeStr}</span>
-          <span>#${autoId}</span>
+          <span>Msg #${autoId}</span>
           ${editedTag}
         </div>
       </div>
@@ -364,7 +415,18 @@ function openCommMsgMenu(evt, postId) {
     color:#1e1b4b;cursor:pointer;text-align:left;transition:background 0.12s;
   `;
 
+  const uIdTag = u.userAutoId ? `ID #${u.userAutoId}` : 'Profile';
   menu.innerHTML = `
+    ${!isAdmin && u.uid ? `
+      <button type="button" style="${itemStyle}" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'" onclick="_closeCommContextMenu(); jumpToUserProfile('${u.uid}','tournaments')">
+        <span style="color:#6d28d9;display:inline-flex;">${SZ_SVG.userSingle}</span>
+        <span>Manage User (${esc(uIdTag)}) ↗</span>
+      </button>
+      <button type="button" style="${itemStyle}" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'" onclick="_tagUserInAdminAnnounce('${escJs(u.handle)}')">
+        <span style="color:#6d28d9;display:inline-flex;">${SZ_SVG.send}</span>
+        <span>Tag ${esc(u.handle)}</span>
+      </button>
+      <div style="height:1px;background:#f1f5f9;margin:3px 6px;"></div>` : ''}
     <button type="button" style="${itemStyle}" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'" onclick="openEditCommMsgModal('${postId}')">
       <span style="color:#6d28d9;display:inline-flex;">${SZ_SVG.editBox}</span>
       <span>Edit Message</span>
@@ -710,7 +772,7 @@ function openCommunitySettingsModal(tab = 'settings') {
         <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
           <div>
             <div style="font-size:12px;font-weight:800;color:#1e1b4b;">AI Auto-Moderation (AI ON)</div>
-            <div style="font-size:10.5px;color:#64748b;">Auto-block abusive words &amp; spam messages</div>
+            <div style="font-size:10.5px;color:#64748b;">Instant server filter: blocks banned words, spaced bypasses, duplicate spam &amp; links (Free Tier safe)</div>
           </div>
           <input type="checkbox" id="csAiOn" ${cfg.ai_moderation_enabled !== false ? 'checked' : ''} style="width:18px;height:18px;accent-color:#7c3aed;cursor:pointer;" />
         </div>
