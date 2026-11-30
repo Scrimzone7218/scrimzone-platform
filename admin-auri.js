@@ -1,13 +1,9 @@
 // ============================================================================
 // SCRIMZONE ADMIN MODULE — AI VOICE ASSISTANT (GEMINI FUNCTION CALLING +
-// HANDS-FREE VOICE CONFIRMATION ENGINE)
+// HANDS-FREE VOICE CONFIRMATION ENGINE) — v4.6 SCHEMA-SYNCED
 // True Full Control:
-//  - Understands natural voice in English, Marathi, or Hinglish (e.g.
-//    "Create a BGMI Solo tournament tonight at 9 PM with 20 rupees entry and 500 prize",
-//    "Send notification match room ID is updated", "Update room ID 12345 password 999 for match 1",
-//    "Approve deposit 2", "Reject withdrawal 1", "Add 100 bonus coins to Rahul",
-//    "Turn on maintenance mode", "Cancel tournament 2", "Ban user xyz")
-//  - Uses Gemini Native Function Calling (tools) so ANY phrasing works!
+//  - Understands natural voice in English, Marathi, or Hinglish
+//  - Uses Gemini Native Function Calling (tools)
 //  - Every write/create/edit/delete action opens a visual Confirmation Popup,
 //    asks aloud, and listens hands-free for "Confirm" / "Yes" / "Ho" or "Cancel".
 // ============================================================================
@@ -474,6 +470,7 @@ function _auriSpeakText(text, voicePref = 'Charon', rate = 1.0, onDoneCallback =
     utter.onerror = () => {
       _auriSpeaking = false;
       _updateAuriPillUi();
+      _renderAuriFloatingHud();
       if (typeof onDoneCallback === 'function') onDoneCallback();
     };
     window.speechSynthesis.speak(utter);
@@ -551,11 +548,19 @@ function _buildAuriScopedSnapshot() {
     current_date_iso: new Date().toISOString(),
     current_open_tab: state.activePage,
     access_scope: access,
-    available_game_modes: (state.gameModes || []).map((m) => ({
-      id: m.id,
-      title: m.title || m.name,
-      game: m.game_title || '',
+    available_games: (state.gameCards || []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      game_type: c.game_type,
     })),
+    available_game_modes: (state.gameModes || []).map((m) => {
+      const card = (state.gameCards || []).find((c) => c.id === m.game_card_id);
+      return {
+        id: m.id,
+        name: m.name,
+        game: card?.name || card?.game_type || '',
+      };
+    }),
     kpis: {
       total_registered_users: (state.profiles || []).length,
       banned_users: (state.profiles || []).filter((p) => p.is_banned).length,
@@ -598,12 +603,13 @@ function _buildAuriScopedSnapshot() {
       num: getAutoId(t, state.tournaments),
       title: t.title,
       status: t.status,
+      mode: t.mode,
       entry_fee: t.entry_fee,
       prize_pool: t.prize_pool,
-      slots: `${t.joined_count || 0}/${t.max_slots || 0}`,
+      slots: `${t.filled_slots || 0}/${t.total_slots || 0}`,
     }));
     summary.open_tickets = openTickets.slice(0, 5).map((t) => ({
-      num: t.display_id || '',
+      num: getAutoId(t, state.supportTickets),
       subject: t.subject,
       status: t.status,
     }));
@@ -679,6 +685,7 @@ const AURI_GEMINI_TOOLS = [
             tournament_title: { type: 'STRING', description: 'Partial title if number not given' },
             room_id: { type: 'STRING', description: 'Custom Room ID' },
             room_password: { type: 'STRING', description: 'Custom Room Password' },
+            show_room_password: { type: 'BOOLEAN', description: 'Make password visible to joined players immediately (default true)' },
           },
           required: ['room_id', 'room_password'],
         },
@@ -703,7 +710,7 @@ const AURI_GEMINI_TOOLS = [
           properties: {
             title: { type: 'STRING', description: 'Notification headline' },
             message: { type: 'STRING', description: 'Notification body message' },
-            type: { type: 'STRING', enum: ['general', 'tournament', 'wallet', 'offer'] },
+            type: { type: 'STRING', enum: ['info', 'match', 'wallet', 'promo'] },
           },
           required: ['title', 'message'],
         },
@@ -979,45 +986,64 @@ function _dispatchGeminiFunctionCall(fnCall) {
     return true;
   }
 
-  // 1. CREATE TOURNAMENT
+  // 1. CREATE TOURNAMENT (Synced with exact DB schema)
   if (name === 'create_tournament') {
     const title = (args.title || 'ScrimZone Custom Match').trim();
     const modeQuery = (args.game_mode_name || title).toLowerCase();
+
+    const matchedCard =
+      (state.gameCards || []).find((c) =>
+        `${c.name || ''} ${c.game_type || ''} ${c.slug || ''}`.toLowerCase().includes(modeQuery) ||
+        modeQuery.includes(String(c.game_type || '').toLowerCase()) ||
+        modeQuery.includes(String(c.name || '').toLowerCase())
+      ) || (state.gameCards || [])[0] || null;
+
     const matchedMode =
       (state.gameModes || []).find((m) =>
-        `${m.title || ''} ${m.name || ''} ${m.game_title || ''}`.toLowerCase().includes(modeQuery)
-      ) || (state.gameModes || [])[0];
+        (!matchedCard || !m.game_card_id || m.game_card_id === matchedCard.id) &&
+        `${m.name || ''}`.toLowerCase().includes(modeQuery)
+      ) ||
+      (state.gameModes || []).find((m) => matchedCard && m.game_card_id === matchedCard.id) ||
+      (state.gameModes || [])[0] || null;
 
-    const entryFee = Math.max(0, Number(args.entry_fee ?? 0));
-    const prizePool = Math.max(0, Number(args.prize_pool ?? 0));
-    const perKill = Math.max(0, Number(args.per_kill ?? 0));
-    const maxSlots = Math.max(2, Number(args.max_slots ?? 48));
-    const matchType = ['Solo', 'Duo', 'Squad'].includes(args.match_type) ? args.match_type : 'Solo';
+    const entryFee = Math.max(0, Math.round(Number(args.entry_fee ?? 0)));
+    const prizePool = Math.max(0, Math.round(Number(args.prize_pool ?? 0)));
+    const perKill = Math.max(0, Math.round(Number(args.per_kill ?? 0)));
+    const totalSlots = Math.max(0, Math.round(Number(args.max_slots ?? 48)));
+    const rawType = String(args.match_type || 'SOLO').toUpperCase();
+    const modType = ['SOLO', 'DUO', 'SQUAD'].includes(rawType) ? rawType : 'SOLO';
     const mapName = (args.map_name || 'Erangel').trim();
     const todayIso = new Date().toISOString().slice(0, 10);
     const matchDate = args.match_date || todayIso;
     const matchTime = args.match_time || '21:00';
+    const matchTimeLabel = `${fmtFullDate(matchDate)}, ${fmtTime12(matchTime)}`;
+    const gameType = matchedCard?.game_type || (/free\s*fire|\bff\b/i.test(modeQuery) ? 'FREE FIRE' : 'BGMI');
 
     navigate('tournaments');
     _triggerAuriVoiceConfirmation({
       badge: 'CREATE NEW TOURNAMENT',
-      title: `${title} (${matchType})`,
-      detail: `Mode: ${matchedMode?.title || matchedMode?.name || 'Default'} • Entry: ₹${entryFee} • Prize: ₹${prizePool} • Slots: ${maxSlots} • ${matchDate} at ${matchTime}`,
-      spokenPrompt: `Create tournament ${title}, ${matchType}, entry fee ${entryFee} rupees, prize pool ${prizePool} rupees, ${maxSlots} slots? Say Confirm or Cancel.`,
+      title: `${title} (${modType})`,
+      detail: `Game: ${matchedCard?.name || gameType} • Mode: ${matchedMode?.name || 'Default'} • Map: ${mapName} • Entry: ₹${entryFee} • Prize: ₹${prizePool} • Slots: ${totalSlots === 0 ? 'Unlimited' : totalSlots} • ${matchTimeLabel}`,
+      spokenPrompt: `Create tournament ${title}, ${modType}, entry fee ${entryFee} rupees, prize pool ${prizePool} rupees, ${totalSlots} slots? Say Confirm or Cancel.`,
       run: async () => {
         const insertPayload = {
           title,
+          game_card_id: matchedCard?.id || null,
           game_mode_id: matchedMode?.id || null,
-          match_type: matchType,
-          map_name: mapName,
+          game_type: gameType,
+          mode: modType,
+          map: mapName,
+          perspective: 'TPP',
           entry_fee: entryFee,
           prize_pool: prizePool,
           per_kill: perKill,
-          max_slots: maxSlots,
-          joined_count: 0,
+          total_slots: totalSlots,
+          filled_slots: 0,
           match_date: matchDate,
           match_time: matchTime,
-          status: 'upcoming',
+          match_time_label: matchTimeLabel,
+          status: 'Upcoming',
+          created_by: state.profile?.id || state.session?.user?.id || null,
         };
         const { error } = await sb.from('tournaments').insert(insertPayload);
         if (error) throw error;
@@ -1049,17 +1075,18 @@ function _dispatchGeminiFunctionCall(fnCall) {
     const numId = getAutoId(targetTour, state.tournaments);
     const roomId = String(args.room_id || '').trim();
     const roomPass = String(args.room_password || '').trim();
+    const showPass = args.show_room_password !== false;
 
     navigate('tournaments');
     _triggerAuriVoiceConfirmation({
       badge: 'PUBLISH ROOM ID & PASSWORD',
       title: `Update Room for #${numId} — ${targetTour.title}`,
-      detail: `Room ID: ${roomId} • Password: ${roomPass}`,
+      detail: `Room ID: ${roomId} • Password: ${roomPass} • Visible to players: ${showPass ? 'YES' : 'NO'}`,
       spokenPrompt: `Set Room ID ${roomId} and password ${roomPass} for ${targetTour.title}? Say Confirm or Cancel.`,
       run: async () => {
         const { error } = await sb
           .from('tournaments')
-          .update({ room_id: roomId, room_password: roomPass })
+          .update({ room_id: roomId, room_password: roomPass, show_room_password: showPass })
           .eq('id', targetTour.id);
         if (error) throw error;
         logActivity('tournament', `Voice AI updated room credentials for #${numId} (${targetTour.title})`, 'Tournaments');
@@ -1069,7 +1096,7 @@ function _dispatchGeminiFunctionCall(fnCall) {
     return true;
   }
 
-  // 3. CANCEL TOURNAMENT
+  // 3. CANCEL TOURNAMENT (Full Auto-Refund of all joined entries)
   if (name === 'cancel_tournament') {
     const activeTours = (state.tournaments || []).filter((t) => ['upcoming', 'live', 'ongoing'].includes(String(t.status || '').toLowerCase()));
     let targetTour = null;
@@ -1087,20 +1114,30 @@ function _dispatchGeminiFunctionCall(fnCall) {
     }
 
     const numId = getAutoId(targetTour, state.tournaments);
+    const joinedEntries = (state.entries || []).filter((e) => e.tournament_id === targetTour.id);
+    const refundItems = joinedEntries.map((e) => ({
+      entry_id: e.id,
+      user_id: e.user_id,
+      amount: Number(e.entry_fee_paid) || 0,
+    }));
+    const totalRefundAmt = refundItems.reduce((sum, x) => sum + x.amount, 0);
+
     navigate('tournaments');
     _triggerAuriVoiceConfirmation({
       badge: 'CANCEL TOURNAMENT & AUTO-REFUND',
       title: `Cancel #${numId} — ${targetTour.title}`,
-      detail: `Joined players (${targetTour.joined_count || 0}) will be refunded automatically.`,
-      spokenPrompt: `Cancel tournament ${targetTour.title} and refund all joined players? Say Confirm or Cancel.`,
+      detail: `Joined slots: ${joinedEntries.length} • Full Refund: ₹${totalRefundAmt} credited to players' Deposited Coins (permanently locked).`,
+      spokenPrompt: `Cancel tournament ${targetTour.title} and refund ${totalRefundAmt} rupees to ${joinedEntries.length} joined slots? Say Confirm or Cancel.`,
       run: async () => {
-        const { error } = await sb.rpc('cancel_tournament_custom', {
+        const { data, error } = await sb.rpc('cancel_tournament_custom', {
           p_tournament_id: targetTour.id,
+          p_refund_mode: totalRefundAmt > 0 ? 'full' : 'none',
           p_reason: args.reason || 'Cancelled via Voice Assistant',
+          p_refund_items: refundItems,
         });
         if (error) throw error;
-        logActivity('tournament', `Voice AI cancelled tournament #${numId} (${targetTour.title})`, 'Tournaments');
-        return `Tournament ${targetTour.title} cancelled and entry fees refunded.`;
+        logActivity('tournament', `Voice AI cancelled tournament #${numId} (${targetTour.title}, refunded ₹${data?.total_refunded || 0})`, 'Tournaments');
+        return `Tournament ${targetTour.title} cancelled and ₹${data?.total_refunded || 0} refunded.`;
       },
     });
     return true;
@@ -1110,7 +1147,8 @@ function _dispatchGeminiFunctionCall(fnCall) {
   if (name === 'send_notification') {
     const title = String(args.title || 'ScrimZone Alert').trim();
     const message = String(args.message || '').trim();
-    const nType = args.type || 'general';
+    const typeMap = { general: 'info', tournament: 'match', offer: 'promo', info: 'info', match: 'match', wallet: 'wallet', promo: 'promo' };
+    const nType = typeMap[String(args.type || 'info').toLowerCase()] || 'info';
 
     navigate('notifications');
     _triggerAuriVoiceConfirmation({
@@ -1123,7 +1161,7 @@ function _dispatchGeminiFunctionCall(fnCall) {
           title,
           message,
           type: nType,
-          created_by: state.session?.user?.id || null,
+          created_by: state.profile?.id || state.session?.user?.id || null,
         });
         if (error) throw error;
         logActivity('notification', `Voice AI sent notification: ${title}`, 'Notifications');
@@ -1149,12 +1187,13 @@ function _dispatchGeminiFunctionCall(fnCall) {
     const prof = getProfileById(targetDep.user_id);
     const uname = prof?.full_name || prof?.email || 'Player';
     const numId = getAutoId(targetDep, state.deposits);
+    const utrVal = targetDep.utr_number || targetDep.utr || '—';
 
     navigate('deposits');
     _triggerAuriVoiceConfirmation({
       badge: isApprove ? 'APPROVE DEPOSIT REQUEST' : 'REJECT DEPOSIT REQUEST',
       title: `${isApprove ? 'Approve' : 'Reject'} Deposit #${numId} — ₹${targetDep.amount}`,
-      detail: `Player: ${uname} • UTR: ${targetDep.utr || '—'}`,
+      detail: `Player: ${uname} • UTR: ${utrVal}`,
       spokenPrompt: `${isApprove ? 'Approve' : 'Reject'} deposit number ${numId} of ${targetDep.amount} rupees for ${uname}? Say Confirm or Cancel.`,
       run: async () => {
         const { error } = await sb.rpc('admin_review_deposit_v2', {
@@ -1208,11 +1247,12 @@ function _dispatchGeminiFunctionCall(fnCall) {
     return true;
   }
 
-  // 7. ADJUST USER WALLET
+  // 7. ADJUST USER WALLET (Via Atomic RPC with Ledger Entry)
   if (name === 'adjust_user_wallet') {
     const q = String(args.user_query || '').toLowerCase().trim();
     const targetUser = (state.profiles || []).find((p) =>
       (p.full_name || '').toLowerCase().includes(q) ||
+      (p.in_game_name || '').toLowerCase().includes(q) ||
       (p.username || '').toLowerCase().includes(q) ||
       (p.email || '').toLowerCase().includes(q)
     );
@@ -1221,36 +1261,47 @@ function _dispatchGeminiFunctionCall(fnCall) {
       return true;
     }
 
-    const amt = Number(args.amount) || 0;
+    const amt = Math.round(Number(args.amount) || 0);
+    if (amt === 0) {
+      _auriSpeakText('Please specify a non-zero coin amount.', voiceName, voiceSpeed);
+      return true;
+    }
     const wType = args.wallet_type || 'bonus_coins';
+    const fieldMap = { deposited_coins: 'wallet', bonus_coins: 'bonus', winning_coins: 'winnings' };
+    const rpcField = fieldMap[wType] || 'bonus';
+    const rpcAction = amt >= 0 ? 'add' : 'subtract';
+    const absAmt = Math.abs(amt);
+    const reason = (args.reason || 'Voice AI adjustment').trim();
     const uname = targetUser.full_name || targetUser.email || 'Player';
 
     navigate('users');
     _triggerAuriVoiceConfirmation({
       badge: amt >= 0 ? 'CREDIT PLAYER COINS' : 'DEDUCT PLAYER COINS',
-      title: `${amt >= 0 ? 'Add' : 'Deduct'} ₹${Math.abs(amt)} (${wType.replace('_', ' ')})`,
-      detail: `Player: ${uname} • Reason: ${args.reason || 'Voice AI adjustment'}`,
-      spokenPrompt: `${amt >= 0 ? 'Add' : 'Deduct'} ${Math.abs(amt)} rupees in ${wType.replace('_', ' ')} for ${uname}? Say Confirm or Cancel.`,
+      title: `${amt >= 0 ? 'Add' : 'Deduct'} ₹${absAmt} (${rpcField.toUpperCase()})`,
+      detail: `Player: ${uname} • Reason: ${reason}`,
+      spokenPrompt: `${amt >= 0 ? 'Add' : 'Deduct'} ${absAmt} rupees in ${rpcField} wallet for ${uname}? Say Confirm or Cancel.`,
       run: async () => {
-        const curVal = Number(targetUser[wType]) || 0;
-        const nextVal = Math.max(0, curVal + amt);
-        const { error } = await sb
-          .from('profiles')
-          .update({ [wType]: nextVal })
-          .eq('id', targetUser.id);
+        const { error } = await sb.rpc('admin_adjust_user_wallet', {
+          p_user_id: targetUser.id,
+          p_field: rpcField,
+          p_action: rpcAction,
+          p_amount: absAmt,
+          p_reason: reason,
+        });
         if (error) throw error;
-        logActivity('wallet', `Voice AI adjusted ${wType} by ₹${amt} for ${uname}`, 'Users');
-        return `Updated ${uname}'s wallet by ${amt} rupees.`;
+        logActivity('wallet', `Voice AI adjusted ${rpcField} by ${amt >= 0 ? '+' : '-'}₹${absAmt} for ${uname}`, 'Users');
+        return `Updated ${uname}'s ${rpcField} balance by ${amt >= 0 ? 'plus' : 'minus'} ${absAmt} rupees.`;
       },
     });
     return true;
   }
 
-  // 8. BAN / UNBAN USER
+  // 8. BAN / UNBAN USER (Exact RPC params: p_is_banned, p_ban_reason)
   if (name === 'set_user_ban') {
     const q = String(args.user_query || '').toLowerCase().trim();
     const targetUser = (state.profiles || []).find((p) =>
       (p.full_name || '').toLowerCase().includes(q) ||
+      (p.in_game_name || '').toLowerCase().includes(q) ||
       (p.username || '').toLowerCase().includes(q) ||
       (p.email || '').toLowerCase().includes(q)
     );
@@ -1261,18 +1312,19 @@ function _dispatchGeminiFunctionCall(fnCall) {
 
     const shouldBan = Boolean(args.ban);
     const uname = targetUser.full_name || targetUser.email || 'Player';
+    const banReason = args.reason || (shouldBan ? 'Banned via Voice AI' : '');
 
     navigate('users');
     _triggerAuriVoiceConfirmation({
       badge: shouldBan ? 'BAN PLAYER ACCOUNT' : 'UNBAN PLAYER ACCOUNT',
       title: `${shouldBan ? 'Ban' : 'Unban'} — ${uname}`,
-      detail: `Email: ${targetUser.email || '—'}`,
+      detail: `Email: ${targetUser.email || '—'}${shouldBan ? ` • Reason: ${banReason}` : ''}`,
       spokenPrompt: `${shouldBan ? 'Ban' : 'Unban'} player ${uname}? Say Confirm or Cancel.`,
       run: async () => {
         const { error } = await sb.rpc('admin_set_user_ban', {
           p_user_id: targetUser.id,
-          p_ban: shouldBan,
-          p_reason: args.reason || (shouldBan ? 'Banned via Voice AI' : 'Unbanned via Voice AI'),
+          p_is_banned: shouldBan,
+          p_ban_reason: banReason,
         });
         if (error) throw error;
         logActivity('user', `Voice AI ${shouldBan ? 'banned' : 'unbanned'} ${uname}`, 'Users');
@@ -1483,7 +1535,6 @@ function _startContinuousMicLoop() {
     _auriLiveTranscript = (_auriTranscriptBuffer + ' ' + interimChunk).trim();
     _renderAuriFloatingHud();
 
-    // Smart 1.3s silence debounce: lets you pause mid-sentence without cutting off!
     clearTimeout(_auriSilenceTimer);
     if (_auriLiveTranscript.length > 0) {
       _auriSilenceTimer = setTimeout(() => {
@@ -1505,7 +1556,6 @@ function _startContinuousMicLoop() {
       stopAuriVoiceSession();
       return;
     }
-    // For 'no-speech' or 'network', keep session alive and gently restart
     _auriListening = false;
     _updateAuriPillUi();
     _renderAuriFloatingHud();
@@ -1515,7 +1565,6 @@ function _startContinuousMicLoop() {
     _auriListening = false;
     _updateAuriPillUi();
     _renderAuriFloatingHud();
-    // Auto-restart mic if session is still active and not busy speaking/thinking
     if (_auriSessionActive && !_auriAwaitingConfirm && !_auriThinking && !_auriSpeaking) {
       setTimeout(() => _startContinuousMicLoop(), 250);
     }
@@ -1601,7 +1650,6 @@ async function _callGeminiWithFallback(apiKey, preferredModel, payload) {
       const data = await res.json();
       if (!res.ok || data.error) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
-        // If thinkingConfig isn't supported on this model, retry once cleanly without it
         if (/thinkingConfig|thinking_budget|thinkingBudget/i.test(msg) && payload.generationConfig?.thinkingConfig) {
           const retryPayload = JSON.parse(JSON.stringify(payload));
           delete retryPayload.generationConfig.thinkingConfig;
@@ -1691,7 +1739,6 @@ async function _handleAuriSpokenInput(userQuestion) {
   const voiceName = s.auri_voice || 'Charon';
   const voiceSpeed = s.auri_voice_speed || 1.0;
 
-  // 0ms fast-path for instant stop or pure tab switch
   if (_tryInstantLocalCommand(userQuestion, voiceName, voiceSpeed)) return;
 
   _auriThinking = true;
@@ -1706,7 +1753,6 @@ async function _handleAuriSpokenInput(userQuestion) {
     `When asked to open a page, search/filter transactions, create/cancel a tournament, update room ID/password, send a notification, approve/reject deposits or withdrawals, adjust wallet coins, ban/unban a user, or toggle maintenance mode, ALWAYS call the matching tool function immediately.\n\n` +
     `LIVE SNAPSHOT:\n${JSON.stringify(snapshot)}`;
 
-  // Keep rolling 8-turn conversation memory so follow-ups work naturally
   _auriHistory.push({ role: 'user', parts: [{ text: userQuestion }] });
   if (_auriHistory.length > 10) _auriHistory = _auriHistory.slice(-10);
 
@@ -1742,7 +1788,6 @@ async function _handleAuriSpokenInput(userQuestion) {
     _updateAuriPillUi();
     _renderAuriFloatingHud();
 
-    // Speak reply, then automatically resume listening for the next conversational turn!
     _auriSpeakText(reply, voiceName, voiceSpeed, () => {
       if (_auriSessionActive && !_auriAwaitingConfirm) {
         _startContinuousMicLoop();
