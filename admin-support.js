@@ -143,10 +143,13 @@ function _getFilteredTickets() {
     const prio = _normSupPriority(t.priority, cat);
 
     if (stF === 'active' && !['open', 'in_progress', 'waiting_user'].includes(st)) return false;
-    else if (stF !== 'active' && stF !== 'all' && st !== stF) return false;
+    else if (stF === 'working' && !['in_progress', 'waiting_user'].includes(st)) return false;
+    else if (stF === 'resolved' && !['resolved', 'closed'].includes(st)) return false;
+    else if (!['active', 'working', 'resolved', 'all'].includes(stF) && st !== stF) return false;
 
     if (catF !== 'all' && cat !== catF) return false;
-    if (prioF !== 'all' && prio !== prioF) return false;
+    if (prioF === 'high_urgent' && !['high', 'urgent'].includes(prio)) return false;
+    else if (prioF !== 'all' && prioF !== 'high_urgent' && prio !== prioF) return false;
 
     if (q) {
       const prof = getProfileById(t.user_id);
@@ -237,7 +240,7 @@ function renderSupportPage(el) {
         </div>
       </div>
 
-      <div class="kpi-card kpi-card-row" style="cursor:pointer;background:linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%);border-color:#ddd6fe;" onclick="setSupQuickFilter('in_progress','all')">
+      <div class="kpi-card kpi-card-row" style="cursor:pointer;background:linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%);border-color:#ddd6fe;" onclick="setSupQuickFilter('working','all')">
         <div class="kpi-ico" style="background:#7c3aed;color:#fff;">${SZ_SVG.chatBubble}</div>
         <div>
           <div class="kpi-value" style="margin-top:0;">${inProgCount}</div>
@@ -245,7 +248,7 @@ function renderSupportPage(el) {
         </div>
       </div>
 
-      <div class="kpi-card kpi-card-row" style="cursor:pointer;background:linear-gradient(135deg,#fff1f2 0%,#fee2e2 100%);border-color:#fecaca;" onclick="setSupQuickFilter('active','high')">
+      <div class="kpi-card kpi-card-row" style="cursor:pointer;background:linear-gradient(135deg,#fff1f2 0%,#fee2e2 100%);border-color:#fecaca;" onclick="setSupQuickFilter('active','high_urgent')">
         <div class="kpi-ico" style="background:#ef4444;color:#fff;">${SZ_SVG.alertTri}</div>
         <div>
           <div class="kpi-value" style="margin-top:0;">${urgentHighCount}</div>
@@ -318,6 +321,7 @@ function renderSupportPage(el) {
             </select>
             <select class="select-field" style="padding:5px 7px;font-size:11px;" onchange="state.supportPrioFilter=this.value;renderPage()">
               <option value="all" ${state.supportPrioFilter === 'all' ? 'selected' : ''}>All Priorities</option>
+              <option value="high_urgent" ${state.supportPrioFilter === 'high_urgent' ? 'selected' : ''}>HIGH / URGENT</option>
               ${Object.entries(SUP_PRIORITIES).map(([k, v]) => `<option value="${k}" ${state.supportPrioFilter === k ? 'selected' : ''}>${v.label}</option>`).join('')}
             </select>
           </div>
@@ -566,7 +570,7 @@ function _renderSupMessagesHtml(ticket) {
     const senderProf = m.sender_id ? getProfileById(m.sender_id) : null;
     const senderName = senderProf ? (senderProf.full_name || senderProf.email) : (isStaff ? 'Support Team' : 'Player');
     const imgHtml = m.image_url
-      ? `<img src="${esc(m.image_url)}" alt="Proof" onclick="openSupImageZoom('${esc(m.image_url)}')" style="max-width:240px;max-height:150px;object-fit:cover;border-radius:8px;margin-top:6px;border:1px solid rgba(15,23,42,0.12);cursor:zoom-in;display:block;" />`
+      ? `<img src="${esc(m.image_url)}" alt="Proof" onclick="openSupImageZoom('${escJs(m.image_url)}')" style="max-width:240px;max-height:150px;object-fit:cover;border-radius:8px;margin-top:6px;border:1px solid rgba(15,23,42,0.12);cursor:zoom-in;display:block;" />`
       : '';
 
     if (isInternal) {
@@ -626,12 +630,13 @@ function _renderSupRightContextHtml(ticket) {
   if (lType === 'deposit' && ticket.linked_id) {
     const dep = (state.deposits || []).find((d) => d.id === ticket.linked_id);
     if (dep) {
+      const depUtr = String(dep.utr || dep.utr_number || '').trim();
       linkedHtml = `
         <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:9px 11px;">
           <div style="font-size:9px;font-weight:900;color:#2563eb;letter-spacing:0.4px;">LINKED DEPOSIT</div>
           <div style="font-size:13px;font-weight:900;color:#1e1b4b;margin-top:2px;">₹${Number(dep.amount) || 0} • ${esc(String(dep.status || 'pending').toUpperCase())}</div>
-          ${dep.utr ? `<div style="font-size:10.5px;color:#475569;font-family:monospace;margin-top:2px;">UTR: ${esc(dep.utr)}</div>` : ''}
-          <button type="button" class="act-pill act-enable" style="margin-top:6px;width:100%;justify-content:center;" onclick="state.depositSearch='${esc(dep.utr || u.email || '')}';navigate('deposits')">Open in Deposits →</button>
+          ${depUtr ? `<div style="font-size:10.5px;color:#475569;font-family:monospace;margin-top:2px;">UTR: ${esc(depUtr)}</div>` : ''}
+          <button type="button" class="act-pill act-enable" style="margin-top:6px;width:100%;justify-content:center;" onclick="state.depositSearch='${escJs(depUtr || u.email || '')}';navigate('deposits')">Open in Deposits →</button>
         </div>`;
     }
   } else if (lType === 'withdrawal' && ticket.linked_id) {
@@ -724,7 +729,7 @@ function _renderSupRightContextHtml(ticket) {
               <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-radius:8px;background:#f8fafc;border:1px solid #eef0f6;margin-bottom:5px;font-size:11px;">
                 <div>
                   <strong style="color:#1e1b4b;">₹${Number(d.amount) || 0}</strong>
-                  ${d.utr ? `<div style="font-size:9.5px;color:#64748b;font-family:monospace;">#${esc(d.utr)}</div>` : ''}
+                  ${(d.utr || d.utr_number) ? `<div style="font-size:9.5px;color:#64748b;font-family:monospace;">#${esc(d.utr || d.utr_number)}</div>` : ''}
                 </div>
                 <span class="kpi-badge ${['approved','completed'].includes(String(d.status).toLowerCase()) ? 'b-green' : String(d.status).toLowerCase() === 'rejected' ? 'b-red' : 'b-amber'}">${esc(d.status || 'pending')}</span>
               </div>`).join('')
@@ -836,6 +841,7 @@ function openSupImageZoom(url) {
 }
 
 async function sendSupportReply(ticketId, resolveAfter = false) {
+  if (!can('support_manage')) return showToast('Permission denied.', 'err');
   if (_supSendBusy) return;
   const inp = document.getElementById('supReplyInput');
   const msg = (inp?.value || '').trim();
@@ -885,6 +891,7 @@ async function sendSupportReply(ticketId, resolveAfter = false) {
 }
 
 async function updateSupportTicketMeta(ticketId, patch) {
+  if (!can('support_manage')) return showToast('Permission denied.', 'err');
   try {
     const params = { p_ticket_id: ticketId };
     if (patch.status !== undefined) params.p_status = patch.status;
@@ -975,6 +982,7 @@ function openCannedRepliesManager(editId = null) {
 }
 
 async function saveCannedReply(id) {
+  if (!can('support_manage')) return showToast('Permission denied.', 'err');
   const title = (document.getElementById('crTitle')?.value || '').trim();
   const category = document.getElementById('crCat')?.value || 'general';
   const body = (document.getElementById('crBody')?.value || '').trim();
@@ -1001,6 +1009,7 @@ async function saveCannedReply(id) {
 }
 
 async function deleteCannedReply(id) {
+  if (!can('support_manage')) return showToast('Permission denied.', 'err');
   if (!confirm('Delete this canned reply template?')) return;
   try {
     const { error } = await sb.rpc('admin_delete_canned_reply', { p_id: id });

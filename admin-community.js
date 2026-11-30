@@ -27,9 +27,11 @@ function _isAdminPost(p) {
 }
 
 function _getPostText(p) {
-  const body = (p.content || p.message || '').trim();
+  const body = (p.content || p.body || p.message || '').trim().replace(/^(?:ADMIN\s*[—–-]\s*)+/i, '');
   const title = (p.title || '').trim();
-  if (title && body && title.toLowerCase() !== 'admin announcement') return `${title} — ${body}`;
+  if (title && body && !['admin', 'admin announcement'].includes(title.toLowerCase())) {
+    return `${title} — ${body}`;
+  }
   return body || title || '';
 }
 
@@ -396,6 +398,7 @@ function removeCommAttachment() {
 }
 
 async function sendAdminAnnouncement() {
+  if (!can('community_manage')) return showToast('Permission denied.', 'err');
   const inp = document.getElementById('commAnnounceInput');
   const text = (inp?.value || '').trim();
   if (!text && !_pendingCommImgFile) return showToast('Type an announcement or attach an image.', 'err');
@@ -466,7 +469,7 @@ function openEditCommMsgModal(postId) {
     <div class="modal-body" style="padding:16px 18px;gap:12px;background:#fff;">
       <div>
         <label class="field-label">MESSAGE CONTENT</label>
-        <textarea id="editCommText" rows="4" class="textarea-field">${esc(_getPostText(p))}</textarea>
+        <textarea id="editCommText" rows="4" class="textarea-field">${esc((p.content || p.body || p.message || '').trim().replace(/^(?:ADMIN\s*[—–-]\s*)+/i, ''))}</textarea>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button type="button" onclick="closeModal()" style="padding:8px 14px;border-radius:9px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer;">Cancel</button>
@@ -477,6 +480,7 @@ function openEditCommMsgModal(postId) {
 }
 
 async function saveEditCommMessage(postId) {
+  if (!can('community_manage')) return showToast('Permission denied.', 'err');
   const newText = (document.getElementById('editCommText')?.value || '').trim();
   if (!newText) return showToast('Message cannot be empty.', 'err');
 
@@ -512,6 +516,7 @@ async function saveEditCommMessage(postId) {
 
 // ---------- 3. Delete for All ----------
 async function deleteCommMessageForAll(postId) {
+  if (!can('community_manage')) return showToast('Permission denied.', 'err');
   _closeCommContextMenu();
   if (!confirm('Delete this message for everyone in Live Community?')) return;
 
@@ -602,6 +607,7 @@ function openCommBanModal(postId, banType) {
 }
 
 async function confirmCommunityBan(userId, postId, banType) {
+  if (!can('community_manage')) return showToast('Permission denied.', 'err');
   const isTemp = banType === 'temporary';
   const durationMins = isTemp ? (parseInt(document.getElementById('cbDuration')?.value, 10) || 60) : null;
   const reason = (document.getElementById('cbReason')?.value || '').trim();
@@ -744,6 +750,7 @@ function openCommunitySettingsModal(tab = 'settings') {
 }
 
 async function saveCommunitySettings() {
+  if (!can('community_manage')) return showToast('Permission denied.', 'err');
   const btn = document.getElementById('saveCommSetBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
 
@@ -783,6 +790,7 @@ async function saveCommunitySettings() {
 }
 
 async function unbanCommunityUser(banId, uname) {
+  if (!can('community_manage')) return showToast('Permission denied.', 'err');
   if (!confirm(`Unban "${uname}" from Live Community chat?`)) return;
   try {
     const { error } = await sb.rpc('admin_community_unban_user', { p_ban_id: banId });
@@ -798,6 +806,7 @@ async function unbanCommunityUser(banId, uname) {
 }
 
 async function clearAllCommunityMessages() {
+  if (!can('community_manage')) return showToast('Permission denied.', 'err');
   if (!confirm('Permanently delete ALL messages in Live Community chat?')) return;
   try {
     const { error } = await sb.rpc('admin_clear_community_chat');

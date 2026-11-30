@@ -1102,6 +1102,10 @@
       communityPosts: [],
       supportTickets: [],
       myReferrals: [],
+      activeTicketId: null,
+      activeTicketMessages: [],
+      supportRealtimeChannel: null,
+      supportDraftCtx: null,
 
       joinSelection: {
         tournamentId: null,
@@ -1226,8 +1230,14 @@
     function openMatchIssueTicket(matchId, matchTitle) {
       const tour = (state.tournaments || []).find((t) => String(t.id) === String(matchId));
       const tag = tour ? formatMatchIdTag(tour) : `#${getMatchShortId(matchId)}`;
-      const prefillSubject = `Issue in Match ${tag} (${matchTitle || tour?.title || 'Tournament'})`;
-      openContactModal(prefillSubject);
+      const title = matchTitle || tour?.title || 'Tournament';
+      const prefillSubject = `Issue in Match ${tag} (${title})`;
+      openContactModal(prefillSubject, {
+        category: 'match',
+        linkedType: 'tournament',
+        linkedId: String(matchId),
+        linkedLabel: `Match ${tag} — ${title}`,
+      });
     }
 
     function formatDateTime(iso) {
@@ -1288,8 +1298,17 @@
       document.getElementById('modalBackdrop').classList.add('open');
     }
 
+    function teardownSupportRealtime() {
+      if (state.supportRealtimeChannel) {
+        try { sb.removeChannel(state.supportRealtimeChannel); } catch {}
+        state.supportRealtimeChannel = null;
+      }
+    }
+
     function closeModal() {
       state.openContestStatus = null;
+      state.activeTicketId = null;
+      teardownSupportRealtime();
       document.getElementById('modalBackdrop').classList.remove('open');
     }
 
@@ -2657,15 +2676,19 @@
       const grouped = getMyJoinedMatchesGrouped();
       const allReqs = [
         ...state.deposits.map((d) => ({
+          rawId: d.id,
+          linkedType: 'deposit',
           reqId: getEntityNumId(d),
           kind: 'Deposit',
           amount: d.amount,
           status: d.status,
-          detail: `UTR: ${d.utr_number}`,
+          detail: `UTR: ${d.utr_number || d.utr || '—'}`,
           note: d.admin_note,
           created_at: d.created_at,
         })),
         ...state.withdrawals.map((w) => ({
+          rawId: w.id,
+          linkedType: 'withdrawal',
           reqId: getEntityNumId(w),
           kind: `Withdraw (${w.method.toUpperCase()})`,
           amount: w.amount,
@@ -2747,7 +2770,7 @@
                 ${r.note ? `<div class="text-xs text-gold mt-6">Admin Note: ${esc(r.note)}</div>` : ''}
                 <div class="flex-between" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
                   <span class="text-xs text-muted">Ref: #${esc(r.reqId)}</span>
-                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openContactModal('Issue with ${escJs(r.kind)} #${escJs(r.reqId)} (${r.amount} C)')">Report Issue</button>
+                  <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="openContactModal('Issue with ${escJs(r.kind)} #${escJs(r.reqId)} (${r.amount} C)', { category: '${r.linkedType}', linkedType: '${r.linkedType}', linkedId: '${escJs(r.rawId)}', linkedLabel: '${escJs(r.kind)} #${escJs(r.reqId)} (${r.amount} C)' })">Report Issue</button>
                 </div>
               </div>`).join('');
       }
@@ -2859,7 +2882,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.0 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.1 Live</div>
       `;
     }
 
@@ -3199,92 +3222,536 @@
       `);
     }
 
-    function openCommunityModal() {
-      openModal('Live Community', `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${state.communityPosts.length === 0
-            ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No announcements posted yet.</div>`
-            : state.communityPosts.map((c) => `
-                <div class="card" style="background:var(--bg-app);">
-                  <div class="flex-between gap-6">
-                    <span class="font-bold text-gold">${c.is_pinned ? '📌 ' : ''}${esc(c.title)}</span>
-                    <span class="text-xs text-muted">${formatDateTime(c.created_at)}</span>
-                  </div>
-                  <p class="text-xs text-muted mt-6" style="white-space:pre-wrap;">${esc(c.body)}</p>
-                </div>`).join('')
-          }
-        </div>
-      `);
+    // -------------------------------------------------------------------------
+    // OFFICIAL COMMUNITY ANNOUNCEMENTS FEED (OPTION A — FREE-TIER OPTIMIZED)
+    // -------------------------------------------------------------------------
+    function _extractCommunityBody(c) {
+      const raw = String(c.content || c.body || c.message || '').trim();
+      return raw.replace(/^(?:ADMIN\s*[—–-]\s*)+/i, '');
     }
 
-    function openContactModal(prefillSubject = '') {
+    function _extractCommunityTitle(c) {
+      const t = String(c.title || '').trim();
+      if (!t || ['admin', 'admin announcement'].includes(t.toLowerCase())) {
+        return c.author_name ? `${c.author_name} (Admin)` : 'Official Announcement';
+      }
+      return t;
+    }
+
+    async function refreshCommunityFeed(silent = false) {
+      try {
+        const { data, error } = await sb
+          .from('community_posts')
+          .select('id,title,content,body,message,image_url,is_pinned,is_admin,is_edited,author_name,created_at')
+          .order('is_pinned', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(25);
+        if (!error && Array.isArray(data)) {
+          state.communityPosts = data;
+          if (!silent) showToast('Announcements refreshed!', 'success');
+          renderCommunityModalBody();
+        }
+      } catch {}
+    }
+
+    function openCommunityModal() {
+      teardownSupportRealtime();
+      state.activeTicketId = null;
+      openModal('Official Community & Updates', `<div id="communityModalBody"></div>`);
+      renderCommunityModalBody();
+      refreshCommunityFeed(true);
+    }
+
+    function renderCommunityModalBody() {
+      const wrap = document.getElementById('communityModalBody');
+      if (!wrap) return;
       const s = state.settings;
-      openModal('Customer Support', `
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="card" style="background:var(--bg-app);">
-            <div class="text-xs text-muted">SUPPORT TIMINGS</div>
-            <div class="font-bold mt-6">${esc(s.support_hours || '9:00 AM — 11:00 PM')}</div>
-            <div class="text-xs text-muted mt-10">OFFICIAL EMAIL</div>
-            <div class="font-bold text-gold mt-6">${esc(s.support_email)}</div>
+      const waLink = s.whatsapp_link || s.whatsapp_url || '';
+      const tgLink = s.telegram_link || s.telegram_url || '';
+      const posts = (state.communityPosts || []).filter(
+        (c) => c.is_admin === true || c.is_pinned === true || !c.user_id || c.title
+      );
+
+      wrap.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:11px;">
+          ${(waLink || tgLink) ? `
+            <div class="card" style="background:linear-gradient(135deg,rgba(109,40,217,0.22),rgba(16,185,129,0.14));border-color:rgba(167,139,250,0.35);padding:12px;">
+              <div class="font-bold" style="font-size:12.5px;color:#fff;">Join Live Squad Chat &amp; Room Alerts</div>
+              <p class="text-xs text-muted mt-6">Chat with other players, find teammates, and get instant room updates on our official groups.</p>
+              <div style="display:grid;grid-template-columns:${waLink && tgLink ? '1fr 1fr' : '1fr'};gap:8px;margin-top:10px;">
+                ${waLink ? `<button type="button" class="btn-primary" style="background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 4px 12px rgba(16,185,129,0.28);font-size:12px;" onclick="openSafeUrl('${escJs(waLink)}')">WhatsApp Group</button>` : ''}
+                ${tgLink ? `<button type="button" class="btn-purple" style="font-size:12px;" onclick="openSafeUrl('${escJs(tgLink)}')">Telegram Channel</button>` : ''}
+              </div>
+            </div>` : ''}
+
+          <div class="flex-between">
+            <span class="text-xs font-bold text-muted">OFFICIAL ANNOUNCEMENTS (${posts.length})</span>
+            <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="refreshCommunityFeed(false)">↻ Refresh</button>
           </div>
 
-          ${(s.telegram_link || s.telegram_url || s.whatsapp_link || s.whatsapp_url) ? `
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              ${(s.telegram_link || s.telegram_url) ? `<button class="btn-purple" onclick="openSafeUrl('${escJs(s.telegram_link || s.telegram_url)}')">Telegram</button>` : ''}
-              ${(s.whatsapp_link || s.whatsapp_url) ? `<button class="btn-primary" onclick="openSafeUrl('${escJs(s.whatsapp_link || s.whatsapp_url)}')">WhatsApp</button>` : ''}
-            </div>` : ''}
+          ${posts.length === 0
+            ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);padding:22px;">No official announcements posted yet.</div>`
+            : posts.map((c) => {
+                const bodyTxt = _extractCommunityBody(c);
+                const titleTxt = _extractCommunityTitle(c);
+                return `
+                  <div class="card" style="background:var(--bg-app);${c.is_pinned ? 'border-color:rgba(251,191,36,0.4);' : ''}">
+                    <div class="flex-between gap-6">
+                      <span class="font-bold text-gold" style="font-size:12.5px;">${c.is_pinned ? '📌 ' : ''}${esc(titleTxt)}</span>
+                      <span class="text-xs text-muted" style="flex-shrink:0;">${formatDateTime(c.created_at)}</span>
+                    </div>
+                    ${bodyTxt ? `<p class="text-xs mt-6" style="color:#e2e8f0;white-space:pre-wrap;line-height:1.5;">${esc(bodyTxt)}${c.is_edited ? ' <span class="text-muted">(edited)</span>' : ''}</p>` : ''}
+                    ${c.image_url ? `<img src="${esc(c.image_url)}" alt="Announcement" loading="lazy" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin-top:8px;border:1px solid var(--border-subtle);" />` : ''}
+                  </div>`;
+              }).join('')
+          }
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // PRO SUPPORT HELPDESK (2-WAY TEXT CHAT + WHATSAPP/TELEGRAM PROOF HANDOFF)
+    // -------------------------------------------------------------------------
+    const USER_SUP_CATEGORIES = [
+      { key: 'deposit', label: 'Deposit / UTR Issue' },
+      { key: 'withdrawal', label: 'Withdrawal / Payout Issue' },
+      { key: 'match', label: 'Match / Room ID Issue' },
+      { key: 'prize', label: 'Prize / Kills Dispute' },
+      { key: 'hacker', label: 'Report Hacker / Cheater' },
+      { key: 'account', label: 'Account / Profile Issue' },
+      { key: 'general', label: 'General Question' },
+    ];
+
+    function _formatUserSupStatus(st) {
+      const s = String(st || 'open').toLowerCase();
+      if (s === 'in_progress') return { label: 'In Progress', cls: 'st-pending' };
+      if (s === 'waiting_user') return { label: 'Reply Needed', cls: 'st-pending' };
+      if (s === 'resolved') return { label: 'Resolved', cls: 'st-approved' };
+      if (s === 'closed') return { label: 'Closed', cls: 'st-approved' };
+      return { label: 'Open', cls: 'st-pending' };
+    }
+
+    function _catLabel(cat) {
+      const found = USER_SUP_CATEGORIES.find((c) => c.key === String(cat || 'general').toLowerCase());
+      return found ? found.label : 'General';
+    }
+
+    function _buildProofHandoffUrl(platform, ticket) {
+      const s = state.settings;
+      const baseLink = platform === 'whatsapp' ? (s.whatsapp_link || s.whatsapp_url || '') : (s.telegram_link || s.telegram_url || '');
+      if (!baseLink) return '';
+      const brand = s.brand_name || 'ScrimZone';
+      const tkNum = ticket ? `#${getEntityNumId(ticket)}` : '';
+      const playerId = state.profile ? `#${getEntityNumId(state.profile)}` : '';
+      const ign = state.profile?.in_game_name || state.profile?.full_name || '';
+      const msg = ticket
+        ? `Hi ${brand} Support, sending screenshot proof for Ticket ${tkNum} (${_catLabel(ticket.category)} — ${ticket.subject}). Player ID ${playerId} (${ign}).`
+        : `Hi ${brand} Support, I want to share a screenshot proof for my issue. Player ID ${playerId} (${ign}).`;
+
+      if (platform === 'whatsapp') {
+        if (/wa\.me|whatsapp\.com/i.test(baseLink)) {
+          const sep = baseLink.includes('?') ? '&' : '?';
+          return `${baseLink}${sep}text=${encodeURIComponent(msg)}`;
+        }
+        return baseLink;
+      }
+      return baseLink;
+    }
+
+    function sendProofOnChannel(platform, ticketId = '') {
+      const tk = ticketId ? (state.supportTickets || []).find((x) => String(x.id) === String(ticketId)) : null;
+      const url = _buildProofHandoffUrl(platform, tk);
+      if (!url) return showToast(`${platform === 'whatsapp' ? 'WhatsApp' : 'Telegram'} link is not configured yet.`, 'info');
+      if (platform === 'telegram' && tk) {
+        copyText(`Ticket #${getEntityNumId(tk)} (${tk.subject}) — Player ID #${getEntityNumId(state.profile)}`, 'Ticket ref copied! Paste with your screenshot on Telegram.');
+      }
+      openSafeUrl(url);
+    }
+
+    async function refreshMyTicketsOnly() {
+      if (!state.session?.user?.id) return;
+      const { data, error } = await sb
+        .from('support_tickets')
+        .select('*')
+        .eq('user_id', state.session.user.id)
+        .order('last_message_at', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (!error && Array.isArray(data)) {
+        state.supportTickets = data;
+      }
+    }
+
+    function openContactModal(prefillSubject = '', opts = null) {
+      teardownSupportRealtime();
+      state.activeTicketId = null;
+      state.supportDraftCtx = opts || null;
+      const s = state.settings;
+      const waLink = s.whatsapp_link || s.whatsapp_url || '';
+      const tgLink = s.telegram_link || s.telegram_url || '';
+      const preCat = opts?.category || 'general';
+      const linkedLabel = opts?.linkedLabel || '';
+
+      openModal('Customer Support', `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="card" style="background:var(--bg-app);padding:12px;">
+            <div class="flex-between gap-6">
+              <div>
+                <div class="text-xs text-muted">SUPPORT HOURS</div>
+                <div class="font-bold text-xs mt-6">${esc(s.support_hours || '9:00 AM — 11:00 PM')}</div>
+              </div>
+              <div style="text-align:right;">
+                <div class="text-xs text-muted">OFFICIAL EMAIL</div>
+                <div class="font-bold text-gold text-xs mt-6">${esc(s.support_email)}</div>
+              </div>
+            </div>
+            ${(waLink || tgLink) ? `
+              <div style="display:grid;grid-template-columns:${waLink && tgLink ? '1fr 1fr' : '1fr'};gap:8px;margin-top:10px;">
+                ${waLink ? `<button type="button" class="btn-primary" style="background:linear-gradient(135deg,#10b981,#059669);box-shadow:none;padding:8px 10px;font-size:11.5px;" onclick="openSafeUrl('${escJs(waLink)}')">WhatsApp Support</button>` : ''}
+                ${tgLink ? `<button type="button" class="btn-purple" style="padding:8px 10px;font-size:11.5px;" onclick="openSafeUrl('${escJs(tgLink)}')">Telegram Support</button>` : ''}
+              </div>` : ''}
+          </div>
 
           <div class="card" style="background:var(--bg-app);display:flex;flex-direction:column;gap:8px;">
             <div class="font-bold text-xs text-gold">RAISE SUPPORT TICKET</div>
-            <input id="supSubject" class="form-input" value="${esc(prefillSubject)}" placeholder="Subject (e.g. Room ID / Deposit issue)" />
-            <textarea id="supMessage" rows="3" class="form-input" placeholder="Describe your issue clearly..."></textarea>
+            ${linkedLabel ? `
+              <div class="flex-between gap-6" style="background:rgba(109,40,217,0.18);border:1px solid rgba(167,139,250,0.4);border-radius:8px;padding:6px 9px;">
+                <span class="text-xs" style="color:#ddd6fe;">Linked: <strong>${esc(linkedLabel)}</strong></span>
+                <button type="button" class="text-xs text-muted" onclick="state.supportDraftCtx=null;openContactModal(document.getElementById('supSubject')?.value||'')">✕</button>
+              </div>` : ''}
+            <div>
+              <label class="text-xs text-muted font-bold">ISSUE CATEGORY</label>
+              <select id="supCategory" class="form-input">
+                ${USER_SUP_CATEGORIES.map((c) => `<option value="${c.key}" ${preCat === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+              </select>
+            </div>
+            <input id="supSubject" class="form-input" value="${esc(prefillSubject)}" placeholder="Subject (e.g. Deposit UTR / Room ID issue)" />
+            <textarea id="supMessage" rows="3" maxlength="1000" class="form-input" placeholder="Describe your issue clearly (include UTR or Match # if applicable)..."></textarea>
+            <div class="text-xs text-muted">Need to send a screenshot? Submit the ticket first, then tap <strong>Send Screenshot on WhatsApp / Telegram</strong> inside your ticket.</div>
             <button id="supSubmitBtn" class="btn-primary w-full" onclick="submitSupportTicket()">Send Support Ticket</button>
           </div>
 
-          ${state.supportTickets.length > 0 ? `
-            <div class="font-bold text-xs text-muted">YOUR RECENT TICKETS</div>
-            ${state.supportTickets.slice(0, 5).map((tk) => `
-              <div class="card" style="background:var(--bg-app);">
-                <div class="flex-between gap-6">
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(tk))}', 'Ticket ID #${esc(getEntityNumId(tk))} copied!')">#${esc(getEntityNumId(tk))}</button>
-                    <span class="font-bold text-xs">${esc(tk.subject)}</span>
-                  </div>
-                  <span class="status-pill st-${tk.status === 'resolved' || tk.status === 'closed' ? 'approved' : 'pending'}">${esc(tk.status)}</span>
-                </div>
-                <div class="text-xs text-muted mt-6">${esc(tk.message)}</div>
-                ${tk.admin_reply ? `<div class="text-xs text-green mt-6"><strong>Reply:</strong> ${esc(tk.admin_reply)}</div>` : ''}
-              </div>`).join('')}
-          ` : ''}
+          <div id="userTicketsListWrap">
+            ${_renderUserTicketsListHtml()}
+          </div>
         </div>
       `);
+
+      if (state.session?.user?.id) {
+        refreshMyTicketsOnly().then(() => {
+          const el = document.getElementById('userTicketsListWrap');
+          if (el) el.innerHTML = _renderUserTicketsListHtml();
+        });
+      }
+    }
+
+    function _renderUserTicketsListHtml() {
+      const list = state.supportTickets || [];
+      if (!state.profile) {
+        return `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">Sign in to view &amp; reply to your support tickets.</div>`;
+      }
+      if (list.length === 0) {
+        return `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);">No support tickets yet.</div>`;
+      }
+      return `
+        <div class="flex-between" style="margin-bottom:8px;">
+          <span class="font-bold text-xs text-muted">YOUR TICKETS (${list.length})</span>
+          <span class="text-xs text-muted">Tap a ticket to chat</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${list.map((tk) => {
+            const st = _formatUserSupStatus(tk.status);
+            return `
+              <div class="card" style="background:var(--bg-app);cursor:pointer;padding:12px;" onclick="openSupportTicketThread('${escJs(tk.id)}')">
+                <div class="flex-between gap-6">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
+                    <span class="match-id-pill">#${esc(getEntityNumId(tk))}</span>
+                    <span class="chip" style="padding:2px 6px;font-size:9.5px;">${esc(_catLabel(tk.category))}</span>
+                  </div>
+                  <span class="status-pill ${st.cls}" style="flex-shrink:0;">${esc(st.label)}</span>
+                </div>
+                <div class="font-bold text-xs mt-6" style="color:#fff;">${esc(tk.subject)}</div>
+                <div class="text-xs text-muted mt-6" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(tk.message)}</div>
+                <div class="flex-between mt-6" style="padding-top:6px;border-top:1px solid var(--border-subtle);">
+                  <span class="text-xs text-muted">${formatDateTime(tk.last_message_at || tk.created_at)}</span>
+                  <span class="text-xs font-bold text-gold">${tk.rating ? `★ ${tk.rating}/5 • ` : ''}Open Chat &rarr;</span>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
     }
 
     async function submitSupportTicket() {
       if (!requireLogin('Sign in to submit a support ticket.')) return;
-      const subject = document.getElementById('supSubject').value.trim();
-      const message = document.getElementById('supMessage').value.trim();
+      const category = document.getElementById('supCategory')?.value || 'general';
+      const subject = (document.getElementById('supSubject')?.value || '').trim();
+      const message = (document.getElementById('supMessage')?.value || '').trim();
       const btn = document.getElementById('supSubmitBtn');
+      const ctx = state.supportDraftCtx || null;
 
       if (!subject || !message) return showToast('Enter both subject and message.', 'error');
       btn.disabled = true;
       btn.textContent = 'Sending...';
 
-      const { error } = await sb.from('support_tickets').insert({
-        user_id: state.profile.id,
-        subject,
-        message,
-      });
+      let createdTicketId = null;
+      try {
+        const { data, error } = await sb.rpc('create_support_ticket', {
+          p_subject: subject,
+          p_message: message,
+          p_category: category,
+          p_linked_type: ctx?.linkedType || null,
+          p_linked_id: ctx?.linkedId || null,
+        });
 
-      if (error) {
+        if (error && /create_support_ticket/i.test(error.message || '')) {
+          // Fallback if v4.1 SQL hasn't been run yet
+          const fallback = await sb
+            .from('support_tickets')
+            .insert({ user_id: state.profile.id, subject, message, category })
+            .select('id')
+            .single();
+          if (fallback.error) throw fallback.error;
+          createdTicketId = fallback.data?.id || null;
+        } else if (error) {
+          throw error;
+        } else {
+          createdTicketId = data?.ticket_id || null;
+        }
+
+        state.supportDraftCtx = null;
+        showToast('Support ticket created!', 'success');
+        await refreshMyTicketsOnly();
+        if (createdTicketId) {
+          openSupportTicketThread(createdTicketId);
+        } else {
+          openContactModal();
+        }
+      } catch (err) {
         btn.disabled = false;
         btn.textContent = 'Send Support Ticket';
-        return showToast(error.message, 'error');
+        showToast(err.message || 'Could not submit ticket.', 'error');
       }
+    }
 
-      showToast('Support ticket sent!', 'success');
-      await syncAllData();
-      openContactModal();
+    async function loadTicketMessagesOnly(ticketId) {
+      const tk = (state.supportTickets || []).find((x) => String(x.id) === String(ticketId));
+      const { data, error } = await sb
+        .from('support_messages')
+        .select('id,ticket_id,sender_id,sender_role,message,image_url,is_internal_note,created_at')
+        .eq('ticket_id', ticketId)
+        .eq('is_internal_note', false)
+        .order('created_at', { ascending: true })
+        .limit(80);
+
+      let msgs = (!error && Array.isArray(data)) ? data.filter((m) => !m.is_internal_note) : [];
+
+      // Backward compatibility for legacy tickets created before support_messages existed
+      if (tk) {
+        const initBody = String(tk.message || '').trim();
+        const hasInit = msgs.length > 0 && initBody && String(msgs[0].message || '').trim() === initBody;
+        if (initBody && !hasInit) {
+          msgs = [{
+            id: `init-${tk.id}`,
+            ticket_id: tk.id,
+            sender_id: tk.user_id,
+            sender_role: 'player',
+            message: initBody,
+            image_url: '',
+            is_internal_note: false,
+            created_at: tk.created_at,
+          }, ...msgs];
+        }
+        if (tk.admin_reply && !msgs.some((m) => ['staff', 'super_admin', 'admin'].includes(String(m.sender_role || '').toLowerCase()))) {
+          msgs.push({
+            id: `legacy-${tk.id}`,
+            ticket_id: tk.id,
+            sender_id: null,
+            sender_role: 'staff',
+            message: tk.admin_reply,
+            image_url: '',
+            is_internal_note: false,
+            created_at: tk.updated_at || tk.created_at,
+          });
+        }
+      }
+      state.activeTicketMessages = msgs;
+    }
+
+    function _subscribeActiveTicketRealtime(ticketId) {
+      teardownSupportRealtime();
+      if (!ticketId) return;
+      state.supportRealtimeChannel = sb
+        .channel(`sz-ticket-${ticketId}-${Date.now()}`)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'support_messages', filter: `ticket_id=eq.${ticketId}` },
+          async () => {
+            if (String(state.activeTicketId) !== String(ticketId)) return;
+            await refreshMyTicketsOnly();
+            await loadTicketMessagesOnly(ticketId);
+            _renderTicketMessagesPane();
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'support_tickets', filter: `id=eq.${ticketId}` },
+          async () => {
+            if (String(state.activeTicketId) !== String(ticketId)) return;
+            await refreshMyTicketsOnly();
+            _renderTicketThreadShell(ticketId);
+          }
+        )
+        .subscribe();
+    }
+
+    async function openSupportTicketThread(ticketId) {
+      if (!requireLogin('Sign in to view your support ticket.')) return;
+      state.activeTicketId = ticketId;
+      openModal('Support Chat', `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading conversation...</div>`);
+      await loadTicketMessagesOnly(ticketId);
+      _renderTicketThreadShell(ticketId);
+      _subscribeActiveTicketRealtime(ticketId);
+    }
+
+    function _renderTicketMessagesPane() {
+      const feed = document.getElementById('userTicketMsgFeed');
+      if (!feed) return;
+      const msgs = state.activeTicketMessages || [];
+      if (msgs.length === 0) {
+        feed.innerHTML = `<div class="text-xs text-muted" style="text-align:center;padding:18px;">No messages yet.</div>`;
+        return;
+      }
+      feed.innerHTML = msgs.map((m) => {
+        const isStaff = ['staff', 'super_admin', 'admin'].includes(String(m.sender_role || '').toLowerCase());
+        return `
+          <div style="display:flex;justify-content:${isStaff ? 'flex-start' : 'flex-end'};">
+            <div style="
+              max-width:85%;padding:9px 11px;border-radius:12px;
+              background:${isStaff ? 'rgba(109,40,217,0.22)' : 'rgba(249,115,22,0.18)'};
+              border:1px solid ${isStaff ? 'rgba(167,139,250,0.4)' : 'rgba(249,115,22,0.4)'};
+            ">
+              <div class="text-xs font-bold" style="color:${isStaff ? '#ddd6fe' : '#fdba74'};margin-bottom:3px;">
+                ${isStaff ? 'ScrimZone Support' : 'You'}
+              </div>
+              <div class="text-xs" style="color:#f8fafc;white-space:pre-wrap;word-break:break-word;line-height:1.45;">${esc(m.message)}</div>
+              ${m.image_url ? `<img src="${esc(m.image_url)}" alt="Attachment" loading="lazy" onclick="openSafeUrl('${escJs(m.image_url)}')" style="max-width:100%;max-height:150px;border-radius:8px;margin-top:6px;cursor:pointer;" />` : ''}
+              <div style="font-size:9.5px;color:var(--text-secondary);margin-top:4px;text-align:right;">${formatDateTime(m.created_at)}</div>
+            </div>
+          </div>`;
+      }).join('');
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function _renderTicketThreadShell(ticketId) {
+      const tk = (state.supportTickets || []).find((x) => String(x.id) === String(ticketId));
+      if (!tk) return openContactModal();
+
+      const st = _formatUserSupStatus(tk.status);
+      const normSt = String(tk.status || 'open').toLowerCase();
+      const isClosed = normSt === 'closed';
+      const isResolvedOrClosed = normSt === 'resolved' || normSt === 'closed';
+      const s = state.settings;
+      const waLink = s.whatsapp_link || s.whatsapp_url || '';
+      const tgLink = s.telegram_link || s.telegram_url || '';
+
+      document.getElementById('modalTitle').textContent = `Ticket #${getEntityNumId(tk)}`;
+      document.getElementById('modalBody').innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="flex-between gap-6">
+            <button type="button" class="btn-ghost" style="padding:5px 10px;font-size:11px;" onclick="openContactModal()">&larr; All Tickets</button>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="btn-ghost" style="padding:5px 9px;font-size:11px;" onclick="refreshActiveTicketThread('${escJs(tk.id)}')">↻</button>
+              <span class="status-pill ${st.cls}">${esc(st.label)}</span>
+            </div>
+          </div>
+
+          <div class="card" style="background:var(--bg-app);padding:10px 12px;">
+            <div class="flex-between gap-6">
+              <span class="chip" style="padding:2px 7px;font-size:9.5px;">${esc(_catLabel(tk.category))}</span>
+              <button type="button" class="match-id-pill" onclick="copyText('#${esc(getEntityNumId(tk))}', 'Ticket ID #${esc(getEntityNumId(tk))} copied!')">Copy #${esc(getEntityNumId(tk))}</button>
+            </div>
+            <div class="font-bold mt-6" style="font-size:13px;color:#fff;">${esc(tk.subject)}</div>
+          </div>
+
+          <div id="userTicketMsgFeed" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;background:var(--bg-app);border:1px solid var(--border-subtle);border-radius:12px;padding:10px;"></div>
+
+          ${(waLink || tgLink) ? `
+            <div style="background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.28);border-radius:10px;padding:9px 10px;">
+              <div class="text-xs font-bold" style="color:#6ee7b7;">Need to share a payment or match screenshot?</div>
+              <div style="display:grid;grid-template-columns:${waLink && tgLink ? '1fr 1fr' : '1fr'};gap:7px;margin-top:7px;">
+                ${waLink ? `<button type="button" class="btn-primary" style="background:linear-gradient(135deg,#10b981,#059669);box-shadow:none;padding:7px 8px;font-size:11px;" onclick="sendProofOnChannel('whatsapp','${escJs(tk.id)}')">Send on WhatsApp</button>` : ''}
+                ${tgLink ? `<button type="button" class="btn-purple" style="padding:7px 8px;font-size:11px;" onclick="sendProofOnChannel('telegram','${escJs(tk.id)}')">Send on Telegram</button>` : ''}
+              </div>
+            </div>` : ''}
+
+          ${isResolvedOrClosed ? `
+            <div class="card" style="background:var(--bg-app);padding:10px 12px;text-align:center;">
+              <div class="text-xs font-bold text-gold">${tk.rating ? `Your Rating: ${'★'.repeat(tk.rating)}${'☆'.repeat(5 - tk.rating)} (${tk.rating}/5)` : 'Rate Our Support'}</div>
+              <div style="display:flex;justify-content:center;gap:8px;margin-top:8px;">
+                ${[1, 2, 3, 4, 5].map((star) => `
+                  <button type="button" onclick="submitTicketRating('${escJs(tk.id)}', ${star})" style="font-size:20px;line-height:1;padding:4px 6px;border-radius:8px;background:${(tk.rating || 0) >= star ? 'rgba(251,191,36,0.2)' : 'var(--bg-elevated)'};color:${(tk.rating || 0) >= star ? 'var(--gold)' : 'var(--text-muted)'};">★</button>
+                `).join('')}
+              </div>
+            </div>` : ''}
+
+          ${isClosed
+            ? `<div class="text-xs text-muted" style="text-align:center;padding:6px;">This ticket is closed. Raise a new ticket if you need more help.</div>`
+            : `<div style="display:flex;gap:8px;align-items:flex-end;">
+                 <textarea id="userTicketReplyInput" rows="2" maxlength="1000" class="form-input" style="margin-top:0;flex:1;" placeholder="Type your reply to support..."></textarea>
+                 <button id="userTicketReplyBtn" type="button" class="btn-primary" style="padding:11px 14px;flex-shrink:0;" onclick="sendPlayerTicketReply('${escJs(tk.id)}')">Send</button>
+               </div>`
+          }
+        </div>
+      `;
+      _renderTicketMessagesPane();
+    }
+
+    async function refreshActiveTicketThread(ticketId) {
+      await refreshMyTicketsOnly();
+      await loadTicketMessagesOnly(ticketId);
+      _renderTicketThreadShell(ticketId);
+      showToast('Chat refreshed!', 'info');
+    }
+
+    async function sendPlayerTicketReply(ticketId) {
+      if (!requireLogin('Sign in to reply.')) return;
+      const inp = document.getElementById('userTicketReplyInput');
+      const btn = document.getElementById('userTicketReplyBtn');
+      const msg = (inp?.value || '').trim();
+      if (!msg) return showToast('Type a message first.', 'error');
+
+      if (btn) { btn.disabled = true; btn.textContent = '...'; }
+      try {
+        const { error } = await sb.rpc('player_reply_support_ticket', {
+          p_ticket_id: ticketId,
+          p_message: msg,
+        });
+        if (error) throw error;
+        if (inp) inp.value = '';
+        await refreshMyTicketsOnly();
+        await loadTicketMessagesOnly(ticketId);
+        _renderTicketThreadShell(ticketId);
+        showToast('Reply sent!', 'success');
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
+        showToast(err.message || 'Could not send reply.', 'error');
+      }
+    }
+
+    async function submitTicketRating(ticketId, rating) {
+      try {
+        const { error } = await sb.rpc('rate_support_ticket', {
+          p_ticket_id: ticketId,
+          p_rating: rating,
+        });
+        if (error) throw error;
+        const tk = (state.supportTickets || []).find((x) => String(x.id) === String(ticketId));
+        if (tk) tk.rating = rating;
+        _renderTicketThreadShell(ticketId);
+        showToast(`Thanks for rating ${rating}/5!`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Could not save rating.', 'error');
+      }
     }
 
     function openLegalModal(key) {
