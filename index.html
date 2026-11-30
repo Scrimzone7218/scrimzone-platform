@@ -1100,6 +1100,18 @@
       notifications: [],
       roomCredsMap: {},
       communityPosts: [],
+      communitySettings: {
+        chat_enabled: true,
+        ai_moderation_enabled: true,
+        slow_mode_seconds: 0,
+        allow_links: false,
+      },
+      myCommunityBan: null,
+      communityRealtimeChannel: null,
+      communityModalOpen: false,
+      communityLastSentAt: 0,
+      communityCooldownTimer: null,
+      communitySendBusy: false,
       supportTickets: [],
       myReferrals: [],
       activeTicketId: null,
@@ -1305,10 +1317,21 @@
       }
     }
 
+    function teardownCommunityRealtime() {
+      state.communityModalOpen = false;
+      clearInterval(state.communityCooldownTimer);
+      state.communityCooldownTimer = null;
+      if (state.communityRealtimeChannel) {
+        try { sb.removeChannel(state.communityRealtimeChannel); } catch {}
+        state.communityRealtimeChannel = null;
+      }
+    }
+
     function closeModal() {
       state.openContestStatus = null;
       state.activeTicketId = null;
       teardownSupportRealtime();
+      teardownCommunityRealtime();
       document.getElementById('modalBackdrop').classList.remove('open');
     }
 
@@ -1485,7 +1508,8 @@
           state.withdrawals = [];
           state.claimedTaskIds = [];
           state.supportTickets = [];
-          state.myReferrals = [];
+      state.myReferrals = [];
+      state.myCommunityBan = null;
         }
 
         renderCurrentView();
@@ -1802,7 +1826,8 @@
       state.withdrawals = [];
       state.claimedTaskIds = [];
       state.supportTickets = [];
-          state.myReferrals = [];
+      state.myReferrals = [];
+      state.myCommunityBan = null;
       state.openGameCardId = null;
       state.openContestStatus = null;
       try { localStorage.removeItem('sz_seen_notif_guest'); } catch {}
@@ -2882,7 +2907,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.1 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.2 Live</div>
       `;
     }
 
@@ -3223,8 +3248,16 @@
     }
 
     // -------------------------------------------------------------------------
-    // OFFICIAL COMMUNITY ANNOUNCEMENTS FEED (OPTION A — FREE-TIER OPTIMIZED)
+    // LIVE COMMUNITY CHAT (OPTION B — FREE-TIER SAFE TEXT CHAT + ADMIN MODERATION)
     // -------------------------------------------------------------------------
+    function _isOfficialCommunityPost(c) {
+      if (!c) return false;
+      if (c.is_admin === true || c.is_announcement === true || c.is_pinned === true) return true;
+      if (c.author_role && ['super_admin', 'admin', 'staff'].includes(String(c.author_role).toLowerCase())) return true;
+      if (!c.user_id && !c.author_id && String(c.title || '').trim()) return true;
+      return false;
+    }
+
     function _extractCommunityBody(c) {
       const raw = String(c.content || c.body || c.message || '').trim();
       return raw.replace(/^(?:ADMIN\s*[—–-]\s*)+/i, '');
@@ -3238,75 +3271,329 @@
       return t;
     }
 
-    async function refreshCommunityFeed(silent = false) {
+    function _getActiveUserCommunityBan() {
+      const b = state.myCommunityBan;
+      if (!b || b.is_active === false) return null;
+      if (b.ban_type === 'permanent' || !b.expires_at) return b;
+      return new Date(b.expires_at).getTime() > Date.now() ? b : null;
+    }
+
+    async function refreshCommunityLive(silent = false) {
       try {
-        const { data, error } = await sb
-          .from('community_posts')
-          .select('id,title,content,body,message,image_url,is_pinned,is_admin,is_edited,author_name,created_at')
-          .order('is_pinned', { ascending: false })
-          .order('created_at', { ascending: false })
-          .limit(25);
-        if (!error && Array.isArray(data)) {
-          state.communityPosts = data;
-          if (!silent) showToast('Announcements refreshed!', 'success');
-          renderCommunityModalBody();
+        const uid = state.session?.user?.id || null;
+        const queries = [
+          sb
+            .from('community_posts')
+            .select('id,title,content,body,message,image_url,is_pinned,is_admin,is_announcement,is_edited,user_id,author_id,author_name,author_role,created_at')
+            .order('created_at', { ascending: false })
+            .limit(30),
+          sb
+            .from('community_settings')
+            .select('chat_enabled,ai_moderation_enabled,slow_mode_seconds,allow_links')
+            .eq('id', 1)
+            .maybeSingle(),
+        ];
+        if (uid) {
+          queries.push(
+            sb
+              .from('community_bans')
+              .select('id,ban_type,expires_at,reason,is_active,created_at')
+              .eq('user_id', uid)
+              .eq('is_active', true)
+              .order('created_at', { ascending: false })
+              .limit(5)
+          );
+        }
+
+        const [postsRes, setRes, bansRes] = await Promise.all(queries);
+
+        if (!postsRes.error && Array.isArray(postsRes.data)) {
+          state.communityPosts = postsRes.data;
+        }
+        if (!setRes.error && setRes.data) {
+          state.communitySettings = { ...state.communitySettings, ...setRes.data };
+        }
+        if (uid && bansRes && !bansRes.error && Array.isArray(bansRes.data)) {
+          const now = Date.now();
+          const active = bansRes.data.find((b) =>
+            b.is_active !== false && (b.ban_type === 'permanent' || !b.expires_at || new Date(b.expires_at).getTime() > now)
+          );
+          state.myCommunityBan = active || null;
+        } else if (!uid) {
+          state.myCommunityBan = null;
+        }
+
+        if (!silent) showToast('Live Community refreshed!', 'info');
+        if (state.communityModalOpen) {
+          renderCommunityModalBody(true);
         }
       } catch {}
+    }
+
+    function _subscribeCommunityRealtime() {
+      teardownCommunityRealtime();
+      state.communityModalOpen = true;
+      const uid = state.session?.user?.id || null;
+      let ch = sb
+        .channel(`sz-community-live-${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'community_posts' }, () => {
+          if (state.communityModalOpen) refreshCommunityLive(true);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'community_settings' }, () => {
+          if (state.communityModalOpen) refreshCommunityLive(true);
+        });
+      if (uid) {
+        ch = ch.on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'community_bans', filter: `user_id=eq.${uid}` },
+          () => {
+            if (state.communityModalOpen) refreshCommunityLive(true);
+          }
+        );
+      }
+      state.communityRealtimeChannel = ch.subscribe();
     }
 
     function openCommunityModal() {
       teardownSupportRealtime();
       state.activeTicketId = null;
-      openModal('Official Community & Updates', `<div id="communityModalBody"></div>`);
-      renderCommunityModalBody();
-      refreshCommunityFeed(true);
+      openModal('Live Community Chat', `<div id="communityModalBody"></div>`);
+      _subscribeCommunityRealtime();
+      renderCommunityModalBody(false);
+      refreshCommunityLive(true);
     }
 
-    function renderCommunityModalBody() {
+    function _renderCommunityMessagesListHtml() {
+      const chronological = [...(state.communityPosts || [])].sort(
+        (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0)
+      );
+      if (chronological.length === 0) {
+        return `<div class="text-xs text-muted" style="text-align:center;padding:28px 12px;">No messages yet. Say hi to the ScrimZone squad below!</div>`;
+      }
+
+      const myId = state.profile?.id || '';
+      return chronological.map((c) => {
+        const bodyTxt = _extractCommunityBody(c);
+        const isOfficial = _isOfficialCommunityPost(c);
+        const editedHtml = c.is_edited ? ' <span class="text-muted">(edited)</span>' : '';
+
+        if (isOfficial) {
+          const titleTxt = _extractCommunityTitle(c);
+          return `
+            <div style="background:rgba(251,191,36,0.1);border:1px solid rgba(251,191,36,0.38);border-radius:11px;padding:9px 11px;">
+              <div class="flex-between gap-6">
+                <span class="text-xs font-bold text-gold">${c.is_pinned ? '📌 ' : '📣 '}${esc(titleTxt)}</span>
+                <span style="font-size:9.5px;color:var(--text-secondary);flex-shrink:0;">${formatDateTime(c.created_at)}</span>
+              </div>
+              ${bodyTxt ? `<div class="text-xs mt-6" style="color:#fef3c7;white-space:pre-wrap;word-break:break-word;line-height:1.45;">${esc(bodyTxt)}${editedHtml}</div>` : ''}
+              ${c.image_url ? `<img src="${esc(c.image_url)}" alt="Announcement" loading="lazy" onclick="openSafeUrl('${escJs(c.image_url)}')" style="width:100%;max-height:170px;object-fit:cover;border-radius:8px;margin-top:7px;cursor:pointer;" />` : ''}
+            </div>`;
+        }
+
+        const senderId = c.user_id || c.author_id || '';
+        const isMine = Boolean(myId && String(senderId) === String(myId));
+        const senderName = String(c.author_name || 'Player').trim();
+
+        return `
+          <div style="display:flex;justify-content:${isMine ? 'flex-end' : 'flex-start'};">
+            <div style="
+              max-width:84%;padding:8px 11px;border-radius:12px;
+              background:${isMine ? 'rgba(249,115,22,0.18)' : 'var(--bg-elevated)'};
+              border:1px solid ${isMine ? 'rgba(249,115,22,0.4)' : 'var(--border-subtle)'};
+            ">
+              <div class="flex-between gap-8" style="margin-bottom:2px;">
+                <span style="font-size:10px;font-weight:800;color:${isMine ? '#fdba74' : '#c4b5fd'};">${isMine ? 'You' : esc(senderName)}</span>
+                <span style="font-size:9px;color:var(--text-secondary);">${formatDateTime(c.created_at)}</span>
+              </div>
+              <div class="text-xs" style="color:#f8fafc;white-space:pre-wrap;word-break:break-word;line-height:1.4;">${esc(bodyTxt)}${editedHtml}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function _getCommunityCooldownRemaining() {
+      const slow = Number(state.communitySettings?.slow_mode_seconds) || 0;
+      if (slow <= 0 || !state.communityLastSentAt) return 0;
+      const elapsed = Math.floor((Date.now() - state.communityLastSentAt) / 1000);
+      return Math.max(0, slow - elapsed);
+    }
+
+    function _startCommunityCooldownTicker() {
+      clearInterval(state.communityCooldownTimer);
+      state.communityCooldownTimer = setInterval(() => {
+        const rem = _getCommunityCooldownRemaining();
+        const btn = document.getElementById('userCommSendBtn');
+        if (!btn) {
+          clearInterval(state.communityCooldownTimer);
+          return;
+        }
+        if (rem > 0) {
+          btn.disabled = true;
+          btn.textContent = `${rem}s`;
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Send';
+          clearInterval(state.communityCooldownTimer);
+          state.communityCooldownTimer = null;
+        }
+      }, 500);
+    }
+
+    function onUserCommInput(el) {
+      const counter = document.getElementById('userCommCharCount');
+      if (counter && el) counter.textContent = `${el.value.length}/200`;
+    }
+
+    function renderCommunityModalBody(preserveDraft = false) {
       const wrap = document.getElementById('communityModalBody');
       if (!wrap) return;
+
+      const prevDraft = preserveDraft ? (document.getElementById('userCommInput')?.value || '') : '';
+      const hadFocus = preserveDraft && document.activeElement?.id === 'userCommInput';
+
       const s = state.settings;
       const waLink = s.whatsapp_link || s.whatsapp_url || '';
       const tgLink = s.telegram_link || s.telegram_url || '';
-      const posts = (state.communityPosts || []).filter(
-        (c) => c.is_admin === true || c.is_pinned === true || !c.user_id || c.title
-      );
+      const cfg = state.communitySettings || { chat_enabled: true, slow_mode_seconds: 0, allow_links: false };
+      const chatOn = cfg.chat_enabled !== false;
+      const slowSec = Number(cfg.slow_mode_seconds) || 0;
+      const activeBan = _getActiveUserCommunityBan();
+      const remCooldown = _getCommunityCooldownRemaining();
+      const isStaffUser = state.profile && ['super_admin', 'staff'].includes(String(state.profile.role || '').toLowerCase());
+
+      let composerHtml = '';
+      if (!state.profile) {
+        composerHtml = `
+          <div class="card" style="background:var(--bg-app);text-align:center;padding:11px;">
+            <div class="text-xs text-muted">Sign in to chat live with other players.</div>
+            <button type="button" class="btn-primary mt-6" style="padding:8px 16px;font-size:12px;" onclick="openAuthModal('login','Sign in to chat in Live Community.')">Sign In to Chat</button>
+          </div>`;
+      } else if (activeBan && !isStaffUser) {
+        const expText = activeBan.ban_type === 'permanent' || !activeBan.expires_at
+          ? 'Permanently muted from Live Community.'
+          : `Muted until ${formatDateTime(activeBan.expires_at)}.`;
+        composerHtml = `
+          <div style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.4);border-radius:10px;padding:10px 12px;">
+            <div class="text-xs font-bold text-red">Chat Restricted</div>
+            <div class="text-xs mt-6" style="color:#fecaca;">${esc(expText)}${activeBan.reason ? ` Reason: ${esc(activeBan.reason)}` : ''}</div>
+          </div>`;
+      } else if (!chatOn && !isStaffUser) {
+        composerHtml = `
+          <div style="background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);border-radius:10px;padding:10px 12px;text-align:center;">
+            <div class="text-xs font-bold text-gold">Live chat is currently paused by Admin.</div>
+          </div>`;
+      } else {
+        const rulesHint = [
+          'Text only (max 200 chars)',
+          !cfg.allow_links ? 'No links' : '',
+          slowSec > 0 ? `Slow mode: ${slowSec}s` : '',
+        ].filter(Boolean).join(' • ');
+
+        composerHtml = `
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <div class="flex-between text-xs text-muted" style="font-size:10px;padding:0 2px;">
+              <span>${esc(rulesHint)}</span>
+              <span id="userCommCharCount">${prevDraft.length}/200</span>
+            </div>
+            <div style="display:flex;gap:7px;align-items:center;">
+              <input
+                id="userCommInput"
+                type="text"
+                maxlength="200"
+                class="form-input"
+                style="margin-top:0;flex:1;padding:10px 11px;font-size:12.5px;"
+                value="${esc(prevDraft)}"
+                placeholder="Write a message..."
+                oninput="onUserCommInput(this)"
+                onkeydown="if(event.key==='Enter'){ event.preventDefault(); sendPlayerCommunityMessage(); }"
+              />
+              <button
+                id="userCommSendBtn"
+                type="button"
+                class="btn-primary"
+                style="padding:10px 15px;flex-shrink:0;"
+                ${state.communitySendBusy || remCooldown > 0 ? 'disabled' : ''}
+                onclick="sendPlayerCommunityMessage()"
+              >${state.communitySendBusy ? '...' : (remCooldown > 0 ? `${remCooldown}s` : 'Send')}</button>
+            </div>
+          </div>`;
+      }
 
       wrap.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:11px;">
-          ${(waLink || tgLink) ? `
-            <div class="card" style="background:linear-gradient(135deg,rgba(109,40,217,0.22),rgba(16,185,129,0.14));border-color:rgba(167,139,250,0.35);padding:12px;">
-              <div class="font-bold" style="font-size:12.5px;color:#fff;">Join Live Squad Chat &amp; Room Alerts</div>
-              <p class="text-xs text-muted mt-6">Chat with other players, find teammates, and get instant room updates on our official groups.</p>
-              <div style="display:grid;grid-template-columns:${waLink && tgLink ? '1fr 1fr' : '1fr'};gap:8px;margin-top:10px;">
-                ${waLink ? `<button type="button" class="btn-primary" style="background:linear-gradient(135deg,#10b981,#059669);box-shadow:0 4px 12px rgba(16,185,129,0.28);font-size:12px;" onclick="openSafeUrl('${escJs(waLink)}')">WhatsApp Group</button>` : ''}
-                ${tgLink ? `<button type="button" class="btn-purple" style="font-size:12px;" onclick="openSafeUrl('${escJs(tgLink)}')">Telegram Channel</button>` : ''}
-              </div>
-            </div>` : ''}
-
-          <div class="flex-between">
-            <span class="text-xs font-bold text-muted">OFFICIAL ANNOUNCEMENTS (${posts.length})</span>
-            <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:10.5px;" onclick="refreshCommunityFeed(false)">↻ Refresh</button>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="flex-between gap-6">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="live-pill" style="${chatOn ? '' : 'color:#fca5a5;background:rgba(239,68,68,0.14);border-color:rgba(239,68,68,0.35);'}">
+                <span class="live-dot" style="${chatOn ? 'background:var(--green);' : 'background:var(--red);animation:none;'}"></span>
+                ${chatOn ? 'LIVE CHAT' : 'PAUSED'}
+              </span>
+              <span class="text-xs text-muted">Last ${(state.communityPosts || []).length} msgs</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${waLink ? `<button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10px;color:#6ee7b7;border-color:rgba(16,185,129,0.35);" onclick="openSafeUrl('${escJs(waLink)}')">WhatsApp</button>` : ''}
+              ${tgLink ? `<button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10px;color:#c4b5fd;border-color:rgba(139,92,246,0.35);" onclick="openSafeUrl('${escJs(tgLink)}')">Telegram</button>` : ''}
+              <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;" onclick="refreshCommunityLive(false)">↻</button>
+            </div>
           </div>
 
-          ${posts.length === 0
-            ? `<div class="card text-xs text-muted" style="text-align:center;background:var(--bg-app);padding:22px;">No official announcements posted yet.</div>`
-            : posts.map((c) => {
-                const bodyTxt = _extractCommunityBody(c);
-                const titleTxt = _extractCommunityTitle(c);
-                return `
-                  <div class="card" style="background:var(--bg-app);${c.is_pinned ? 'border-color:rgba(251,191,36,0.4);' : ''}">
-                    <div class="flex-between gap-6">
-                      <span class="font-bold text-gold" style="font-size:12.5px;">${c.is_pinned ? '📌 ' : ''}${esc(titleTxt)}</span>
-                      <span class="text-xs text-muted" style="flex-shrink:0;">${formatDateTime(c.created_at)}</span>
-                    </div>
-                    ${bodyTxt ? `<p class="text-xs mt-6" style="color:#e2e8f0;white-space:pre-wrap;line-height:1.5;">${esc(bodyTxt)}${c.is_edited ? ' <span class="text-muted">(edited)</span>' : ''}</p>` : ''}
-                    ${c.image_url ? `<img src="${esc(c.image_url)}" alt="Announcement" loading="lazy" style="width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin-top:8px;border:1px solid var(--border-subtle);" />` : ''}
-                  </div>`;
-              }).join('')
-          }
+          <div id="userCommFeed" style="display:flex;flex-direction:column;gap:8px;height:285px;overflow-y:auto;background:var(--bg-app);border:1px solid var(--border-subtle);border-radius:12px;padding:10px;">
+            ${_renderCommunityMessagesListHtml()}
+          </div>
+
+          ${composerHtml}
         </div>
       `;
+
+      const feed = document.getElementById('userCommFeed');
+      if (feed) feed.scrollTop = feed.scrollHeight;
+      if (hadFocus) {
+        const inp = document.getElementById('userCommInput');
+        if (inp) {
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        }
+      }
+      if (remCooldown > 0) _startCommunityCooldownTicker();
+    }
+
+    async function sendPlayerCommunityMessage() {
+      if (!requireLogin('Sign in to chat in Live Community.')) return;
+      if (state.communitySendBusy) return;
+
+      const inp = document.getElementById('userCommInput');
+      const msg = (inp?.value || '').trim();
+      if (!msg) return;
+      if (msg.length > 200) return showToast('Messages are limited to 200 characters.', 'error');
+
+      const rem = _getCommunityCooldownRemaining();
+      if (rem > 0) return showToast(`Slow mode active — wait ${rem}s.`, 'info');
+
+      state.communitySendBusy = true;
+      const btn = document.getElementById('userCommSendBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '...'; }
+
+      try {
+        const { error } = await sb.rpc('send_community_message', { p_content: msg });
+        if (error) {
+          if (/send_community_message/i.test(error.message || '')) {
+            throw new Error('Live Community SQL not installed yet. Ask Admin to run v4.2 SQL.');
+          }
+          throw error;
+        }
+
+        if (inp) inp.value = '';
+        state.communityLastSentAt = Date.now();
+        state.communitySendBusy = false;
+        await refreshCommunityLive(true);
+        if ((Number(state.communitySettings?.slow_mode_seconds) || 0) > 0) {
+          _startCommunityCooldownTicker();
+        }
+      } catch (err) {
+        state.communitySendBusy = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
+        showToast(err.message || 'Message could not be sent.', 'error');
+        refreshCommunityLive(true);
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -3384,6 +3671,7 @@
 
     function openContactModal(prefillSubject = '', opts = null) {
       teardownSupportRealtime();
+      teardownCommunityRealtime();
       state.activeTicketId = null;
       state.supportDraftCtx = opts || null;
       const s = state.settings;
