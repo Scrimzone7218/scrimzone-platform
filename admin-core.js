@@ -295,10 +295,18 @@ function escJs(str) {
 
 function showToast(msg, type = 'ok') {
   const box = document.getElementById('toastBox');
+  if (!box) return;
   box.textContent = msg;
+  box.title = 'Click to dismiss';
+  box.style.cursor = 'pointer';
+  box.onclick = () => {
+    clearTimeout(window._tTimer);
+    box.classList.remove('show');
+  };
   box.className = `toast show ${type}`;
   clearTimeout(window._tTimer);
-  window._tTimer = setTimeout(() => box.classList.remove('show'), 2800);
+  const duration = (type === 'err' || type === 'error' || type === 'warn') ? 6500 : 4500;
+  window._tTimer = setTimeout(() => box.classList.remove('show'), duration);
 }
 
 function fmtDate(iso) {

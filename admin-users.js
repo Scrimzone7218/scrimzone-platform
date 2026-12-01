@@ -381,6 +381,7 @@ function _renderUsersTableHtml(filtered) {
                           <span style="font-size:12.5px;font-weight:800;color:#1e1b4b;">${esc(name)}</span>
                           ${u.is_banned ? `<span class="status-pill status-inactive" style="padding:1.5px 6px;font-size:8.5px;">BANNED</span>` : ''}
                           ${u.role === 'player' && (u.profile_completed === false || !u.phone) ? `<span style="background:#fef3c7;color:#b45309;font-size:8.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;">PENDING SETUP</span>` : ''}
+                          ${Number(u.pending_recovery) > 0 ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:8.5px;font-weight:900;padding:1.5px 6px;border-radius:5px;" title="${esc(u.pending_recovery_reason || 'Pending Recovery')}">DUE ₹${Number(u.pending_recovery)}</span>` : ''}
                         </div>
                         <div style="font-size:10.5px;color:#94a3b8;font-weight:500;">${esc(u.email || '—')}</div>
                       </div>
@@ -607,8 +608,14 @@ function renderUserProfileView(el, userId) {
             ${u.is_partner ? `<span style="background:#fef3c7;color:#b45309;font-size:9px;font-weight:900;padding:2px 7px;border-radius:6px;">★ PARTNER</span>` : ''}
             ${u.role === 'player' && (u.profile_completed === false || !u.phone) ? `<span style="background:#fef3c7;color:#b45309;font-size:9px;font-weight:900;padding:2px 7px;border-radius:6px;">⏳ SETUP PENDING</span>` : ''}
             ${u.is_banned ? `<span class="status-pill status-inactive">● BANNED</span>` : ''}
+            ${Number(u.pending_recovery) > 0 ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fca5a5;font-size:9.5px;font-weight:900;padding:2.5px 8px;border-radius:6px;">RECOVERY DUE: ₹${Number(u.pending_recovery)}</span>` : ''}
           </div>
           ${u.is_banned && u.ban_reason ? `<div style="margin-top:5px;font-size:11px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:3px 9px;border-radius:7px;display:inline-block;">Ban Reason: ${esc(u.ban_reason)}</div>` : ''}
+          ${Number(u.pending_recovery) > 0 ? `
+            <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff7ed;border:1px solid #fed7aa;padding:6px 10px;border-radius:8px;font-size:11px;color:#9a3412;">
+              <span><strong>Auto-Recovery Pending (₹${Number(u.pending_recovery)}):</strong> ${esc(u.pending_recovery_reason || 'Will auto-deduct from next Deposit or Match Winning.')}</span>
+              ${can('users_adjust_wallet') ? `<button type="button" class="act-pill" style="background:#fff;border:1px solid #fdba74;color:#c2410c;padding:2px 8px;font-size:10px;" onclick="openClearUserRecoveryModal('${u.id}')">✓ Clear Due</button>` : ''}
+            </div>` : ''}
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:#64748b;font-weight:600;">
             <span style="display:inline-flex;align-items:center;gap:5px;"><span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.mail}</span> ${esc(u.email || 'Not provided')}</span>
             <span style="display:inline-flex;align-items:center;gap:5px;"><span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.phone}</span> ${esc(u.phone || 'Not provided')}</span>
@@ -1606,5 +1613,54 @@ async function deleteUserAccount(userId) {
     await syncAllData(false);
   } catch (err) {
     showToast(err.message || 'Failed to delete user.', 'err');
+  }
+}
+
+
+// ---------- Clear / Waive User Pending Recovery Due Modal ----------
+function openClearUserRecoveryModal(userId) {
+  const u = getProfileById(userId);
+  if (!u || !(Number(u.pending_recovery) > 0)) return;
+  const due = Number(u.pending_recovery) || 0;
+  openCustomModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #f1f5f9;background:#fff;">
+      <div style="font-size:13px;font-weight:900;color:var(--text-dark);">CLEAR PENDING RECOVERY DUE</div>
+      <button type="button" onclick="closeModal()" style="width:28px;height:28px;border-radius:8px;border:none;background:#f8fafc;color:#64748b;font-size:14px;cursor:pointer;">✕</button>
+    </div>
+    <div class="modal-body" style="padding:16px 18px;gap:12px;background:#fff;">
+      <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:9px;padding:10px 12px;font-size:12px;color:#9a3412;">
+        <div><strong>Player:</strong> ${esc(_getUserName(u))} • <strong>Pending Due:</strong> ₹${due}</div>
+        ${u.pending_recovery_reason ? `<div style="margin-top:3px;font-size:11px;"><strong>Original Reason:</strong> ${esc(u.pending_recovery_reason)}</div>` : ''}
+      </div>
+      <div>
+        <label class="field-label">REASON FOR CLEARING / WAIVING DUE</label>
+        <input id="clearRecReason" class="input-field" value="Waived by Admin after verification" placeholder="Enter exact reason shown to player..." />
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn-purple btn-sm btn-outline" onclick="closeModal()">Cancel</button>
+        <button id="clearRecConfirmBtn" type="button" class="btn-purple btn-sm btn-green" onclick="confirmClearUserRecovery('${u.id}')">✓ Clear ₹${due} Due</button>
+      </div>
+    </div>
+  `);
+}
+
+async function confirmClearUserRecovery(userId) {
+  const reason = (document.getElementById('clearRecReason')?.value || '').trim();
+  const btn = document.getElementById('clearRecConfirmBtn');
+  if (!reason) return showToast('Enter a reason for clearing the due.', 'err');
+  if (btn) { btn.disabled = true; btn.textContent = 'Clearing...'; }
+  try {
+    const { data, error } = await sb.rpc('admin_clear_user_recovery', {
+      p_user_id: userId,
+      p_reason: reason,
+    });
+    if (error) throw error;
+    closeModal();
+    showToast(`Cleared ₹${data?.cleared_amount || 0} pending recovery due!`);
+    logActivity('wallet', `Cleared pending recovery due for user ${userId}: ${reason}`, 'Users');
+    await syncAllData(false);
+  } catch (err) {
+    showToast(err.message || 'Failed to clear recovery due.', 'err');
+    if (btn) { btn.disabled = false; btn.textContent = '✓ Clear Due'; }
   }
 }

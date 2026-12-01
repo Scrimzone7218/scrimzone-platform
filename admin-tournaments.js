@@ -10,9 +10,8 @@ let _pendingTourBannerFile = null;
 let _tourPrizeRows = [];
 let _cancelState = {
   refundEnabled: false,
-  refundMode: 'full', // 'full' | 'partial_percent' | 'partial_fixed' | 'partial_manual'
+  refundMode: 'full', // 'full' | 'partial_percent' | 'partial_manual'
   percentVal: 50,
-  fixedVal: 0,
   manualMap: {}, // entryId -> number
 };
 let _removePlayerState = {
@@ -76,7 +75,7 @@ function _getTourThumb(t) {
 function _getTourStatusBadge(status) {
   const s = (status || 'Upcoming').toUpperCase();
   if (s === 'ONGOING') return `<span class="status-pill status-active"><span class="status-dot"></span>ONGOING</span>`;
-  if (s === 'UNDER REVIEW') return `<span class="status-pill" style="background:#fef3c7;color:#b45309;"><span class="status-dot"></span>POV REVIEW</span>`;
+  if (s === 'UNDER REVIEW') return `<span class="status-pill" style="background:#fef3c7;color:#b45309;"><span class="status-dot"></span>UNDER REVIEW</span>`;
   if (s === 'COMPLETED') return `<span class="status-pill status-hidden"><span class="status-dot"></span>COMPLETED</span>`;
   if (s === 'CANCELLED') return `<span class="status-pill status-inactive"><span class="status-dot"></span>CANCELLED</span>`;
   return `<span class="status-pill" style="background:#fffbeb;color:#d97706;"><span class="status-dot"></span>UPCOMING</span>`;
@@ -87,7 +86,6 @@ function _fmtRefundModeLabel(mode) {
     none: 'No Refund',
     full: 'Full Refund (100%)',
     partial_percent: 'Partial Refund (%)',
-    partial_fixed: 'Partial Refund (Fixed ₹)',
     partial_manual: 'Manual Per-Player Refund',
   };
   return map[mode] || 'No Refund';
@@ -411,7 +409,7 @@ function _renderTournamentsTableHtml(filtered) {
                       <span style="display:inline-block;background:#ede9fe;color:#7c3aed;font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:5px;">#${autoId}</span>
                       ${maxSlots === 0 ? `<span style="background:#fef3c7;color:#b45309;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;">MEGA ∞</span>` : ''}
                       ${(t.room_id || t.room_published) ? `<span style="background:#ecfdf5;color:#059669;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;">🔑 ROOM LIVE</span>` : ''}
-                      ${(Array.isArray(t.pov_players) && t.pov_players.length > 0) || (t.admin_notice || '').trim() ? `<span style="background:#fffbeb;color:#b45309;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;">📹 POV/MSG</span>` : ''}
+                      ${(t.admin_notice || '').trim() ? `<span style="background:#fffbeb;color:#b45309;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;">📢 MSG</span>` : ''}
                       ${(t.watch_url || '').trim() ? `<span style="background:#fef2f2;color:#dc2626;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;">▶ WATCH</span>` : ''}
                     </div>
                     <div style="font-size:12.5px;font-weight:800;color:var(--text-dark);line-height:1.25;">${esc(t.title)}</div>
@@ -438,9 +436,10 @@ function _renderTournamentsTableHtml(filtered) {
                       ${!locked && (can('tournament_mgmt') || can('tournaments_edit_details') || can('tournaments_room_only') || can('tournaments_notify'))
                         ? `<button class="act-pill" style="background:#fef2f2;color:#dc2626;" onclick="openWatchLinkModal('${t.id}')" title="Add / Edit Live Stream or Recorded Match Video Link">▶ Watch</button>` : ''}
                       ${!locked && (can('tournament_mgmt') || can('tournaments_edit_details') || can('tournaments_notify'))
-                        ? `<button class="act-pill" style="background:#f5f3ff;color:#6d28d9;" onclick="openMatchNoticeModal('${t.id}')" title="Set POV Player Names &amp; Custom Match Message">${SZ_SVG.megaphone} POV/Msg</button>` : ''}
+                        ? `<button class="act-pill" style="background:#f5f3ff;color:#6d28d9;" onclick="openMatchNoticeModal('${t.id}')" title="Set Custom Admin Message (Shown at Scoreboard Head)">${SZ_SVG.megaphone} Message</button>` : ''}
+                      ${_renderMatchTicketsBtnHtml(t.id, false)}
                       ${!locked && can('tournament_mgmt')
-                        ? `<button class="act-pill" style="background:#fef3c7;color:#b45309;" onclick="openResultsForTournament('${t.id}')" title="Manual Scoreboard &amp; POV Review">${SZ_SVG.trophy} Results</button>` : ''}
+                        ? `<button class="act-pill" style="background:#fef3c7;color:#b45309;" onclick="openResultsForTournament('${t.id}')" title="Manual Scoreboard &amp; Prize Credit">${SZ_SVG.trophy} Results</button>` : ''}
                       ${locked
                         ? `<button class="act-pill" style="background:#f1f5f9;color:#64748b;" onclick="openTournamentForm('${t.id}')" title="Cancelled &amp; Locked">${SZ_SVG.lock} Locked</button>`
                         : (can('tournaments_edit_details') || can('tournaments_room_only') || can('tournaments_status_only'))
@@ -785,7 +784,7 @@ function copyTournamentSlotList(tourId) {
     `🗺️ ${t.map || 'Erangel'} (${t.perspective || 'TPP'}) • ${t.mode || 'SOLO'} • ${_getTourDisplayDate(t)} ${_getTourDisplayTime(t)}`,
     `👥 Filled: ${joined.length}/${Number(t.total_slots) > 0 ? t.total_slots : '∞'}`,
     `--------------------------------`,
-    ...joined.map((e, idx) => `${idx + 1}. [${e.slot_label}] ${e.in_game_name}${e.group_name ? ` (${e.group_name})` : ''}${e.is_disqualified ? ' [DQ]' : ''}`),
+    ...joined.map((e, idx) => `${idx + 1}. [${e.slot_label}] ${e.in_game_name}${e.group_name ? ` (${e.group_name})` : ''}`),
   ];
   navigator.clipboard.writeText(lines.join('\n')).then(() => showToast('Lobby slot list copied to clipboard!'));
 }
@@ -882,20 +881,12 @@ async function saveWatchMatchLink(tourId) {
   }
 }
 
-// ---------- 1-Click POV Request Names & Custom Match Message Modal ----------
-function _parsePovList(rawStr) {
-  return String(rawStr || '')
-    .split(/[,\n]+/)
-    .map((s) => s.trim())
-    .filter((s, idx, arr) => s.length > 0 && arr.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === idx);
-}
-
+// ---------- 1-Click Custom Admin Message Box Modal (Shown at Scoreboard Head) ----------
 function openMatchNoticeModal(tourId) {
   const t = getTourById(tourId);
   if (!t || _isTourLocked(t)) return;
   const autoId = getAutoId(t, state.tournaments);
-  const joined = state.entries.filter((e) => e.tournament_id === tourId);
-  const currentPov = Array.isArray(t.pov_players) ? t.pov_players : [];
+  const joinedCount = state.entries.filter((e) => e.tournament_id === tourId).length;
   const currentNotice = t.admin_notice || '';
 
   openCustomModal(`
@@ -903,7 +894,7 @@ function openMatchNoticeModal(tourId) {
       <div style="display:flex;align-items:center;gap:8px;">
         <span style="width:28px;height:28px;border-radius:8px;background:#fef3c7;color:#b45309;display:inline-flex;align-items:center;justify-content:center;">${SZ_SVG.megaphone}</span>
         <div>
-          <div style="font-size:13px;font-weight:900;color:var(--text-dark);">POV &amp; CUSTOM MESSAGE BOX • #${autoId}</div>
+          <div style="font-size:13px;font-weight:900;color:var(--text-dark);">CUSTOM MESSAGE BOX • #${autoId}</div>
           <div style="font-size:10.5px;color:#64748b;font-weight:600;">Shown at the TOP (head) of Scoreboard &amp; Messages tab for players</div>
         </div>
       </div>
@@ -911,140 +902,309 @@ function openMatchNoticeModal(tourId) {
     </div>
 
     <div class="modal-body" style="padding:16px 18px;gap:12px;background:#fff;">
-      ${joined.length > 0 ? `
-        <div>
-          <label class="field-label">QUICK TAP PLAYERS TO REQUEST POV (${joined.length} JOINED)</label>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow-y:auto;padding:8px;border:1px solid #eef0f6;border-radius:9px;background:#f8fafc;">
-            ${joined.map((e) => {
-              const label = `${e.in_game_name} (${e.slot_label})`;
-              const isSel = currentPov.some((p) => String(p).toLowerCase() === label.toLowerCase() || String(p).toLowerCase() === String(e.in_game_name || '').toLowerCase());
-              return `
-                <button type="button" onclick="toggleQuickPovChip('mnPovInput', '${escJs(label)}', this)" style="
-                  padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;
-                  border:1px solid ${isSel ? '#d97706' : '#cbd5e1'};
-                  background:${isSel ? '#fef3c7' : '#fff'};
-                  color:${isSel ? '#b45309' : '#475569'};
-                ">${isSel ? '📹 ' : '+ '}${esc(e.in_game_name)} <span style="opacity:0.7;">(${esc(e.slot_label)})</span></button>`;
-            }).join('')}
-          </div>
-        </div>` : ''}
-
       <div>
-        <label class="field-label">POV REQUESTED PLAYER NAMES (COMMA SEPARATED — OPTIONAL)</label>
-        <input id="mnPovInput" class="input-field" value="${esc(currentPov.join(', '))}" placeholder="e.g. PlayerOne (Slot 4), PlayerTwo (Slot 12)" />
-      </div>
-
-      <div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
           <label class="field-label" style="margin-bottom:0;">CUSTOM ADMIN MESSAGE (SHOWN AT SCOREBOARD HEAD)</label>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button type="button" class="act-pill act-edit" style="padding:2px 7px;font-size:10px;" onclick="applyMatchNoticePreset('mnNoticeInput','pov30')">📹 POV 30m</button>
+            <button type="button" class="act-pill act-edit" style="padding:2px 7px;font-size:10px;" onclick="applyMatchNoticePreset('mnNoticeInput','pov_ss')">📹 POV/Screenshot</button>
             <button type="button" class="act-pill" style="background:#fef3c7;color:#b45309;padding:2px 7px;font-size:10px;" onclick="applyMatchNoticePreset('mnNoticeInput','checking')">🔍 Checking</button>
             <button type="button" class="act-pill act-disable" style="padding:2px 7px;font-size:10px;" onclick="applyMatchNoticePreset('mnNoticeInput','cleared')">✅ Cleared</button>
           </div>
         </div>
-        <textarea id="mnNoticeInput" rows="3" class="textarea-field" placeholder="e.g. Listed players must submit full match handcam/screen POV on WhatsApp or Support Ticket within 30 minutes before prize payout.">${esc(currentNotice)}</textarea>
+        <textarea id="mnNoticeInput" rows="4" class="textarea-field" placeholder="Write any custom message, POV/Screenshot instructions, or paste a clickable https:// link for players...">${esc(currentNotice)}</textarea>
+        <div class="field-help">Tip: Any <strong>https://</strong> link pasted here becomes automatically <strong>clickable</strong> in the User App.</div>
       </div>
 
       <label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#059669;cursor:pointer;background:#ecfdf5;border:1px solid #bbf7d0;padding:9px 11px;border-radius:9px;">
-        <input type="checkbox" id="mnNotifyPlayers" ${joined.length > 0 ? 'checked' : ''} style="width:15px;height:15px;accent-color:#059669;" />
-        Also send bell notification alert to all joined players
+        <input type="checkbox" id="mnNotifyPlayers" ${joinedCount > 0 ? 'checked' : ''} style="width:15px;height:15px;accent-color:#059669;" />
+        Also send bell notification alert to all ${joinedCount} joined player(s)
       </label>
 
       <div style="display:flex;gap:8px;justify-content:space-between;margin-top:4px;">
-        <button type="button" class="act-pill act-delete" onclick="clearMatchNoticeInputs('mnPovInput','mnNoticeInput')">Clear Box</button>
+        <button type="button" class="act-pill act-delete" onclick="clearMatchNoticeInput('mnNoticeInput')">Clear Box</button>
         <div style="display:flex;gap:8px;">
           <button type="button" class="btn-purple btn-sm btn-outline" onclick="closeModal()">Cancel</button>
-          <button id="mnSaveBtn" type="button" class="btn-purple btn-sm" onclick="saveMatchNoticeFromModal('${t.id}')">✓ Save POV &amp; Message</button>
+          <button id="mnSaveBtn" type="button" class="btn-purple btn-sm" onclick="saveMatchNoticeFromModal('${t.id}')">✓ Save Message</button>
         </div>
       </div>
     </div>
   `);
 }
 
-function toggleQuickPovChip(inputId, label, btnEl) {
-  const inp = document.getElementById(inputId);
-  if (!inp) return;
-  const list = _parsePovList(inp.value);
-  const idx = list.findIndex((x) => x.toLowerCase() === label.toLowerCase());
-  const added = idx === -1;
-  if (added) list.push(label);
-  else list.splice(idx, 1);
-  inp.value = list.join(', ');
-  if (btnEl) {
-    btnEl.style.borderColor = added ? '#d97706' : '#cbd5e1';
-    btnEl.style.background = added ? '#fef3c7' : '#fff';
-    btnEl.style.color = added ? '#b45309' : '#475569';
-    btnEl.innerHTML = `${added ? '📹 ' : '+ '}${esc(label)}`;
-  }
-}
-
 function applyMatchNoticePreset(textareaId, preset) {
   const el = document.getElementById(textareaId);
   if (!el) return;
-  if (preset === 'pov30') {
-    el.value = 'POV Required: Listed players must submit full match screen recording / handcam POV on WhatsApp or Support Ticket within 30 minutes. Failing to submit POV will result in disqualification (₹0 prize).';
+  if (preset === 'pov_ss') {
+    el.value = 'POV / Screenshot Required: Players requested for verification must submit their match screen recording / result screenshot via Match Support or WhatsApp within 30 minutes before prize payout.';
   } else if (preset === 'checking') {
-    el.value = 'Match is currently under Fair-Play & POV Review. Provisional kills/ranks are visible below. Winning Coins will be credited once verification is completed.';
+    el.value = 'Match is currently under verification review. Provisional kills & ranks are visible below. Winning Coins will be credited once review is completed.';
   } else if (preset === 'cleared') {
-    el.value = 'Fair-Play & POV verification completed! Verified Winning Coins have been credited to all eligible winners.';
+    el.value = 'Match verification completed! Verified Winning Coins have been credited to all eligible winners.';
   }
 }
 
-function clearMatchNoticeInputs(povId, noticeId) {
-  const p = document.getElementById(povId);
+function clearMatchNoticeInput(noticeId) {
   const n = document.getElementById(noticeId);
-  if (p) p.value = '';
   if (n) n.value = '';
 }
 
-async function _persistMatchNotice(tourId, povList, noticeText, notifyPlayers, btnEl) {
+async function _persistMatchNotice(tourId, noticeText, notifyPlayers, btnEl) {
   const origTxt = btnEl ? btnEl.textContent : '';
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Saving...'; }
   try {
     let { data, error } = await sb.rpc('admin_update_match_notice', {
       p_tournament_id: tourId,
-      p_pov_players: povList,
       p_admin_notice: noticeText,
       p_notify_players: notifyPlayers,
     });
     if (error && /admin_update_match_notice/i.test(error.message || '')) {
-      throw new Error('Run scrimzone-v4.7-tournaments-pro.sql in Supabase first to save POV & Custom Message box.');
+      throw new Error('Run scrimzone-v4.9-all-in-one.sql in Supabase first to save Custom Message Box.');
     }
     if (error) throw error;
     const t = getTourById(tourId);
     if (t) {
-      t.pov_players = povList;
       t.admin_notice = noticeText;
-      t.notice_updated_at = (noticeText || povList.length > 0) ? new Date().toISOString() : null;
+      t.notice_updated_at = noticeText ? new Date().toISOString() : null;
     }
     const nCnt = Number(data?.notified_players) || 0;
-    showToast(nCnt > 0 ? `POV & Message Box saved & ${nCnt} player(s) notified!` : 'POV & Message Box saved live!');
-    logActivity('tournament', `Updated POV & Message Box for tournament ${tourId} (${povList.length} POV players)`, 'Tournaments');
+    showToast(nCnt > 0 ? `Custom message saved & ${nCnt} player(s) notified!` : 'Custom message saved live!');
+    logActivity('tournament', `Updated Custom Message Box for tournament ${tourId}`, 'Tournaments');
     await syncAllData(false);
     return true;
   } catch (err) {
-    showToast(err.message || 'Failed to save POV & Message Box.', 'err');
+    showToast(err.message || 'Failed to save Custom Message Box.', 'err');
     if (btnEl) { btnEl.disabled = false; btnEl.textContent = origTxt; }
     return false;
   }
 }
 
 async function saveMatchNoticeFromModal(tourId) {
-  const povList = _parsePovList(document.getElementById('mnPovInput')?.value || '');
   const noticeText = (document.getElementById('mnNoticeInput')?.value || '').trim();
   const notifyPlayers = Boolean(document.getElementById('mnNotifyPlayers')?.checked);
   const btn = document.getElementById('mnSaveBtn');
-  const ok = await _persistMatchNotice(tourId, povList, noticeText, notifyPlayers, btn);
+  const ok = await _persistMatchNotice(tourId, noticeText, notifyPlayers, btn);
   if (ok) closeModal();
 }
 
 async function saveMatchNoticeInline(tourId) {
-  const povList = _parsePovList(document.getElementById('resPovPlayersInput')?.value || '');
   const noticeText = (document.getElementById('resAdminNoticeInput')?.value || '').trim();
   const notifyPlayers = Boolean(document.getElementById('resNoticeNotifyPlayers')?.checked);
   const btn = document.getElementById('saveInlineNoticeBtn');
-  await _persistMatchNotice(tourId, povList, noticeText, notifyPlayers, btn);
+  await _persistMatchNotice(tourId, noticeText, notifyPlayers, btn);
+}
+
+// ---------- In-Match Support Tickets Panel (Admin 2-Way Live Chat Inside Each Tournament) ----------
+let _mtModalState = { tourId: null, ticketId: null };
+
+function _getMatchTickets(tourId) {
+  const tid = String(tourId || '');
+  return (state.supportTickets || [])
+    .filter((tk) => String(tk.linked_type || '').toLowerCase() === 'tournament' && String(tk.linked_id || '') === tid)
+    .sort((a, b) => new Date(b.last_message_at || b.created_at || 0) - new Date(a.last_message_at || a.created_at || 0));
+}
+
+function _renderMatchTicketsBtnHtml(tourId, padded = false) {
+  if (!(state.isSuperAdmin || can('support_view') || can('support_reply') || can('tournament_mgmt'))) return '';
+  const tks = _getMatchTickets(tourId);
+  const openCnt = tks.filter((x) => ['open', 'in_progress', 'waiting_user'].includes(String(x.status || 'open').toLowerCase())).length;
+  const unreadCnt = tks.filter((x) => x.unread_admin).length;
+  const bg = unreadCnt > 0 ? '#fef2f2' : openCnt > 0 ? '#fff7ed' : '#f1f5f9';
+  const color = unreadCnt > 0 ? '#dc2626' : openCnt > 0 ? '#c2410c' : '#475569';
+  const padStyle = padded ? 'padding:7px 11px;' : '';
+  return `<button type="button" class="act-pill" style="background:${bg};color:${color};${padStyle}" onclick="openMatchTicketsModal('${tourId}')" title="View &amp; Reply to Player Support Tickets for this Match">💬 Tickets${tks.length > 0 ? ` (${openCnt > 0 ? openCnt + '/' : ''}${tks.length})` : ''}</button>`;
+}
+
+function _getPlayerSlotSummaryForMatch(userId, tourId) {
+  const list = (state.entries || []).filter((e) => String(e.user_id) === String(userId) && String(e.tournament_id) === String(tourId));
+  if (list.length === 0) return 'Not Joined';
+  return list.map((e) => `${e.in_game_name} (${e.slot_label})`).join(', ');
+}
+
+function _getTicketThreadMessagesForMatch(tk) {
+  const allMsgs = (state.supportMessages || [])
+    .filter((m) => String(m.ticket_id) === String(tk.id) && !m.is_internal_note)
+    .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  if (allMsgs.length > 0) return allMsgs;
+  const fallback = [];
+  if ((tk.message || '').trim()) {
+    fallback.push({ id: `init-${tk.id}`, sender_role: 'player', message: tk.message, created_at: tk.created_at });
+  }
+  if ((tk.admin_reply || '').trim()) {
+    fallback.push({ id: `rep-${tk.id}`, sender_role: 'staff', message: tk.admin_reply, created_at: tk.updated_at || tk.created_at });
+  }
+  return fallback;
+}
+
+function openMatchTicketsModal(tourId, selectedTicketId = null) {
+  const t = getTourById(tourId);
+  if (!t) return;
+  const tks = _getMatchTickets(tourId);
+  const chosenId = selectedTicketId && tks.some((x) => String(x.id) === String(selectedTicketId))
+    ? selectedTicketId
+    : (tks[0]?.id || null);
+
+  _mtModalState = { tourId, ticketId: chosenId };
+
+  // Mark selected ticket as read if unread
+  const selTk = tks.find((x) => String(x.id) === String(chosenId)) || null;
+  if (selTk && selTk.unread_admin) {
+    selTk.unread_admin = false;
+    sb.rpc('admin_update_support_ticket', { p_ticket_id: selTk.id, p_mark_read: true }).then(() => {
+      if (typeof renderSidebar === 'function') renderSidebar();
+    });
+  }
+
+  const autoId = getAutoId(t, state.tournaments);
+  const statusPillStyle = (st) => {
+    const s = String(st || 'open').toLowerCase();
+    if (s === 'resolved' || s === 'closed') return 'background:#dcfce7;color:#15803d;';
+    if (s === 'waiting_user') return 'background:#eff6ff;color:#2563eb;';
+    if (s === 'in_progress') return 'background:#fef3c7;color:#b45309;';
+    return 'background:#fee2e2;color:#dc2626;';
+  };
+
+  let chatHtml = '';
+  if (!selTk) {
+    chatHtml = `<div style="text-align:center;color:#94a3b8;padding:34px 14px;font-size:12.5px;">No player support tickets raised for <strong>#${autoId} ${esc(t.title)}</strong> yet.</div>`;
+  } else {
+    const prof = getProfileById(selTk.user_id);
+    const slotInfo = _getPlayerSlotSummaryForMatch(selTk.user_id, tourId);
+    const msgs = _getTicketThreadMessagesForMatch(selTk);
+    const normSt = String(selTk.status || 'open').toLowerCase();
+    const tkNum = selTk.display_id || String(selTk.id).slice(0, 8).toUpperCase();
+
+    chatHtml = `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="background:#ede9fe;color:#7c3aed;font-size:10px;font-weight:800;padding:1.5px 6px;border-radius:5px;">Ticket #${esc(tkNum)}</span>
+              <span style="font-size:12.5px;font-weight:800;color:var(--text-dark);">${esc(selTk.subject)}</span>
+            </div>
+            <div style="font-size:11px;color:#475569;margin-top:3px;"><strong>Player:</strong> ${esc(prof?.full_name || prof?.email || 'Player')} • <strong>Slot:</strong> ${esc(slotInfo)}</div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${['in_progress', 'resolved', 'closed'].map((stKey) => `
+              <button type="button" class="act-pill" style="${normSt === stKey ? 'background:#7c3aed;color:#fff;' : 'background:#fff;border:1px solid #cbd5e1;color:#475569;'}font-size:10px;padding:4px 8px;" onclick="updateMatchTicketStatus('${selTk.id}','${stKey}')">${stKey.replace('_', ' ').toUpperCase()}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div id="mtChatFeed" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;">
+          ${msgs.map((m) => {
+            const isStaff = ['staff', 'super_admin', 'admin'].includes(String(m.sender_role || '').toLowerCase());
+            return `
+              <div style="display:flex;justify-content:${isStaff ? 'flex-end' : 'flex-start'};">
+                <div style="max-width:82%;padding:8px 11px;border-radius:10px;background:${isStaff ? '#ede9fe' : '#fff'};border:1px solid ${isStaff ? '#c4b5fd' : '#e2e8f0'};">
+                  <div style="font-size:10px;font-weight:800;color:${isStaff ? '#6d28d9' : '#475569'};margin-bottom:2px;">${isStaff ? 'You (Admin)' : esc(prof?.in_game_name || prof?.full_name || 'Player')}</div>
+                  <div style="font-size:12px;color:#1e293b;white-space:pre-wrap;word-break:break-word;line-height:1.45;">${esc(m.message)}</div>
+                  <div style="font-size:9.5px;color:#94a3b8;margin-top:3px;text-align:right;">${fmtDateTime(m.created_at)}</div>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:flex-end;">
+          <textarea id="mtReplyInput" rows="2" class="textarea-field" style="flex:1;" placeholder="Type reply to player for this match..." onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendAdminMatchTicketReply('${selTk.id}'); }"></textarea>
+          <button id="mtReplyBtn" type="button" class="btn-purple btn-sm" style="height:40px;" onclick="sendAdminMatchTicketReply('${selTk.id}')">Send Reply</button>
+        </div>
+      </div>`;
+  }
+
+  openCustomModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #f1f5f9;background:#fff;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="width:28px;height:28px;border-radius:8px;background:#fff7ed;color:#c2410c;display:inline-flex;align-items:center;justify-content:center;font-size:14px;">💬</span>
+        <div>
+          <div style="font-size:13px;font-weight:900;color:var(--text-dark);">MATCH SUPPORT TICKETS • #${autoId}</div>
+          <div style="font-size:10.5px;color:#64748b;font-weight:600;">${esc(t.title)} (${tks.length} ticket${tks.length === 1 ? '' : 's'}) • Synced with Helpdesk</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" class="act-pill" style="background:#f1f5f9;color:#475569;" onclick="refreshMatchTicketsModal()">↻ Refresh</button>
+        <button type="button" onclick="closeModal()" style="width:28px;height:28px;border-radius:8px;border:none;background:#f8fafc;color:#64748b;font-size:14px;cursor:pointer;">✕</button>
+      </div>
+    </div>
+
+    <div class="modal-body" style="padding:14px 16px;gap:12px;background:#fff;">
+      ${tks.length > 0 ? `
+        <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;">
+          ${tks.map((tk) => {
+            const p = getProfileById(tk.user_id);
+            const active = String(tk.id) === String(chosenId);
+            const tkNum = tk.display_id || String(tk.id).slice(0, 6).toUpperCase();
+            return `
+              <button type="button" onclick="openMatchTicketsModal('${tourId}','${tk.id}')" style="
+                padding:6px 10px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;
+                border:1.5px solid ${active ? '#7c3aed' : '#e2e8f0'};
+                background:${active ? '#f3e8ff' : '#fff'};
+                color:${active ? '#6d28d9' : '#475569'};
+                display:inline-flex;align-items:center;gap:6px;
+              ">
+                <span>#${esc(tkNum)} ${esc(p?.in_game_name || p?.full_name || 'Player')}</span>
+                <span style="${statusPillStyle(tk.status)}font-size:9px;font-weight:800;padding:1.5px 5px;border-radius:5px;text-transform:uppercase;">${esc(String(tk.status || 'open').replace('_', ' '))}</span>
+                ${tk.unread_admin ? `<span style="width:7px;height:7px;border-radius:50%;background:#dc2626;"></span>` : ''}
+              </button>`;
+          }).join('')}
+        </div>` : ''}
+
+      ${chatHtml}
+    </div>
+  `);
+
+  setTimeout(() => {
+    const f = document.getElementById('mtChatFeed');
+    if (f) f.scrollTop = f.scrollHeight;
+  }, 20);
+}
+
+async function refreshMatchTicketsModal() {
+  if (!_mtModalState.tourId) return;
+  await syncAllData(false);
+  openMatchTicketsModal(_mtModalState.tourId, _mtModalState.ticketId);
+  showToast('Match tickets refreshed!');
+}
+
+async function sendAdminMatchTicketReply(ticketId) {
+  const inp = document.getElementById('mtReplyInput');
+  const btn = document.getElementById('mtReplyBtn');
+  const msg = (inp?.value || '').trim();
+  if (!msg) return showToast('Type a reply message first.', 'err');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+
+  try {
+    const { error } = await sb.rpc('admin_reply_support_ticket', {
+      p_ticket_id: ticketId,
+      p_message: msg,
+      p_image_url: '',
+      p_is_internal: false,
+      p_new_status: 'waiting_user',
+    });
+    if (error) throw error;
+    showToast('Reply sent to player!');
+    logActivity('support', `Replied to match ticket ${ticketId}`, 'Tournaments');
+    await syncAllData(false);
+    openMatchTicketsModal(_mtModalState.tourId, ticketId);
+  } catch (err) {
+    showToast(err.message || 'Failed to send reply.', 'err');
+    if (btn) { btn.disabled = false; btn.textContent = 'Send Reply'; }
+  }
+}
+
+async function updateMatchTicketStatus(ticketId, newStatus) {
+  try {
+    const { error } = await sb.rpc('admin_update_support_ticket', {
+      p_ticket_id: ticketId,
+      p_status: newStatus,
+      p_mark_read: true,
+    });
+    if (error) throw error;
+    showToast(`Ticket marked ${newStatus.replace('_', ' ')}!`);
+    await syncAllData(false);
+    openMatchTicketsModal(_mtModalState.tourId, ticketId);
+  } catch (err) {
+    showToast(err.message || 'Failed to update status.', 'err');
+  }
 }
 
 // ==================== 2. TOURNAMENT PLAYERS VIEW ====================
@@ -1168,7 +1328,8 @@ function renderTournamentPlayersView(el, tourId) {
           <button class="act-pill" style="background:#f3e8ff;color:#6d28d9;padding:7px 11px;" onclick="copyTournamentSlotList('${t.id}')">${SZ_SVG.copy} Copy Slot List</button>
           ${!locked ? `<button class="act-pill" style="background:#ecfdf5;color:#059669;padding:7px 11px;" onclick="openQuickRoomModal('${t.id}')">${SZ_SVG.key} Room</button>` : ''}
           ${!locked ? `<button class="act-pill" style="background:#fef2f2;color:#dc2626;padding:7px 11px;" onclick="openWatchLinkModal('${t.id}')">▶ Watch</button>` : ''}
-          ${!locked ? `<button class="act-pill" style="background:#f5f3ff;color:#6d28d9;padding:7px 11px;" onclick="openMatchNoticeModal('${t.id}')">${SZ_SVG.megaphone} POV/Msg</button>` : ''}
+          ${!locked ? `<button class="act-pill" style="background:#f5f3ff;color:#6d28d9;padding:7px 11px;" onclick="openMatchNoticeModal('${t.id}')">${SZ_SVG.megaphone} Message</button>` : ''}
+          ${_renderMatchTicketsBtnHtml(t.id, true)}
           ${!locked ? `<button class="act-pill" style="background:#eff6ff;color:#2563eb;padding:7px 11px;" onclick="openNotifyMatchModal('${t.id}')">${SZ_SVG.bell} Notify</button>` : ''}
           ${!locked && can('tournament_mgmt') ? `<button class="act-pill" style="background:#fef3c7;color:#b45309;padding:7px 11px;" onclick="openResultsForTournament('${t.id}')">${SZ_SVG.trophy} Results</button>` : ''}
           <button class="act-pill" style="background:${locked ? '#f1f5f9' : '#eff6ff'};color:${locked ? '#64748b' : '#2563eb'};padding:7px 12px;" onclick="openTournamentForm('${t.id}')">
@@ -1268,7 +1429,7 @@ function renderTournamentPlayersView(el, tourId) {
                       <div style="display:flex;align-items:center;gap:11px;min-width:0;">
                         <div style="width:28px;height:28px;border-radius:8px;background:#d1fae5;color:#059669;font-size:11.5px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${mIdx + 1}</div>
                         <div style="min-width:0;">
-                          <div style="font-size:12.5px;font-weight:800;color:var(--text-dark);">${esc(e.in_game_name || 'Player')} <span style="font-size:10.5px;color:#059669;font-weight:700;">• Paid ₹${Number(e.entry_fee_paid) || 0}</span> ${e.group_name ? `<span class="kpi-badge b-blue" style="font-size:9px;">${esc(e.group_name)}</span>` : ''} ${e.pov_requested ? `<span class="kpi-badge b-amber" style="font-size:9px;">📹 POV</span>` : ''} ${e.is_disqualified ? `<span class="kpi-badge b-red" style="font-size:9px;">DQ</span>` : ''}</div>
+                          <div style="font-size:12.5px;font-weight:800;color:var(--text-dark);">${esc(e.in_game_name || 'Player')} <span style="font-size:10.5px;color:#059669;font-weight:700;">• Paid ₹${Number(e.entry_fee_paid) || 0}</span> ${e.group_name ? `<span class="kpi-badge b-blue" style="font-size:9px;">${esc(e.group_name)}</span>` : ''} </div>
                           <div style="font-size:10.5px;color:#64748b;margin-top:1px;">User: ${prof ? `<strong>ID #${getAutoId(prof, state.profiles || [])}</strong> • ` : ''}${esc(userName)}</div>
                           <div style="font-size:10px;color:#94a3b8;margin-top:1px;font-family:monospace;">TXN: ${esc(txn)}</div>
                         </div>
@@ -1512,7 +1673,6 @@ function openTournamentForm(tourId) {
     refundEnabled: false,
     refundMode: 'full',
     percentVal: 50,
-    fixedVal: ed ? Math.floor((Number(ed.entry_fee) || 0) / 2) : 0,
     manualMap,
   };
 
@@ -1800,8 +1960,6 @@ function _computeCancelRefundPlan(tourId) {
       } else if (_cancelState.refundMode === 'partial_percent') {
         const pct = Math.min(100, Math.max(0, Number(_cancelState.percentVal) || 0));
         amt = Math.round((paid * pct) / 100);
-      } else if (_cancelState.refundMode === 'partial_fixed') {
-        amt = Math.max(0, Math.round(Number(_cancelState.fixedVal) || 0));
       } else if (_cancelState.refundMode === 'partial_manual') {
         const raw = _cancelState.manualMap[e.id];
         amt = Math.max(0, Math.round(Number(raw ?? 0) || 0));
@@ -1846,11 +2004,10 @@ function _renderCancelMatchCardHtml(tour) {
 
       ${s.refundEnabled ? `
         <div style="background:#fff;border:1px solid #fecaca;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;">
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
             ${[
               { k: 'full', lbl: 'Full (100%)' },
               { k: 'partial_percent', lbl: 'Partial (%)' },
-              { k: 'partial_fixed', lbl: 'Fixed / Manual (₹)' },
               { k: 'partial_manual', lbl: 'Per-Player Manual' },
             ].map((o) => {
               const act = s.refundMode === o.k;
@@ -1871,13 +2028,6 @@ function _renderCancelMatchCardHtml(tour) {
                 <input type="number" min="1" max="100" class="input-field" style="max-width:120px;" value="${s.percentVal}" oninput="onCancelRefundParam('percent', this.value)" />
                 ${[25, 50, 75].map((p) => `<button type="button" class="act-pill act-edit" onclick="onCancelRefundParam('percent', ${p}, true)">${p}%</button>`).join('')}
               </div>
-            </div>` : ''}
-
-          ${s.refundMode === 'partial_fixed' ? `
-            <div>
-              <label class="field-label">FIXED / MANUAL REFUND PER PLAYER (₹ / COINS)</label>
-              <input type="number" min="0" class="input-field" style="max-width:180px;" value="${s.fixedVal}" oninput="onCancelRefundParam('fixed', this.value)" />
-              <div class="field-help">Every joined player receives this exact ₹ amount into their Deposited Coins.</div>
             </div>` : ''}
 
           ${s.refundMode === 'partial_manual' ? `
@@ -1959,7 +2109,6 @@ function setCancelRefundMode(mode) {
 function onCancelRefundParam(kind, val, rerender = false) {
   const num = Math.max(0, parseInt(val, 10) || 0);
   if (kind === 'percent') _cancelState.percentVal = Math.min(100, num);
-  if (kind === 'fixed') _cancelState.fixedVal = num;
   if (rerender) {
     _rerenderCancelCard();
     return;
@@ -2405,7 +2554,7 @@ function renderTournamentMgmtPage(el) {
                   return `
                     <tr>
                       <td>${i + 1}</td>
-                      <td style="color:var(--purple-2);">${esc(e.in_game_name)} ${e.is_disqualified ? `<span class="kpi-badge b-red" style="font-size:9px;">DQ</span>` : ''}</td>
+                      <td style="color:var(--purple-2);">${esc(e.in_game_name)}</td>
                       <td style="font-size:11.5px;color:var(--text-muted);">${pId ? `<span style="background:#f1f5f9;color:#475569;font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:4px;margin-right:4px;">ID #${pId}</span>` : ''}${esc(p?.email || '—')}</td>
                       <td><span class="kpi-badge b-purple">${esc(e.slot_label)}</span></td>
                       <td>${tId ? `<span style="background:#ede9fe;color:#7c3aed;font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;margin-right:5px;">#${tId}</span>` : ''}${esc(t?.title || '—')}</td>
@@ -2470,7 +2619,7 @@ function renderTournamentMgmtPage(el) {
           </div>`
       }`;
   } else {
-    // ==================== RESULTS & MANUAL SCOREBOARD (POV / ANTI-HACKER SAFE) ====================
+    // ==================== RESULTS & MANUAL SCOREBOARD (CLEAN v4.9) ====================
     if (!state.tmResultMatchId && state.tournaments.length > 0) {
       state.tmResultMatchId = state.tournaments[0].id;
     }
@@ -2480,7 +2629,6 @@ function renderTournamentMgmtPage(el) {
     const allMatchRows = state.entries
       .filter((e) => e.tournament_id === state.tmResultMatchId)
       .sort((a, b) => {
-        if (Boolean(a.is_disqualified) !== Boolean(b.is_disqualified)) return a.is_disqualified ? 1 : -1;
         const ra = Number(a.rank_pos) || 9999;
         const rb = Number(b.rank_pos) || 9999;
         if (ra !== rb) return ra - rb;
@@ -2494,14 +2642,13 @@ function renderTournamentMgmtPage(el) {
     const rows = allMatchRows.filter((r) => {
       if (grpFilter !== 'ALL' && (r.group_name || '').trim() !== grpFilter) return false;
       if (resQ) {
-        const hay = `${r.in_game_name || ''} ${r.slot_label || ''} ${r.group_name || ''} ${r.dq_reason || ''}`.toLowerCase();
+        const hay = `${r.in_game_name || ''} ${r.slot_label || ''} ${r.group_name || ''}`.toLowerCase();
         if (!hay.includes(resQ)) return false;
       }
       return true;
     });
 
-    const totalPayout = rows.reduce((sum, r) => sum + (r.is_disqualified ? 0 : (Number(r.kills) || 0) * perKill + (Number(r.extra_amount) || 0)), 0);
-    const dqCount = allMatchRows.filter((r) => r.is_disqualified).length;
+    const totalPayout = rows.reduce((sum, r) => sum + ((Number(r.kills) || 0) * perKill + (Number(r.extra_amount) || 0)), 0);
     const hasPrizeDist = Array.isArray(tour?.prize_distribution) && tour.prize_distribution.some((p) => Number(p.amount) > 0);
     const isUnderReview = (tour?.status || '').toLowerCase() === 'under review';
     const isCompleted = (tour?.status || '').toLowerCase() === 'completed';
@@ -2546,21 +2693,21 @@ function renderTournamentMgmtPage(el) {
         </div>` : ''}
       </div>
 
-      <!-- Row 2: Manual Scoreboard & Anti-Hacker POV Workflow Bar -->
+      <!-- Row 2: Manual Scoreboard Workflow Bar -->
       ${tour && !locked ? `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border-radius:11px;background:${isUnderReview ? '#fffbeb' : '#f8fafc'};border:1px solid ${isUnderReview ? '#fde68a' : '#e2e8f0'};">
           <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
             ${hasPrizeDist ? `<button type="button" class="act-pill act-edit" onclick="autoFillRankPrizes('${tour.id}')" title="Fill Extra Prize based on entered Rank #1, #2, #3">🧮 Auto-Fill Rank Prizes</button>` : ''}
             <button type="button" class="act-pill" style="background:#fef2f2;border:1px solid #fecaca;color:#dc2626;" onclick="openWatchLinkModal('${tour.id}')" title="Add or update YouTube Live / Recorded Match video link">▶ ${tour.watch_url ? 'Edit Watch Link' : 'Add Watch Link'}</button>
+            ${_renderMatchTicketsBtnHtml(tour.id, false)}
             <button type="button" class="act-pill" style="background:#fff;border:1px solid #e2e8f0;color:#475569;" onclick="resetResultInputs()">↺ Reset Unsaved</button>
             ${can('tournaments_cancel') || state.isSuperAdmin ? `
-              <button type="button" class="act-pill act-delete" onclick="openCancelRefundForTournament('${tour.id}')" title="Found hackers? Cancel match &amp; issue Full / Partial / Per-Player Refund">
+              <button type="button" class="act-pill act-delete" onclick="openCancelRefundForTournament('${tour.id}')" title="Cancel match &amp; issue Full / Partial / Per-Player Refund">
                 ⊘ Cancel / Partial or Full Refund
               </button>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span id="resDqCounterBadge" class="kpi-badge ${dqCount > 0 ? 'b-red' : 'b-slate'}">DQ Flagged: ${dqCount}</span>
-            <span id="resGrandTotalBadge" class="kpi-badge b-green" style="font-size:11.5px;">Verified Payout: ₹${totalPayout}</span>
+            <span id="resGrandTotalBadge" class="kpi-badge b-green" style="font-size:11.5px;">Total Payout: ₹${totalPayout}</span>
           </div>
         </div>` : ''}
 
@@ -2569,45 +2716,38 @@ function renderTournamentMgmtPage(el) {
           ⊘ This match is Cancelled &amp; Locked. Scoreboard edits and prize credits are disabled.
         </div>` : ''}
 
-      <!-- Admin POV Request & Custom Message Head Box (Visible to Players at TOP of Scoreboard & Messages Tab) -->
+      <!-- Custom Admin Message Head Box (Visible to Players at TOP of Scoreboard & Messages Tab — Links are Clickable) -->
       ${tour && !locked ? `
         <div style="background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:1.4px solid #fcd34d;border-radius:12px;padding:13px 15px;margin-bottom:13px;display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:7px;">
               <span style="color:#b45309;display:inline-flex;">${SZ_SVG.megaphone}</span>
-              <span style="font-size:12px;font-weight:900;color:#92400e;letter-spacing:0.35px;">SCOREBOARD HEAD BOX — POV PLAYERS &amp; CUSTOM MESSAGE</span>
+              <span style="font-size:12px;font-weight:900;color:#92400e;letter-spacing:0.35px;">CUSTOM ADMIN MESSAGE (SHOWN AT SCOREBOARD HEAD)</span>
             </div>
             <div style="display:flex;gap:5px;flex-wrap:wrap;">
-              <button type="button" class="act-pill" style="background:#fff;border:1px solid #fcd34d;color:#b45309;padding:3px 8px;font-size:10.5px;" onclick="applyMatchNoticePreset('resAdminNoticeInput','pov30')">📹 POV 30m Preset</button>
-              <button type="button" class="act-pill" style="background:#fff;border:1px solid #fcd34d;color:#b45309;padding:3px 8px;font-size:10.5px;" onclick="applyMatchNoticePreset('resAdminNoticeInput','checking')">🔍 Checking Preset</button>
-              <button type="button" class="act-pill" style="background:#fff;border:1px solid #bbf7d0;color:#059669;padding:3px 8px;font-size:10.5px;" onclick="applyMatchNoticePreset('resAdminNoticeInput','cleared')">✅ Cleared Preset</button>
+              <button type="button" class="act-pill" style="background:#fff;border:1px solid #fcd34d;color:#b45309;padding:3px 8px;font-size:10.5px;" onclick="applyMatchNoticePreset('resAdminNoticeInput','pov_ss')">📹 POV/Screenshot</button>
+              <button type="button" class="act-pill" style="background:#fff;border:1px solid #fcd34d;color:#b45309;padding:3px 8px;font-size:10.5px;" onclick="applyMatchNoticePreset('resAdminNoticeInput','checking')">🔍 Checking</button>
+              <button type="button" class="act-pill" style="background:#fff;border:1px solid #bbf7d0;color:#059669;padding:3px 8px;font-size:10.5px;" onclick="applyMatchNoticePreset('resAdminNoticeInput','cleared')">✅ Cleared</button>
             </div>
           </div>
 
-          <div class="form-grid-2" style="margin-bottom:0;gap:10px;">
-            <div>
-              <label class="field-label" style="color:#92400e;">📹 POV REQUESTED PLAYER NAMES (TICK 📹 IN TABLE OR TYPE)</label>
-              <input id="resPovPlayersInput" type="text" class="input-field" style="background:#fff;" value="${esc((Array.isArray(tour.pov_players) ? tour.pov_players : []).join(', '))}" placeholder="e.g. PlayerOne (Slot 4), PlayerTwo (Slot 9)" />
-            </div>
-            <div>
-              <label class="field-label" style="color:#92400e;">💬 CUSTOM MESSAGE FOR PLAYERS (SHOWN ON SCOREBOARD &amp; MESSAGES TAB)</label>
-              <input id="resAdminNoticeInput" type="text" class="input-field" style="background:#fff;" value="${esc(tour.admin_notice || '')}" placeholder="e.g. Submit POV on WhatsApp within 30 mins before prize credit..." />
-            </div>
+          <div>
+            <textarea id="resAdminNoticeInput" rows="2" class="textarea-field" style="background:#fff;" placeholder="Write custom message or paste a clickable https:// link (shown at top of Scoreboard &amp; Messages tab)...">${esc(tour.admin_notice || '')}</textarea>
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#92400e;cursor:pointer;">
               <input type="checkbox" id="resNoticeNotifyPlayers" style="width:14px;height:14px;accent-color:#d97706;" />
-              Send bell notification to joined players when saving this box
+              Send bell notification to joined players when saving this message
             </label>
             <div style="display:flex;gap:7px;">
-              <button type="button" class="act-pill" style="background:#fff;color:#dc2626;border:1px solid #fecaca;" onclick="clearMatchNoticeInputs('resPovPlayersInput','resAdminNoticeInput')">Clear</button>
-              <button id="saveInlineNoticeBtn" type="button" class="btn-purple btn-xs" style="background:linear-gradient(135deg,#d97706,#b45309);" onclick="saveMatchNoticeInline('${tour.id}')">📢 Save POV &amp; Message Box</button>
+              <button type="button" class="act-pill" style="background:#fff;color:#dc2626;border:1px solid #fecaca;" onclick="clearMatchNoticeInput('resAdminNoticeInput')">Clear</button>
+              <button id="saveInlineNoticeBtn" type="button" class="btn-purple btn-xs" style="background:linear-gradient(135deg,#d97706,#b45309);" onclick="saveMatchNoticeInline('${tour.id}')">📢 Save Message</button>
             </div>
           </div>
         </div>` : ''}
 
-      <!-- Manual Scoreboard Table -->
+      <!-- Clean Manual Scoreboard Table -->
       <div class="table-wrap">
         <table>
           <thead>
@@ -2618,27 +2758,19 @@ function renderTournamentMgmtPage(el) {
               <th>Rank #</th>
               <th>Extra / Rank ₹</th>
               <th>Total Prize</th>
-              <th>📹 POV</th>
-              <th>DQ / Hacker</th>
               <th>Status</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
             ${rows.length === 0
-              ? `<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:26px;">No players found for this tournament/filter.</td></tr>`
+              ? `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:26px;">No players found for this tournament/filter.</td></tr>`
               : rows.map((r) => {
-                  const isDq = Boolean(r.is_disqualified);
-                  const isPov = Boolean(r.pov_requested);
-                  const total = isDq ? 0 : (Number(r.kills) || 0) * perKill + (Number(r.extra_amount) || 0);
+                  const total = (Number(r.kills) || 0) * perKill + (Number(r.extra_amount) || 0);
                   const disAttr = locked ? 'disabled' : '';
-                  const povTagLabel = `${r.in_game_name} (${r.slot_label})`;
                   return `
-                    <tr data-entry-id="${r.id}" style="${isDq ? 'background:#fff5f5;' : isPov ? 'background:#fffbeb;' : ''}">
-                      <td style="color:${isDq ? '#dc2626' : 'var(--purple-2)'};font-weight:800;">
-                        <span style="${isDq ? 'text-decoration:line-through;' : ''}">${esc(r.in_game_name)}</span>
-                        ${isPov && !isDq ? `<span class="kpi-badge b-amber" style="font-size:8.5px;margin-left:4px;">POV</span>` : ''}
-                      </td>
+                    <tr data-entry-id="${r.id}">
+                      <td style="color:var(--purple-2);font-weight:800;">${esc(r.in_game_name)}</td>
                       <td style="white-space:nowrap;">
                         <span class="kpi-badge b-purple">${esc(r.slot_label)}</span>
                         ${r.group_name ? `<span class="kpi-badge b-blue" style="margin-left:3px;">${esc(r.group_name)}</span>` : ''}
@@ -2646,24 +2778,11 @@ function renderTournamentMgmtPage(el) {
                       <td><input id="rk-k-${r.id}" type="number" min="0" class="mini-input" ${disAttr} value="${r.kills || 0}" oninput="recalcRes('${r.id}',${perKill})" /></td>
                       <td><input id="rk-r-${r.id}" type="number" min="0" class="mini-input" ${disAttr} value="${r.rank_pos || 0}" oninput="recalcRes('${r.id}',${perKill})" /></td>
                       <td><input id="rk-e-${r.id}" type="number" min="0" class="mini-input" ${disAttr} value="${r.extra_amount || 0}" oninput="recalcRes('${r.id}',${perKill})" /></td>
-                      <td><span id="rk-t-${r.id}" class="kpi-badge ${isDq ? 'b-red' : 'b-green'}" style="font-size:11.5px;">${isDq ? '₹0 (DQ)' : `₹${total}`}</span></td>
-                      <td style="text-align:center;">
-                        <input id="rk-pov-${r.id}" type="checkbox" ${isPov ? 'checked' : ''} ${disAttr} onchange="toggleResultRowPov('${r.id}','${escJs(povTagLabel)}')" style="width:15px;height:15px;accent-color:#d97706;cursor:pointer;" title="Request POV from this player (auto-adds to Head Box)" />
-                      </td>
+                      <td><span id="rk-t-${r.id}" class="kpi-badge b-green" style="font-size:11.5px;">₹${total}</span></td>
                       <td>
-                        <div style="display:flex;align-items:center;gap:6px;">
-                          <input id="rk-dq-${r.id}" type="checkbox" ${isDq ? 'checked' : ''} ${disAttr} onchange="toggleResultRowDq('${r.id}',${perKill})" style="width:15px;height:15px;accent-color:#dc2626;cursor:pointer;" title="Disqualify player (₹0 prize)" />
-                          <input id="rk-dqr-${r.id}" type="text" class="input-field" ${disAttr} value="${esc(r.dq_reason || '')}" placeholder="POV / Hacker reason..." style="width:130px;padding:4px 7px;font-size:11px;display:${isDq ? 'block' : 'none'};" />
-                        </div>
-                      </td>
-                      <td>
-                        ${isDq
-                          ? `<span class="kpi-badge b-red">DQ</span>`
-                          : r.prize_credited
-                            ? `<span class="kpi-badge b-green">Credited</span>`
-                            : isPov
-                              ? `<span class="kpi-badge b-amber">POV Req</span>`
-                              : `<span class="kpi-badge b-slate">Pending</span>`
+                        ${r.prize_credited
+                          ? `<span class="kpi-badge b-green">Credited</span>`
+                          : `<span class="kpi-badge b-slate">Pending</span>`
                         }
                       </td>
                       <td>
@@ -2676,18 +2795,18 @@ function renderTournamentMgmtPage(el) {
         </table>
       </div>
 
-      <!-- Explicit 2-Step Footer: Save Draft (POV Review) vs Credit Verified Prizes -->
+      <!-- Explicit 2-Step Footer: Save Draft vs Credit Prizes -->
       ${tour && !locked && rows.length > 0 ? `
         <div style="margin-top:14px;padding:13px 15px;border-radius:12px;background:#faf8ff;border:1px solid #ddd6fe;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
           <div style="display:flex;flex-direction:column;gap:6px;">
             <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#b45309;cursor:pointer;">
               <input type="checkbox" id="resDraftUnderReview" ${!isCompleted ? 'checked' : ''} style="width:15px;height:15px;accent-color:#d97706;" />
-              On Draft Save: Set status to <strong>Under Review (POV Check)</strong>
+              On Draft Save: Set status to <strong>Under Review</strong>
             </label>
             <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
               <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#1e1b4b;cursor:pointer;">
                 <input type="checkbox" id="resMarkCompleted" style="width:15px;height:15px;accent-color:#7c3aed;" />
-                Mark Match <strong>Completed</strong> (publishes final scoreboard to players)
+                Mark Match <strong>Completed</strong> (publishes final scoreboard)
               </label>
               <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#059669;cursor:pointer;">
                 <input type="checkbox" id="resNotifyWinners" checked style="width:15px;height:15px;accent-color:#059669;" />
@@ -2698,10 +2817,10 @@ function renderTournamentMgmtPage(el) {
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="saveDraftResBtn" type="button" class="btn-purple btn-sm btn-amber" onclick="saveResultsDraft('${tour.id}')">
-              📝 Save Draft (POV Check • ₹0 Payout)
+              📝 Save Draft (₹0 Payout)
             </button>
             <button id="creditResBtn" type="button" class="btn-purple btn-sm btn-green" onclick="saveAndCreditResults('${tour.id}')">
-              💰 Credit Verified Prizes
+              💰 Save &amp; Credit Prizes
             </button>
           </div>
         </div>` : ''}
@@ -2712,7 +2831,7 @@ function renderTournamentMgmtPage(el) {
     <div class="sub-tabs">
       <button class="sub-tab ${tab === 'registrations' ? 'active' : ''}" onclick="state.tmTab='registrations';renderPage()">📋 Registrations (${state.entries.length})</button>
       <button class="sub-tab ${tab === 'grouping' ? 'active' : ''}" onclick="state.tmTab='grouping';renderPage()">🧩 Battlin Group Manager</button>
-      <button class="sub-tab ${tab === 'results' ? 'active' : ''}" onclick="state.tmTab='results';renderPage()">🏅 Results &amp; POV Review</button>
+      <button class="sub-tab ${tab === 'results' ? 'active' : ''}" onclick="state.tmTab='results';renderPage()">🏅 Results &amp; Scoreboard</button>
     </div>
     <div class="panel-card">${body}</div>`;
 }
@@ -2835,49 +2954,25 @@ function copyGroupShare(idx, gName, idsStr) {
 function _refreshResultsFooterTotals(perKill) {
   const rows = Array.from(document.querySelectorAll('tr[data-entry-id]'));
   let grandTotal = 0;
-  let dqCount = 0;
   rows.forEach((tr) => {
     const id = tr.getAttribute('data-entry-id');
-    const isDq = Boolean(document.getElementById(`rk-dq-${id}`)?.checked);
-    if (isDq) {
-      dqCount++;
-    } else {
-      const k = parseInt(document.getElementById(`rk-k-${id}`)?.value, 10) || 0;
-      const e = parseInt(document.getElementById(`rk-e-${id}`)?.value, 10) || 0;
-      grandTotal += k * perKill + e;
-    }
+    const k = parseInt(document.getElementById(`rk-k-${id}`)?.value, 10) || 0;
+    const e = parseInt(document.getElementById(`rk-e-${id}`)?.value, 10) || 0;
+    grandTotal += k * perKill + e;
   });
   const totEl = document.getElementById('resGrandTotalBadge');
-  const dqEl = document.getElementById('resDqCounterBadge');
-  if (totEl) totEl.textContent = `Verified Payout: ₹${grandTotal}`;
-  if (dqEl) {
-    dqEl.textContent = `DQ Flagged: ${dqCount}`;
-    dqEl.className = `kpi-badge ${dqCount > 0 ? 'b-red' : 'b-slate'}`;
-  }
+  if (totEl) totEl.textContent = `Total Payout: ₹${grandTotal}`;
 }
 
 function recalcRes(id, perKill) {
-  const isDq = Boolean(document.getElementById(`rk-dq-${id}`)?.checked);
   const k = parseInt(document.getElementById(`rk-k-${id}`)?.value, 10) || 0;
   const e = parseInt(document.getElementById(`rk-e-${id}`)?.value, 10) || 0;
   const badge = document.getElementById(`rk-t-${id}`);
   if (badge) {
-    badge.textContent = isDq ? '₹0 (DQ)' : `₹${k * perKill + e}`;
-    badge.className = `kpi-badge ${isDq ? 'b-red' : 'b-green'}`;
+    badge.textContent = `₹${k * perKill + e}`;
+    badge.className = 'kpi-badge b-green';
   }
   _refreshResultsFooterTotals(perKill);
-}
-
-function toggleResultRowDq(id, perKill) {
-  const isDq = Boolean(document.getElementById(`rk-dq-${id}`)?.checked);
-  const reasonInp = document.getElementById(`rk-dqr-${id}`);
-  const tr = document.querySelector(`tr[data-entry-id="${id}"]`);
-  if (reasonInp) {
-    reasonInp.style.display = isDq ? 'block' : 'none';
-    if (isDq && !reasonInp.value.trim()) reasonInp.focus();
-  }
-  if (tr) tr.style.background = isDq ? '#fff5f5' : '';
-  recalcRes(id, perKill);
 }
 
 function autoFillRankPrizes(tourId) {
@@ -2894,10 +2989,9 @@ function autoFillRankPrizes(tourId) {
   let filled = 0;
   document.querySelectorAll('tr[data-entry-id]').forEach((tr) => {
     const id = tr.getAttribute('data-entry-id');
-    const isDq = Boolean(document.getElementById(`rk-dq-${id}`)?.checked);
     const rankVal = parseInt(document.getElementById(`rk-r-${id}`)?.value, 10) || 0;
     const extraEl = document.getElementById(`rk-e-${id}`);
-    if (!isDq && rankVal > 0 && rankMap.has(rankVal) && extraEl) {
+    if (rankVal > 0 && rankMap.has(rankVal) && extraEl) {
       extraEl.value = rankMap.get(rankVal);
       recalcRes(id, perKill);
       filled++;
@@ -2911,22 +3005,6 @@ function resetResultInputs() {
   showToast('Reset unsaved scoreboard changes.');
 }
 
-function toggleResultRowPov(id, povTagLabel) {
-  const isPov = Boolean(document.getElementById(`rk-pov-${id}`)?.checked);
-  const isDq = Boolean(document.getElementById(`rk-dq-${id}`)?.checked);
-  const tr = document.querySelector(`tr[data-entry-id="${id}"]`);
-  if (tr && !isDq) tr.style.background = isPov ? '#fffbeb' : '';
-
-  const povInput = document.getElementById('resPovPlayersInput');
-  if (povInput) {
-    const list = _parsePovList(povInput.value);
-    const idx = list.findIndex((x) => x.toLowerCase() === povTagLabel.toLowerCase());
-    if (isPov && idx === -1) list.push(povTagLabel);
-    if (!isPov && idx !== -1) list.splice(idx, 1);
-    povInput.value = list.join(', ');
-  }
-}
-
 function _collectResultsPayload() {
   return Array.from(document.querySelectorAll('tr[data-entry-id]')).map((tr) => {
     const id = tr.getAttribute('data-entry-id');
@@ -2935,24 +3013,18 @@ function _collectResultsPayload() {
       kills: parseInt(document.getElementById(`rk-k-${id}`)?.value, 10) || 0,
       extra_amount: parseInt(document.getElementById(`rk-e-${id}`)?.value, 10) || 0,
       rank_pos: parseInt(document.getElementById(`rk-r-${id}`)?.value, 10) || 0,
-      is_disqualified: Boolean(document.getElementById(`rk-dq-${id}`)?.checked),
-      dq_reason: (document.getElementById(`rk-dqr-${id}`)?.value || '').trim(),
-      pov_requested: Boolean(document.getElementById(`rk-pov-${id}`)?.checked),
     };
   });
 }
 
 async function _syncInlineNoticeSilently(tourId) {
-  const povEl = document.getElementById('resPovPlayersInput');
   const noticeEl = document.getElementById('resAdminNoticeInput');
-  if (!povEl && !noticeEl) return;
-  const povList = _parsePovList(povEl?.value || '');
-  const noticeText = (noticeEl?.value || '').trim();
+  if (!noticeEl) return;
+  const noticeText = (noticeEl.value || '').trim();
   const notifyPlayers = Boolean(document.getElementById('resNoticeNotifyPlayers')?.checked);
   try {
     await sb.rpc('admin_update_match_notice', {
       p_tournament_id: tourId,
-      p_pov_players: povList,
       p_admin_notice: noticeText,
       p_notify_players: notifyPlayers,
     });
@@ -2976,16 +3048,16 @@ async function saveResultsDraft(tourId) {
     });
     if (error) {
       if (/save_match_results_draft/i.test(error.message || '')) {
-        throw new Error('Run scrimzone-v4.7-tournaments-pro.sql in Supabase first to enable POV Draft Save.');
+        throw new Error('Run scrimzone-v4.9-all-in-one.sql in Supabase first to enable Draft Save.');
       }
       throw error;
     }
     showToast(`Draft saved for ${data?.entries_saved || results.length} players (₹0 credited). Status: ${data?.status || 'Saved'}.`);
-    logActivity('results_draft', `Saved scoreboard draft (POV check) for tournament ${tourId}`, 'Tournament Management');
+    logActivity('results_draft', `Saved scoreboard draft for tournament ${tourId}`, 'Tournament Management');
     syncAllData(false);
   } catch (err) {
     showToast(err.message || 'Failed to save draft.', 'err');
-    if (btn) { btn.disabled = false; btn.textContent = '📝 Save Draft (POV Check • ₹0 Payout)'; }
+    if (btn) { btn.disabled = false; btn.textContent = '📝 Save Draft (₹0 Payout)'; }
   }
 }
 
@@ -2997,16 +3069,15 @@ async function saveAndCreditResults(tourId) {
 
   const markCompleted = Boolean(document.getElementById('resMarkCompleted')?.checked);
   const notifyWinners = Boolean(document.getElementById('resNotifyWinners')?.checked);
-  const dqCount = results.filter((r) => r.is_disqualified).length;
   const perKill = Number(tour?.per_kill) || 0;
-  const totalPayout = results.reduce((s, r) => s + (r.is_disqualified ? 0 : r.kills * perKill + r.extra_amount), 0);
+  const totalPayout = results.reduce((s, r) => s + (r.kills * perKill + r.extra_amount), 0);
 
   const confirmLines = [
-    `Credit verified prizes for "${tour?.title || 'Tournament'}"?`,
+    `Save & credit prizes for "${tour?.title || 'Tournament'}"?`,
     ``,
-    `• Verified Payout: ₹${totalPayout}`,
-    `• Disqualified (DQ / ₹0): ${dqCount} player(s)`,
-    `• Mark Match Completed: ${markCompleted ? 'YES (publishes scoreboard)' : 'NO (stays open for POV check)'}`,
+    `• Total Payout: ₹${totalPayout}`,
+    `• Note: Any reduced prize on previously credited players auto-reverses (or queues Pending Recovery).`,
+    `• Mark Match Completed: ${markCompleted ? 'YES (publishes final scoreboard)' : 'NO (stays open for review)'}`,
     `• Notify Winners: ${notifyWinners ? 'YES' : 'NO'}`,
   ];
   if (!confirm(confirmLines.join('\n'))) return;
@@ -3031,14 +3102,15 @@ async function saveAndCreditResults(tourId) {
       error = retry.error;
     }
     if (error) throw error;
+    const revTxt = Number(data?.reversals) > 0 ? ` (${data.reversals} reversal adjusted)` : '';
     showToast(
-      `Prizes credited for ${data?.entries_updated || 0} entries` +
-      (data?.marked_completed ? ' & Match marked Completed!' : ' (Match kept open for review)!')
+      `Prizes processed for ${data?.entries_updated || 0} entries${revTxt}` +
+      (data?.marked_completed ? ' & Match marked Completed!' : '!')
     );
-    logActivity('results', `Credited match results for tournament ${tourId} (completed=${markCompleted}, dq=${dqCount})`, 'Tournament Management');
+    logActivity('results', `Credited match results for tournament ${tourId} (completed=${markCompleted})`, 'Tournament Management');
     syncAllData(false);
   } catch (err) {
     showToast(err.message || 'Prize credit failed.', 'err');
-    if (btn) { btn.disabled = false; btn.textContent = '💰 Credit Verified Prizes'; }
+    if (btn) { btn.disabled = false; btn.textContent = '💰 Save & Credit Prizes'; }
   }
 }

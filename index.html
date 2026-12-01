@@ -915,6 +915,47 @@
     .slot-player-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 5px 8px; }
     .slot-player-name { font-size: 12px; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+    /* Full-Screen Match Hub & List-Wise Scoreboard (v4.9) */
+    .notice-link {
+      color: #38bdf8;
+      text-decoration: underline;
+      font-weight: 800;
+      word-break: break-all;
+    }
+    .sb-list-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    .sb-list-head {
+      display: grid;
+      grid-template-columns: 44px 1fr 48px 68px;
+      gap: 6px;
+      padding: 9px 12px;
+      background: rgba(109, 40, 217, 0.22);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 10px;
+      font-weight: 800;
+      color: #ddd6fe;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+    .sb-list-row {
+      display: grid;
+      grid-template-columns: 44px 1fr 48px 68px;
+      gap: 6px;
+      align-items: center;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 12px;
+    }
+    .sb-list-row:last-child { border-bottom: none; }
+    .sb-list-row.is-mine {
+      background: rgba(249, 115, 22, 0.14);
+      box-shadow: inset 3px 0 0 var(--orange-start);
+    }
+
     .status-pill { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; }
     .st-pending { background: rgba(251, 191, 36, 0.16); color: #fde047; border: 1px solid rgba(251, 191, 36, 0.35); }
     .st-approved, .st-completed { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
@@ -1004,6 +1045,28 @@
           <div id="overlayCoinArea"></div>
         </div>
         <div class="overlay-body" id="overlayBody"></div>
+      </div>
+    </div>
+
+    <!-- 4B. FULL-SCREEN MATCH DETAILS HUB (SCOREBOARD, MESSAGES & IN-MATCH SUPPORT) -->
+    <div class="overlay-screen" id="matchHubScreen" style="z-index:50;">
+      <div class="overlay-panel">
+        <div class="overlay-header">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <button class="icon-btn" style="background:rgba(255,255,255,0.16);border:none;" onclick="closeMatchHub()" aria-label="Back">
+              <span id="matchHubBackIconSvg"></span>
+            </button>
+            <div style="min-width:0;">
+              <h2 id="matchHubTitle" style="font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Match Details</h2>
+              <div id="matchHubSub" style="font-size:10px;color:rgba(255,255,255,0.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Scoreboard • Messages • Support</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+            <button class="icon-btn" style="width:32px;height:32px;background:rgba(255,255,255,0.16);border:none;font-size:14px;" onclick="refreshMatchHubLive(false)" aria-label="Refresh">↻</button>
+            <div id="matchHubCoinArea"></div>
+          </div>
+        </div>
+        <div class="overlay-body" id="matchHubBody"></div>
       </div>
     </div>
 
@@ -1104,6 +1167,10 @@
         scoreboard: [],
         messages: null,
         loading: false,
+        ticketId: null,
+        ticketMsgs: [],
+        ticketLoading: false,
+        realtimeCh: null,
       },
       myEntries: [],
       transactions: [],
@@ -1177,6 +1244,20 @@
       } else {
         showToast('Invalid external link.', 'error');
       }
+    }
+
+    function formatNoticeWithLinks(rawText) {
+      const safe = esc(rawText || '');
+      return safe.replace(/(https?:\/\/[^\s<>"']+)/gi, (rawMatch) => {
+        let url = rawMatch;
+        let trail = '';
+        while (/[.,!?;:)\]]$/.test(url)) {
+          trail = url.slice(-1) + trail;
+          url = url.slice(0, -1);
+        }
+        if (!/^https?:\/\//i.test(url)) return rawMatch;
+        return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="notice-link" onclick="event.stopPropagation()">${url}</a>${trail}`;
+      });
     }
 
     function capturePendingRefCodeFromUrl() {
@@ -1318,15 +1399,23 @@
 
     function showToast(msg, type = 'success') {
       const wrap = document.getElementById('toastWrap');
+      if (!wrap) return;
       const el = document.createElement('div');
       el.className = `toast toast-${type}`;
+      el.style.cursor = 'pointer';
+      el.title = 'Tap to dismiss';
       el.innerHTML = `${type === 'success' ? SVG.check : ''}<span>${esc(msg)}</span>`;
-      wrap.appendChild(el);
-      setTimeout(() => {
+      const dismiss = () => {
+        if (el.dataset.dismissed) return;
+        el.dataset.dismissed = '1';
         el.style.opacity = '0';
         el.style.transition = 'opacity 0.25s ease';
         setTimeout(() => el.remove(), 260);
-      }, 2800);
+      };
+      el.onclick = dismiss;
+      wrap.appendChild(el);
+      const duration = (type === 'error' || type === 'warn') ? 6500 : 4500;
+      setTimeout(dismiss, duration);
     }
 
     function copyText(text, successMsg) {
@@ -1394,7 +1483,6 @@
       state.onboardingModalOpen = false;
       state.openContestStatus = null;
       state.activeTicketId = null;
-      state.matchHub.tourId = null;
       const closeBtn = document.getElementById('modalCloseBtn');
       if (closeBtn) closeBtn.style.display = 'flex';
       teardownSupportRealtime();
@@ -1451,7 +1539,7 @@
         const grp = map.get(tour.id);
         grp.entries.push(e);
         grp.totalFee += Number(e.entry_fee_paid) || 0;
-        grp.totalWon += e.is_disqualified ? 0 : (Number(e.total_prize) || ((Number(e.kills) || 0) * (Number(tour.per_kill) || 0) + (Number(e.extra_amount) || 0)));
+        grp.totalWon += Number(e.total_prize) || ((Number(e.kills) || 0) * (Number(tour.per_kill) || 0) + (Number(e.extra_amount) || 0));
       });
       return Array.from(map.values()).sort(
         (a, b) => new Date(b.tournament.created_at) - new Date(a.tournament.created_at)
@@ -1479,7 +1567,7 @@
     async function syncAllData() {
       try {
         const baseTourCols = 'id,display_id,title,game_card_id,game_mode_id,game_type,mode,map,perspective,entry_fee,per_kill,prize_pool,total_slots,filled_slots,match_time_label,match_date,match_time,status,banner_url,rules,prize_distribution,show_room_password,is_locked,cancel_reason,created_at';
-        const publicTourCols = baseTourCols + ',room_published,pov_players,admin_notice,notice_updated_at,watch_url';
+        const publicTourCols = baseTourCols + ',room_published,admin_notice,notice_updated_at,watch_url';
         let [
           settingsRes,
           bannersRes,
@@ -1498,7 +1586,7 @@
           sb.from('community_posts').select('*').order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(20),
         ]);
 
-        if (toursRes?.error && /room_published|pov_players|admin_notice|notice_updated_at|watch_url/i.test(toursRes.error.message || '')) {
+        if (toursRes?.error && /room_published|admin_notice|notice_updated_at|watch_url/i.test(toursRes.error.message || '')) {
           toursRes = await sb.from('tournaments').select(baseTourCols).order('created_at', { ascending: false });
         }
 
@@ -1652,18 +1740,20 @@
             <span class="coin-amount">${total}</span>
           </button>`;
         authArea.innerHTML = pillHtml;
-        if (overlayCoins) {
-          overlayCoins.innerHTML = `
+        const hubCoins = document.getElementById('matchHubCoinArea');
+        const miniCoinHtml = `
             <button class="coin-pill" onclick="openWalletModal()">
               <span class="coin-badge coin-badge-sm">C</span>
               <span class="coin-amount">${total}</span>
             </button>`;
-        }
+        if (overlayCoins) overlayCoins.innerHTML = miniCoinHtml;
+        if (hubCoins) hubCoins.innerHTML = miniCoinHtml;
       } else {
         authArea.innerHTML = `<button class="login-pill" onclick="openAuthModal('login')">Login</button>`;
-        if (overlayCoins) {
-          overlayCoins.innerHTML = `<button class="login-pill" style="padding:5px 12px;font-size:11px;" onclick="openAuthModal('login')">Login</button>`;
-        }
+        const hubCoins = document.getElementById('matchHubCoinArea');
+        const miniLoginHtml = `<button class="login-pill" style="padding:5px 12px;font-size:11px;" onclick="openAuthModal('login')">Login</button>`;
+        if (overlayCoins) overlayCoins.innerHTML = miniLoginHtml;
+        if (hubCoins) hubCoins.innerHTML = miniLoginHtml;
       }
     }
 
@@ -1691,6 +1781,9 @@
       if (state.openContestStatus) {
         openContestModal(state.openContestStatus);
       }
+      if (state.matchHub?.tourId && document.getElementById('matchHubScreen')?.classList.contains('open')) {
+        refreshMatchHubLive(true);
+      }
       if (state.session && state.profile && _needsProfileCompletion(state.profile)) {
         if (!state.onboardingModalOpen) {
           openCompleteProfileModal();
@@ -1699,6 +1792,7 @@
     }
 
     function switchTab(tab) {
+      closeMatchHub();
       closeOverlay();
       state.activeTab = tab;
       clearInterval(state.bannerTimer);
@@ -2280,7 +2374,7 @@
       if (!m) return null;
       const st = String(m.status || 'Upcoming');
       if (st === 'Ongoing') return { text: 'LIVE NOW', color: '#6ee7b7', bg: 'rgba(16,185,129,0.2)', border: 'rgba(16,185,129,0.45)' };
-      if (st === 'Under Review') return { text: 'POV REVIEW', color: '#fde047', bg: 'rgba(251,191,36,0.18)', border: 'rgba(251,191,36,0.45)' };
+      if (st === 'Under Review') return { text: 'UNDER REVIEW', color: '#fde047', bg: 'rgba(251,191,36,0.18)', border: 'rgba(251,191,36,0.45)' };
       if (st !== 'Upcoming') return null;
 
       if (m.match_date && m.match_time) {
@@ -2423,7 +2517,8 @@
               const prizeDist = Array.isArray(m.prize_distribution) ? m.prize_distribution.filter((r) => Number(r.amount) > 0) : [];
               const hasDetails = prizeDist.length > 0 || Boolean((m.rules || '').trim());
 
-              const hasAdminMsg = Boolean((Array.isArray(m.pov_players) && m.pov_players.length > 0) || (m.admin_notice || '').trim());
+              const hasAdminMsg = Boolean((m.admin_notice || '').trim());
+              const hasWatchUrl = Boolean((m.watch_url || '').trim() && /^https?:\/\//i.test(m.watch_url));
               return `
                 <div class="match-card" style="cursor:pointer;" onclick="openMatchDetailsModal('${escJs(m.id)}','scoreboard')">
                   ${m.banner_url ? `<img src="${esc(m.banner_url)}" alt="${esc(m.title)}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid var(--border-subtle);margin-bottom:4px;" loading="lazy" />` : ''}
@@ -2434,7 +2529,8 @@
                         <button type="button" class="match-id-pill" onclick="event.stopPropagation();copyText('${esc(formatMatchIdTag(m))}', 'Match ID ${esc(formatMatchIdTag(m))} copied!')" title="Tap to copy Match ID">${esc(formatMatchIdTag(m))}</button>
                         ${isUnlimited ? `<span class="badge-mode">MEGA ∞</span>` : ''}
                         ${roomReady ? `<span style="font-size:9px;font-weight:800;color:#6ee7b7;background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.4);padding:2px 6px;border-radius:6px;">ROOM LIVE</span>` : ''}
-                        ${hasAdminMsg ? `<span style="font-size:9px;font-weight:800;color:#fde047;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.45);padding:2px 6px;border-radius:6px;">📢 POV / MSG</span>` : ''}
+                        ${hasAdminMsg ? `<span style="font-size:9px;font-weight:800;color:#fde047;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.45);padding:2px 6px;border-radius:6px;">📢 MSG</span>` : ''}
+                        ${hasWatchUrl ? `<span style="font-size:9px;font-weight:800;color:#fecaca;background:rgba(239,68,68,0.22);border:1px solid rgba(239,68,68,0.45);padding:2px 6px;border-radius:6px;">▶ WATCH</span>` : ''}
                       </div>
                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
                         <span class="text-xs text-muted">${esc(m.match_time_label)}</span>
@@ -2511,12 +2607,6 @@
                     : ''
                   }
 
-                  ${renderWatchMatchBtn(m, true)}
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-                    <button type="button" class="btn-ghost" style="padding:7px 8px;font-size:11px;" onclick="event.stopPropagation();openMatchDetailsModal('${escJs(m.id)}','scoreboard')">🏆 Scoreboard</button>
-                    <button type="button" class="btn-ghost" style="padding:7px 8px;font-size:11px;${hasAdminMsg ? 'border-color:rgba(251,191,36,0.55);color:#fde047;' : ''}" onclick="event.stopPropagation();openMatchDetailsModal('${escJs(m.id)}','messages')">📢 Messages${hasAdminMsg ? ' •' : ''}</button>
-                  </div>
-
                   ${isUpcoming && spotsLeft > 0
                     ? `<button class="btn-primary w-full" onclick="event.stopPropagation();openJoinModal('${m.id}')">
                          ${myMatchEntries.length > 0
@@ -2525,10 +2615,12 @@
                              ? `Join Mega Contest (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' PlayCoins'})`
                              : `Join Match (${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' PlayCoins'})`)}
                        </button>`
-                    : `<button class="btn-ghost w-full" onclick="event.stopPropagation();openMatchDetailsModal('${escJs(m.id)}','scoreboard')">
-                         ${!isUpcoming ? `Match ${esc(m.status)} — View Details` : 'Match Full — View Details'}
-                       </button>`
+                    : ''
                   }
+                  <div class="flex-between text-xs text-muted" style="padding-top:4px;border-top:1px solid var(--border-subtle);">
+                    <span>${!isUpcoming ? `Status: <strong style="color:#fff;">${esc(m.status)}</strong>` : (spotsLeft <= 0 ? '<strong class="text-gold">Match Full</strong>' : 'Tap for Scoreboard &amp; Chat')}</span>
+                    <span class="font-bold" style="color:#c4b5fd;">Open Match &rarr;</span>
+                  </div>
                 </div>`;
             }).join('')
         }
@@ -2941,136 +3033,390 @@
       }
     }
 
-    function _buildPovSubmitUrl(platform, tour) {
-      const s = state.settings || {};
-      const base = platform === 'whatsapp' ? (s.whatsapp_link || s.whatsapp_url || '') : (s.telegram_link || s.telegram_url || '');
-      if (!base) return '';
-      const brand = s.brand_name || 'ScrimZone';
-      const tag = tour ? formatMatchIdTag(tour) : '';
-      const ign = state.profile?.in_game_name || state.profile?.full_name || '';
-      const pid = state.profile ? `#${getEntityNumId(state.profile)}` : '';
-      const msg = `Hi ${brand} Admin, submitting my match POV for Match ${tag} (${tour?.title || 'Tournament'}). IGN: ${ign} | Player ID: ${pid}.`;
-      if (platform === 'whatsapp' && /wa\.me|whatsapp\.com/i.test(base)) {
-        const sep = base.includes('?') ? '&' : '?';
-        return `${base}${sep}text=${encodeURIComponent(msg)}`;
+    function _teardownMatchHubRealtime() {
+      if (state.matchHub?.realtimeCh) {
+        try { sb.removeChannel(state.matchHub.realtimeCh); } catch {}
+        state.matchHub.realtimeCh = null;
       }
-      return base;
     }
 
-    function submitPovOnChannel(platform, tourId) {
-      const tour = state.tournaments.find((t) => String(t.id) === String(tourId));
-      const url = _buildPovSubmitUrl(platform, tour);
-      if (!url) return showToast(`${platform === 'whatsapp' ? 'WhatsApp' : 'Telegram'} link not set yet.`, 'info');
-      if (platform === 'telegram' && tour) {
-        copyText(`POV for Match ${formatMatchIdTag(tour)} (${tour.title}) — IGN: ${state.profile?.in_game_name || ''}`, 'Match ref copied! Paste with your POV on Telegram.');
-      }
-      openSafeUrl(url);
+    function closeMatchHub() {
+      _teardownMatchHubRealtime();
+      state.matchHub.tourId = null;
+      state.matchHub.ticketId = null;
+      const scr = document.getElementById('matchHubScreen');
+      if (scr) scr.classList.remove('open');
     }
 
-    function _renderMatchHeadPovNoticeBox(tour, msgData, sbRows) {
-      const povPlayers = Array.isArray(msgData?.pov_players)
-        ? msgData.pov_players
-        : (Array.isArray(tour?.pov_players) ? tour.pov_players : []);
+    function _renderMatchHeadNoticeBox(tour, msgData) {
       const notice = String((msgData?.admin_notice ?? tour?.admin_notice) || '').trim();
+      if (!notice) return '';
       const updatedAt = msgData?.notice_updated_at || tour?.notice_updated_at || null;
-
-      // Also collect any entries marked pov_requested on the scoreboard if not already in povPlayers
-      const mergedPov = [...povPlayers];
-      (sbRows || []).forEach((r) => {
-        if (r.pov_requested) {
-          const lbl = `${r.in_game_name} (${r.slot_label})`;
-          const exists = mergedPov.some((p) => String(p).toLowerCase().includes(String(r.in_game_name || '').toLowerCase()));
-          if (!exists) mergedPov.push(lbl);
-        }
-      });
-
-      if (mergedPov.length === 0 && !notice) return '';
-
-      const myIgn = String(state.profile?.in_game_name || '').trim().toLowerCase();
-      const myEntriesInMatch = (state.myEntries || []).filter((e) => String(e.tournament_id) === String(tour?.id));
-      const myRequested = myEntriesInMatch.some((e) => e.pov_requested) ||
-        mergedPov.some((p) => {
-          const pl = String(p).toLowerCase();
-          return (myIgn && pl.includes(myIgn)) || myEntriesInMatch.some((e) => e.in_game_name && pl.includes(String(e.in_game_name).toLowerCase()));
-        });
-
-      const s = state.settings || {};
-      const waLink = s.whatsapp_link || s.whatsapp_url || '';
-      const tgLink = s.telegram_link || s.telegram_url || '';
 
       return `
         <div style="
-          background:linear-gradient(135deg, rgba(245,158,11,0.16), rgba(109,40,217,0.16));
-          border:1.5px solid ${myRequested ? 'rgba(239,68,68,0.7)' : 'rgba(251,191,36,0.55)'};
-          border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:8px;
+          background:linear-gradient(135deg, rgba(245,158,11,0.16), rgba(109,40,217,0.18));
+          border:1.5px solid rgba(251,191,36,0.55);
+          border-radius:12px;padding:12px 13px;display:flex;flex-direction:column;gap:7px;
         ">
           <div class="flex-between gap-6">
-            <span class="text-xs font-bold text-gold" style="letter-spacing:0.3px;">📢 ADMIN POV &amp; MATCH NOTICE</span>
+            <span class="text-xs font-bold text-gold" style="letter-spacing:0.35px;">📢 ADMIN NOTICE</span>
             ${updatedAt ? `<span style="font-size:9.5px;color:var(--text-secondary);">${formatDateTime(updatedAt)}</span>` : ''}
           </div>
-
-          ${myRequested ? `
-            <div style="background:rgba(239,68,68,0.18);border:1px solid rgba(239,68,68,0.5);border-radius:8px;padding:6px 9px;font-size:11px;font-weight:800;color:#fecaca;">
-              ⚠️ Action Required: Admin has requested YOUR POV for this match!
-            </div>` : ''}
-
-          ${mergedPov.length > 0 ? `
-            <div>
-              <div style="font-size:10px;font-weight:800;color:#fde68a;margin-bottom:5px;">📹 POV REQUESTED PLAYERS (${mergedPov.length}):</div>
-              <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                ${mergedPov.map((name) => {
-                  const isMe = (myIgn && String(name).toLowerCase().includes(myIgn)) ||
-                    myEntriesInMatch.some((e) => e.in_game_name && String(name).toLowerCase().includes(String(e.in_game_name).toLowerCase()));
-                  return `<span style="
-                    font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:7px;
-                    background:${isMe ? 'rgba(239,68,68,0.28)' : 'rgba(251,191,36,0.18)'};
-                    border:1px solid ${isMe ? 'rgba(248,113,113,0.7)' : 'rgba(251,191,36,0.45)'};
-                    color:${isMe ? '#fecaca' : '#fef08a'};
-                  ">📹 ${esc(name)}${isMe ? ' (YOU)' : ''}</span>`;
-                }).join('')}
-              </div>
-            </div>` : ''}
-
-          ${notice ? `
-            <div style="font-size:12px;color:#f8fafc;line-height:1.45;white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,0.24);border-radius:8px;padding:8px 10px;">${esc(notice)}</div>` : ''}
-
-          ${mergedPov.length > 0 ? `
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
-              ${waLink ? `<button type="button" class="btn-primary" style="flex:1;padding:6px 8px;font-size:10.5px;background:linear-gradient(135deg,#10b981,#059669);box-shadow:none;" onclick="submitPovOnChannel('whatsapp','${escJs(tour?.id || '')}')">Send POV (WhatsApp)</button>` : ''}
-              ${tgLink ? `<button type="button" class="btn-purple" style="flex:1;padding:6px 8px;font-size:10.5px;" onclick="submitPovOnChannel('telegram','${escJs(tour?.id || '')}')">Send POV (Telegram)</button>` : ''}
-              <button type="button" class="btn-ghost" style="flex:1;padding:6px 8px;font-size:10.5px;" onclick="openMatchIssueTicket('${escJs(tour?.id || '')}','${escJs(tour?.title || 'Tournament')}')">Support Ticket</button>
-            </div>` : ''}
+          <div style="font-size:12.5px;color:#f8fafc;line-height:1.5;white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,0.24);border-radius:9px;padding:9px 11px;">${formatNoticeWithLinks(notice)}</div>
         </div>`;
     }
 
-    function switchMatchHubTab(tab) {
-      state.matchHub.tab = tab;
-      _renderMatchHubModalBody();
+    function _getMyMatchTickets(tourId) {
+      const tid = String(tourId || '');
+      return (state.supportTickets || [])
+        .filter((tk) => String(tk.linked_type || '').toLowerCase() === 'tournament' && String(tk.linked_id || '') === tid)
+        .sort((a, b) => new Date(b.last_message_at || b.created_at || 0) - new Date(a.last_message_at || a.created_at || 0));
     }
 
-    function _renderMatchHubModalBody() {
+    function _subscribeMatchHubTicketRealtime(ticketId) {
+      _teardownMatchHubRealtime();
+      if (!ticketId || !state.matchHub.tourId) return;
+      state.matchHub.realtimeCh = sb
+        .channel(`sz-mh-ticket-${ticketId}-${Date.now()}`)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'support_messages', filter: `ticket_id=eq.${ticketId}` },
+          async () => {
+            if (!state.matchHub.tourId || String(state.matchHub.ticketId) !== String(ticketId)) return;
+            await refreshMyTicketsOnly();
+            await _loadMatchHubTicketMessages(ticketId);
+            if (state.matchHub.tab === 'support') _renderMatchHubBody(true);
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'support_tickets', filter: `id=eq.${ticketId}` },
+          async () => {
+            if (!state.matchHub.tourId || String(state.matchHub.ticketId) !== String(ticketId)) return;
+            await refreshMyTicketsOnly();
+            if (state.matchHub.tab === 'support') _renderMatchHubBody(true);
+          }
+        )
+        .subscribe();
+    }
+
+    async function _loadMatchHubTicketMessages(ticketId) {
+      if (!ticketId) {
+        state.matchHub.ticketMsgs = [];
+        return;
+      }
+      const tk = (state.supportTickets || []).find((x) => String(x.id) === String(ticketId));
+      const { data, error } = await sb
+        .from('support_messages')
+        .select('id,ticket_id,sender_id,sender_role,message,image_url,is_internal_note,created_at')
+        .eq('ticket_id', ticketId)
+        .eq('is_internal_note', false)
+        .order('created_at', { ascending: true })
+        .limit(80);
+
+      let msgs = (!error && Array.isArray(data)) ? data.filter((m) => !m.is_internal_note) : [];
+      if (tk) {
+        const initBody = String(tk.message || '').trim();
+        const hasInit = msgs.length > 0 && initBody && String(msgs[0].message || '').trim() === initBody;
+        if (initBody && !hasInit) {
+          msgs = [{
+            id: `init-${tk.id}`,
+            ticket_id: tk.id,
+            sender_id: tk.user_id,
+            sender_role: 'player',
+            message: initBody,
+            image_url: '',
+            is_internal_note: false,
+            created_at: tk.created_at,
+          }, ...msgs];
+        }
+        if (tk.admin_reply && !msgs.some((m) => ['staff', 'super_admin', 'admin'].includes(String(m.sender_role || '').toLowerCase()))) {
+          msgs.push({
+            id: `legacy-${tk.id}`,
+            ticket_id: tk.id,
+            sender_id: null,
+            sender_role: 'staff',
+            message: tk.admin_reply,
+            image_url: '',
+            is_internal_note: false,
+            created_at: tk.updated_at || tk.created_at,
+          });
+        }
+      }
+      state.matchHub.ticketMsgs = msgs;
+    }
+
+    async function switchMatchHubTab(tab) {
+      state.matchHub.tab = tab;
+      if (tab === 'support' && state.session?.user?.id && state.matchHub.tourId) {
+        state.matchHub.ticketLoading = true;
+        _renderMatchHubBody(false);
+        await refreshMyTicketsOnly();
+        const tks = _getMyMatchTickets(state.matchHub.tourId);
+        const chosen = tks.find((x) => ['open', 'in_progress', 'waiting_user'].includes(String(x.status || 'open').toLowerCase())) || tks[0] || null;
+        state.matchHub.ticketId = chosen?.id || null;
+        await _loadMatchHubTicketMessages(state.matchHub.ticketId);
+        state.matchHub.ticketLoading = false;
+        if (state.matchHub.ticketId) _subscribeMatchHubTicketRealtime(state.matchHub.ticketId);
+      }
+      _renderMatchHubBody(false);
+    }
+
+    function selectMatchHubTicket(ticketId) {
+      state.matchHub.ticketId = ticketId;
+      state.matchHub.ticketLoading = true;
+      _renderMatchHubBody(false);
+      _loadMatchHubTicketMessages(ticketId).then(() => {
+        state.matchHub.ticketLoading = false;
+        _subscribeMatchHubTicketRealtime(ticketId);
+        _renderMatchHubBody(false);
+      });
+    }
+
+    function _renderMatchSupportTabHtml(tour) {
+      if (!state.session || !state.profile) {
+        return `
+          <div class="card" style="text-align:center;padding:24px 16px;">
+            <div class="font-bold" style="font-size:14px;">Sign In for Match Support</div>
+            <p class="text-xs text-muted mt-6">Sign in to chat directly with Admin about this match.</p>
+            <button type="button" class="btn-primary mt-14" onclick="openAuthModal('login','Sign in to access Match Support chat.')">Sign In</button>
+          </div>`;
+      }
+
+      const myMatchEntries = (state.myEntries || []).filter((e) => String(e.tournament_id) === String(tour.id));
+      if (myMatchEntries.length === 0) {
+        return `
+          <div class="card" style="text-align:center;padding:24px 16px;">
+            <div class="font-bold" style="font-size:14px;">Joined Players Only</div>
+            <p class="text-xs text-muted mt-6" style="line-height:1.5;">In-match support chat is exclusively for players who joined <strong>${esc(tour.title)}</strong>. For general questions, use Customer Support.</p>
+            <button type="button" class="btn-purple mt-14" onclick="openContactModal('Question about Match ${escJs(formatMatchIdTag(tour))} (${escJs(tour.title)})', { category: 'general' })">Open General Support</button>
+          </div>`;
+      }
+
+      if (state.matchHub.ticketLoading) {
+        return `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading match support chat...</div>`;
+      }
+
+      const tks = _getMyMatchTickets(tour.id);
+      const activeTk = tks.find((x) => ['open', 'in_progress', 'waiting_user'].includes(String(x.status || 'open').toLowerCase())) || null;
+      const selTk = tks.find((x) => String(x.id) === String(state.matchHub.ticketId)) || activeTk || tks[0] || null;
+      const s = state.settings || {};
+      const waLink = s.whatsapp_link || s.whatsapp_url || '';
+      const tgLink = s.telegram_link || s.telegram_url || '';
+      const tag = formatMatchIdTag(tour);
+
+      const newTicketFormHtml = `
+        <div class="card" style="display:flex;flex-direction:column;gap:9px;">
+          <div class="font-bold text-xs text-gold">RAISE SUPPORT CHAT FOR MATCH ${esc(tag)}</div>
+          <div class="text-xs text-muted">Your Slot: <strong style="color:#fff;">${esc(myMatchEntries.map((e) => `${e.in_game_name} (${e.slot_label})`).join(', '))}</strong></div>
+          <div>
+            <label class="text-xs text-muted font-bold">ISSUE TYPE</label>
+            <select id="mhSupCat" class="form-input">
+              <option value="match">Match / Room ID Issue</option>
+              <option value="prize">Prize / Kills / Scoreboard Issue</option>
+              <option value="hacker">Report Hacker / Fair-Play</option>
+              <option value="general">Other Match Question</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs text-muted font-bold">SUBJECT</label>
+            <input id="mhSupSubject" class="form-input" value="Issue in Match ${esc(tag)} (${esc(tour.title)})" />
+          </div>
+          <div>
+            <label class="text-xs text-muted font-bold">MESSAGE TO ADMIN</label>
+            <textarea id="mhSupMsg" rows="3" maxlength="1000" class="form-input" placeholder="Explain your issue clearly (kills, rank, slot, or POV details)..."></textarea>
+          </div>
+          <button id="mhSupCreateBtn" type="button" class="btn-primary w-full" onclick="createInMatchTicket('${escJs(tour.id)}')">💬 Start Match Support Chat</button>
+        </div>`;
+
+      if (!selTk) {
+        return newTicketFormHtml;
+      }
+
+      const st = _formatUserSupStatus(selTk.status);
+      const normSt = String(selTk.status || 'open').toLowerCase();
+      const isClosed = normSt === 'closed';
+      const isResolvedOrClosed = normSt === 'resolved' || normSt === 'closed';
+      const msgs = state.matchHub.ticketMsgs || [];
+
+      return `
+        ${tks.length > 1 ? `
+          <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
+            ${tks.map((tk) => `
+              <button type="button" onclick="selectMatchHubTicket('${escJs(tk.id)}')" style="
+                padding:5px 10px;border-radius:999px;font-size:10.5px;font-weight:800;white-space:nowrap;flex-shrink:0;
+                background:${String(tk.id) === String(selTk.id) ? 'linear-gradient(135deg,var(--purple-start),var(--purple-end))' : 'var(--bg-card)'};
+                border:1px solid ${String(tk.id) === String(selTk.id) ? '#a78bfa' : 'var(--border-subtle)'};
+                color:#fff;
+              ">Ticket #${esc(getEntityNumId(tk))} (${esc(_formatUserSupStatus(tk.status).label)})</button>`).join('')}
+          </div>` : ''}
+
+        <div class="card" style="padding:11px 12px;display:flex;flex-direction:column;gap:9px;">
+          <div class="flex-between gap-6">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
+              <span class="match-id-pill">Ticket #${esc(getEntityNumId(selTk))}</span>
+              <span class="chip" style="padding:2px 6px;font-size:9.5px;">${esc(_catLabel(selTk.category))}</span>
+            </div>
+            <span class="status-pill ${st.cls}" style="flex-shrink:0;">${esc(st.label)}</span>
+          </div>
+
+          <div class="font-bold text-xs" style="color:#fff;">${esc(selTk.subject)}</div>
+
+          <div id="mhTicketFeed" style="display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;background:var(--bg-app);border:1px solid var(--border-subtle);border-radius:11px;padding:10px;">
+            ${msgs.length === 0
+              ? `<div class="text-xs text-muted" style="text-align:center;padding:14px;">No messages yet.</div>`
+              : msgs.map((m) => {
+                  const isStaff = ['staff', 'super_admin', 'admin'].includes(String(m.sender_role || '').toLowerCase());
+                  return `
+                    <div style="display:flex;justify-content:${isStaff ? 'flex-start' : 'flex-end'};">
+                      <div style="
+                        max-width:86%;padding:8px 11px;border-radius:11px;
+                        background:${isStaff ? 'rgba(109,40,217,0.22)' : 'rgba(249,115,22,0.18)'};
+                        border:1px solid ${isStaff ? 'rgba(167,139,250,0.4)' : 'rgba(249,115,22,0.4)'};
+                      ">
+                        <div class="text-xs font-bold" style="color:${isStaff ? '#ddd6fe' : '#fdba74'};margin-bottom:2px;">${isStaff ? 'ScrimZone Admin' : 'You'}</div>
+                        <div class="text-xs" style="color:#f8fafc;white-space:pre-wrap;word-break:break-word;line-height:1.45;">${formatNoticeWithLinks(m.message)}</div>
+                        <div style="font-size:9px;color:var(--text-secondary);margin-top:4px;text-align:right;">${formatDateTime(m.created_at)}</div>
+                      </div>
+                    </div>`;
+                }).join('')
+            }
+          </div>
+
+          ${(waLink || tgLink) ? `
+            <div style="background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.28);border-radius:9px;padding:8px 10px;">
+              <div class="text-xs font-bold" style="color:#6ee7b7;">Need to share POV / screenshot proof?</div>
+              <div style="display:grid;grid-template-columns:${waLink && tgLink ? '1fr 1fr' : '1fr'};gap:7px;margin-top:6px;">
+                ${waLink ? `<button type="button" class="btn-primary" style="background:linear-gradient(135deg,#10b981,#059669);box-shadow:none;padding:6px 8px;font-size:10.5px;" onclick="sendProofOnChannel('whatsapp','${escJs(selTk.id)}')">Send on WhatsApp</button>` : ''}
+                ${tgLink ? `<button type="button" class="btn-purple" style="padding:6px 8px;font-size:10.5px;" onclick="sendProofOnChannel('telegram','${escJs(selTk.id)}')">Send on Telegram</button>` : ''}
+              </div>
+            </div>` : ''}
+
+          ${isResolvedOrClosed ? `
+            <div style="background:var(--bg-app);border:1px solid var(--border-subtle);border-radius:10px;padding:9px;text-align:center;">
+              <div class="text-xs font-bold text-gold">${selTk.rating ? `Your Rating: ${'★'.repeat(selTk.rating)}${'☆'.repeat(5 - selTk.rating)} (${selTk.rating}/5)` : 'Rate Support Experience'}</div>
+              <div style="display:flex;justify-content:center;gap:7px;margin-top:6px;">
+                ${[1, 2, 3, 4, 5].map((star) => `
+                  <button type="button" onclick="rateInMatchTicket('${escJs(selTk.id)}', ${star})" style="font-size:19px;line-height:1;padding:4px 6px;border-radius:8px;background:${(selTk.rating || 0) >= star ? 'rgba(251,191,36,0.2)' : 'var(--bg-elevated)'};color:${(selTk.rating || 0) >= star ? 'var(--gold)' : 'var(--text-muted)'};">★</button>
+                `).join('')}
+              </div>
+            </div>` : ''}
+
+          ${!isClosed
+            ? `<div style="display:flex;gap:7px;align-items:flex-end;">
+                 <textarea id="mhTicketReplyInput" rows="2" maxlength="1000" class="form-input" style="margin-top:0;flex:1;" placeholder="Type message to Admin..."></textarea>
+                 <button id="mhTicketReplyBtn" type="button" class="btn-primary" style="padding:11px 14px;flex-shrink:0;" onclick="sendInMatchTicketReply('${escJs(selTk.id)}')">Send</button>
+               </div>`
+            : `<div class="text-xs text-muted" style="text-align:center;">This ticket is closed.</div>`
+          }
+        </div>
+
+        ${!activeTk ? newTicketFormHtml : ''}
+      `;
+    }
+
+    async function createInMatchTicket(tourId) {
+      if (!requireLogin('Sign in to start Match Support chat.')) return;
+      const category = document.getElementById('mhSupCat')?.value || 'match';
+      const subject = (document.getElementById('mhSupSubject')?.value || '').trim();
+      const message = (document.getElementById('mhSupMsg')?.value || '').trim();
+      const btn = document.getElementById('mhSupCreateBtn');
+      if (!subject || !message) return showToast('Enter subject and message.', 'error');
+      if (btn) { btn.disabled = true; btn.textContent = 'Starting chat...'; }
+
+      try {
+        const { data, error } = await sb.rpc('create_support_ticket', {
+          p_subject: subject,
+          p_message: message,
+          p_category: category,
+          p_linked_type: 'tournament',
+          p_linked_id: tourId,
+        });
+        if (error) throw error;
+        showToast('Match support chat started!', 'success');
+        await refreshMyTicketsOnly();
+        state.matchHub.ticketId = data?.ticket_id || (_getMyMatchTickets(tourId)[0]?.id || null);
+        await _loadMatchHubTicketMessages(state.matchHub.ticketId);
+        if (state.matchHub.ticketId) _subscribeMatchHubTicketRealtime(state.matchHub.ticketId);
+        _renderMatchHubBody(false);
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = '💬 Start Match Support Chat'; }
+        showToast(err.message || 'Could not start match support chat.', 'error');
+      }
+    }
+
+    async function sendInMatchTicketReply(ticketId) {
+      if (!requireLogin('Sign in to reply.')) return;
+      const inp = document.getElementById('mhTicketReplyInput');
+      const btn = document.getElementById('mhTicketReplyBtn');
+      const msg = (inp?.value || '').trim();
+      if (!msg) return showToast('Type a message first.', 'error');
+      if (btn) { btn.disabled = true; btn.textContent = '...'; }
+
+      try {
+        const { error } = await sb.rpc('player_reply_support_ticket', {
+          p_ticket_id: ticketId,
+          p_message: msg,
+        });
+        if (error) throw error;
+        if (inp) inp.value = '';
+        await refreshMyTicketsOnly();
+        await _loadMatchHubTicketMessages(ticketId);
+        _renderMatchHubBody(false);
+        showToast('Reply sent!', 'success');
+      } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
+        showToast(err.message || 'Could not send reply.', 'error');
+      }
+    }
+
+    async function rateInMatchTicket(ticketId, rating) {
+      try {
+        const { error } = await sb.rpc('rate_support_ticket', { p_ticket_id: ticketId, p_rating: rating });
+        if (error) throw error;
+        const tk = (state.supportTickets || []).find((x) => String(x.id) === String(ticketId));
+        if (tk) tk.rating = rating;
+        _renderMatchHubBody(false);
+        showToast(`Thanks for rating ${rating}/5!`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Could not save rating.', 'error');
+      }
+    }
+
+    function _renderMatchHubBody(preserveInput = false) {
       const mh = state.matchHub;
       const tour = state.tournaments.find((t) => String(t.id) === String(mh.tourId));
-      if (!tour) return;
+      const bodyEl = document.getElementById('matchHubBody');
+      if (!tour || !bodyEl) return;
+
+      const prevDraft = preserveInput ? (document.getElementById('mhTicketReplyInput')?.value || '') : '';
+      const hadFocus = preserveInput && document.activeElement?.id === 'mhTicketReplyInput';
+
+      const tag = formatMatchIdTag(tour);
+      document.getElementById('matchHubTitle').textContent = `${tag} • ${tour.title}`;
+      document.getElementById('matchHubSub').textContent = `${tour.game_type} • ${tour.mode} • ${tour.map || 'Erangel'} (${tour.perspective || 'TPP'})`;
+      syncHeaderUI();
 
       const tab = mh.tab || 'scoreboard';
       const rows = mh.scoreboard || [];
       const msgData = mh.messages || {};
       const alerts = Array.isArray(msgData.alerts) ? msgData.alerts : [];
-      const povCount = Array.isArray(msgData.pov_players) ? msgData.pov_players.length : (Array.isArray(tour.pov_players) ? tour.pov_players.length : 0);
-      const hasNotice = Boolean(povCount > 0 || String((msgData.admin_notice ?? tour.admin_notice) || '').trim());
+      const hasNotice = Boolean(String((msgData.admin_notice ?? tour.admin_notice) || '').trim());
       const msgBadgeCount = alerts.length + (hasNotice ? 1 : 0);
+      const myTks = _getMyMatchTickets(tour.id);
       const st = String(tour.status || 'Upcoming');
-      const headBoxHtml = _renderMatchHeadPovNoticeBox(tour, msgData, rows);
+      const headBoxHtml = _renderMatchHeadNoticeBox(tour, msgData);
+      const myMatchEntries = (state.myEntries || []).filter((e) => String(e.tournament_id) === String(tour.id));
 
       let tabContentHtml = '';
       if (mh.loading) {
-        tabContentHtml = `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading live match details...</div>`;
+        tabContentHtml = `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">Loading live match scoreboard &amp; updates...</div>`;
       } else if (tab === 'scoreboard') {
         const bannerText = st === 'Completed'
           ? { text: 'FINAL VERIFIED SCOREBOARD', color: '#6ee7b7', bg: 'rgba(16,185,129,0.14)', border: 'rgba(16,185,129,0.38)' }
           : st === 'Under Review'
-            ? { text: 'PROVISIONAL SCOREBOARD • POV CHECK LIVE', color: '#fde047', bg: 'rgba(251,191,36,0.14)', border: 'rgba(251,191,36,0.4)' }
+            ? { text: 'PROVISIONAL SCOREBOARD • UNDER REVIEW', color: '#fde047', bg: 'rgba(251,191,36,0.14)', border: 'rgba(251,191,36,0.4)' }
             : st === 'Ongoing'
               ? { text: 'MATCH IN PROGRESS', color: '#93c5fd', bg: 'rgba(59,130,246,0.14)', border: 'rgba(59,130,246,0.4)' }
               : st === 'Cancelled'
@@ -3079,123 +3425,130 @@
 
         tabContentHtml = `
           ${headBoxHtml}
-          <div style="text-align:center;font-size:10px;font-weight:900;letter-spacing:0.5px;color:${bannerText.color};background:${bannerText.bg};border:1px solid ${bannerText.border};border-radius:8px;padding:5px 8px;">
+          <div style="text-align:center;font-size:10px;font-weight:900;letter-spacing:0.5px;color:${bannerText.color};background:${bannerText.bg};border:1px solid ${bannerText.border};border-radius:9px;padding:6px 10px;">
             ${bannerText.text}
           </div>
           ${rows.length === 0
-            ? `<div class="card text-xs text-muted" style="background:var(--bg-app);text-align:center;padding:22px;line-height:1.5;">
+            ? `<div class="card text-xs text-muted" style="text-align:center;padding:26px 16px;line-height:1.5;">
                  ${st === 'Upcoming'
-                   ? 'Match has not started yet. Check the <strong>Messages</strong> tab for host updates &amp; rules!'
+                   ? 'Match has not started yet. Check the <strong>Messages</strong> tab for host notices &amp; rules!'
                    : st === 'Cancelled'
                      ? `This match was cancelled.${tour.cancel_reason ? ` Reason: ${esc(tour.cancel_reason)}` : ''}`
-                     : 'Scoreboard will appear here once Admin enters kills &amp; ranks after the match.'}
+                     : 'Scoreboard list will appear here once Admin enters kills &amp; ranks after the match.'}
                </div>`
-            : `<div style="display:flex;flex-direction:column;gap:7px;">
+            : `<div class="sb-list-card">
+                <div class="sb-list-head">
+                  <span>RANK</span>
+                  <span>PLAYER</span>
+                  <span style="text-align:center;">KILLS</span>
+                  <span style="text-align:right;">PRIZE</span>
+                </div>
                 ${rows.map((r, i) => {
-                  const isDq = Boolean(r.is_disqualified);
-                  const isPov = Boolean(r.pov_requested);
-                  const medal = !isDq && r.rank_pos === 1 ? '🥇' : !isDq && r.rank_pos === 2 ? '🥈' : !isDq && r.rank_pos === 3 ? '🥉' : (r.rank_pos > 0 ? `#${r.rank_pos}` : `#${i + 1}`);
+                  const medal = r.rank_pos === 1 ? '🥇' : r.rank_pos === 2 ? '🥈' : r.rank_pos === 3 ? '🥉' : (r.rank_pos > 0 ? `#${r.rank_pos}` : `#${i + 1}`);
                   return `
-                    <div class="task-row" style="${isDq ? 'border-color:rgba(239,68,68,0.45);background:rgba(239,68,68,0.09);' : isPov ? 'border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.09);' : r.is_mine ? 'border-color:rgba(249,115,22,0.55);background:rgba(249,115,22,0.1);' : ''}">
-                      <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-                        <span style="min-width:28px;font-weight:900;color:${isDq ? '#fca5a5' : 'var(--gold)'};">${isDq ? 'DQ' : medal}</span>
-                        <div style="min-width:0;">
-                          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                            <span class="font-bold" style="font-size:12.5px;color:${isDq ? '#fca5a5' : '#fff'};${isDq ? 'text-decoration:line-through;' : ''}">
-                              ${esc(r.in_game_name)}${r.is_mine ? ' <span class="text-gold">(You)</span>' : ''}
-                            </span>
-                            ${isPov && !isDq ? `<span style="font-size:8.5px;font-weight:800;background:rgba(251,191,36,0.22);color:#fde047;border:1px solid rgba(251,191,36,0.45);padding:1px 5px;border-radius:4px;">📹 POV REQ</span>` : ''}
-                          </div>
-                          <div style="font-size:10px;color:var(--text-secondary);">
-                            ${esc(r.slot_label)}${r.group_name ? ` • ${esc(r.group_name)}` : ''} • ${Number(r.kills) || 0} Kills
-                            ${isDq && r.dq_reason ? ` • ${esc(r.dq_reason)}` : ''}
-                          </div>
+                    <div class="sb-list-row ${r.is_mine ? 'is-mine' : ''}">
+                      <span style="font-weight:900;color:var(--gold);font-size:13px;">${medal}</span>
+                      <div style="min-width:0;">
+                        <div class="font-bold" style="color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                          ${esc(r.in_game_name)}${r.is_mine ? ' <span class="text-gold">(You)</span>' : ''}
+                        </div>
+                        <div style="font-size:10px;color:var(--text-secondary);margin-top:1px;">
+                          ${esc(r.slot_label)}${r.group_name ? ` • ${esc(r.group_name)}` : ''}
                         </div>
                       </div>
-                      <span class="font-black ${isDq ? 'text-red' : 'text-green'}" style="font-size:12.5px;flex-shrink:0;">
-                        ${isDq ? '0 C' : `+${Number(r.total_prize) || 0} C`}
+                      <span style="text-align:center;font-weight:800;color:#cbd5e1;">${Number(r.kills) || 0}</span>
+                      <span class="font-black ${Number(r.total_prize) > 0 ? 'text-green' : 'text-muted'}" style="text-align:right;">
+                        ${Number(r.total_prize) > 0 ? `+${Number(r.total_prize)} C` : '0 C'}
                       </span>
                     </div>`;
                 }).join('')}
               </div>`
           }`;
-      } else {
-        // MESSAGES & POV TAB
+      } else if (tab === 'messages') {
         tabContentHtml = `
-          ${headBoxHtml || `<div class="card text-xs text-muted" style="background:var(--bg-app);text-align:center;padding:18px;">No POV player names or custom Admin message posted for this match yet.</div>`}
+          ${headBoxHtml || `<div class="card text-xs text-muted" style="text-align:center;padding:20px;">No custom Admin message posted for this match yet.</div>`}
 
           ${st === 'Cancelled' && tour.cancel_reason ? `
-            <div class="card" style="background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.38);padding:10px 12px;">
+            <div class="card" style="background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.38);padding:11px 13px;">
               <div class="text-xs font-bold text-red">Match Cancelled Notice</div>
               <div class="text-xs mt-6" style="color:#fecaca;">${esc(tour.cancel_reason)}</div>
             </div>` : ''}
 
           <div>
-            <div class="text-xs font-bold text-muted" style="margin-bottom:7px;">HOST UPDATES &amp; MATCH ALERTS (${alerts.length})</div>
+            <div class="text-xs font-bold text-muted" style="margin-bottom:8px;">HOST ALERTS &amp; MATCH UPDATES (${alerts.length})</div>
             ${alerts.length === 0
-              ? `<div class="card text-xs text-muted" style="background:var(--bg-app);text-align:center;padding:16px;">No match alerts received yet.</div>`
+              ? `<div class="card text-xs text-muted" style="text-align:center;padding:18px;">No match alerts received yet.</div>`
               : `<div style="display:flex;flex-direction:column;gap:8px;">
                   ${alerts.map((al) => `
-                    <div class="card" style="background:var(--bg-app);padding:10px 12px;">
+                    <div class="card" style="padding:11px 13px;">
                       <div class="flex-between gap-6">
                         <span class="font-bold text-gold text-xs">${esc(al.title)}</span>
                         <span style="font-size:9.5px;color:var(--text-secondary);flex-shrink:0;">${formatDateTime(al.created_at)}</span>
                       </div>
-                      <div class="text-xs text-muted mt-6" style="white-space:pre-wrap;line-height:1.45;">${esc(al.message)}</div>
+                      <div class="text-xs text-muted mt-6" style="white-space:pre-wrap;line-height:1.45;">${formatNoticeWithLinks(al.message)}</div>
                     </div>`).join('')}
                 </div>`
             }
-          </div>
-
-          <button type="button" class="btn-ghost w-full" style="font-size:11.5px;" onclick="openMatchIssueTicket('${escJs(tour.id)}','${escJs(tour.title)}')">
-            Report Match Issue / Submit POV Ticket
-          </button>
-        `;
+          </div>`;
+      } else {
+        tabContentHtml = _renderMatchSupportTabHtml(tour);
       }
 
-      document.getElementById('modalBody').innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <div class="card" style="background:var(--bg-app);padding:10px 12px;">
-            <div class="flex-between gap-6">
-              <div style="min-width:0;">
-                <div class="font-bold" style="font-size:13.5px;color:#fff;">${esc(tour.title)}</div>
-                <div class="text-xs text-muted mt-6">${esc(tour.game_type)} • ${esc(tour.mode)} • Map: ${esc(tour.map || 'Erangel')} (${esc(tour.perspective || 'TPP')})</div>
-              </div>
-              <button type="button" class="btn-ghost" style="padding:5px 9px;font-size:11px;flex-shrink:0;" onclick="openMatchDetailsModal('${escJs(tour.id)}','${tab}')">↻</button>
+      bodyEl.innerHTML = `
+        <div class="card" style="padding:12px 13px;display:flex;flex-direction:column;gap:8px;">
+          <div class="flex-between gap-6">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="match-id-pill" onclick="copyText('${esc(tag)}', 'Match ID ${esc(tag)} copied!')">${esc(tag)}</button>
+              <span class="live-pill">${esc(st)}</span>
             </div>
-            <div class="flex-between text-xs text-muted mt-6" style="padding-top:6px;border-top:1px solid var(--border-subtle);">
-              <span>Pool: <strong class="text-gold">${tour.prize_pool} C</strong> • Kill: <strong class="text-green">${tour.per_kill} C</strong></span>
-              <span class="live-pill">${st === 'Under Review' ? 'POV REVIEW' : esc(st)}</span>
+            <span class="text-xs text-muted">${esc(tour.match_time_label)}</span>
+          </div>
+          <div class="match-stats-grid" style="padding:8px 6px;">
+            <div>
+              <div style="font-size:9.5px;color:var(--text-secondary);">PRIZE POOL</div>
+              <div class="font-black text-gold mt-6">${tour.prize_pool} C</div>
+            </div>
+            <div>
+              <div style="font-size:9.5px;color:var(--text-secondary);">PER KILL</div>
+              <div class="font-black text-green mt-6">${tour.per_kill} C</div>
+            </div>
+            <div>
+              <div style="font-size:9.5px;color:var(--text-secondary);">ENTRY</div>
+              <div class="font-black mt-6" style="color:#fb923c;">${tour.entry_fee === 0 ? 'FREE' : tour.entry_fee + ' C'}</div>
             </div>
           </div>
-
           ${renderWatchMatchBtn({ ...tour, watch_url: msgData.watch_url || tour.watch_url || '' }, true)}
-
-          <div class="seg-tabs">
-            <button type="button" class="seg-btn ${tab === 'scoreboard' ? 'active' : ''}" onclick="switchMatchHubTab('scoreboard')">🏆 Scoreboard</button>
-            <button type="button" class="seg-btn ${tab === 'messages' ? 'active' : ''}" onclick="switchMatchHubTab('messages')">📢 Messages / POV${msgBadgeCount > 0 ? ` (${msgBadgeCount})` : ''}</button>
-          </div>
-
-          ${tabContentHtml}
+          ${myMatchEntries.length > 0 && (st === 'Upcoming' || st === 'Ongoing') ? renderRoomCredBox(tour, myMatchEntries) : ''}
         </div>
+
+        <div class="seg-tabs seg-tabs-3">
+          <button type="button" class="seg-btn ${tab === 'scoreboard' ? 'active' : ''}" onclick="switchMatchHubTab('scoreboard')">🏆 Scoreboard</button>
+          <button type="button" class="seg-btn ${tab === 'messages' ? 'active' : ''}" onclick="switchMatchHubTab('messages')">📢 Messages${msgBadgeCount > 0 ? ` (${msgBadgeCount})` : ''}</button>
+          <button type="button" class="seg-btn ${tab === 'support' ? 'active' : ''}" onclick="switchMatchHubTab('support')">💬 Support${myTks.length > 0 ? ` (${myTks.length})` : ''}</button>
+        </div>
+
+        ${tabContentHtml}
       `;
+
+      const feed = document.getElementById('mhTicketFeed');
+      if (feed) feed.scrollTop = feed.scrollHeight;
+      if (preserveInput && prevDraft) {
+        const inp = document.getElementById('mhTicketReplyInput');
+        if (inp) {
+          inp.value = prevDraft;
+          if (hadFocus) {
+            inp.focus();
+            inp.setSelectionRange(inp.value.length, inp.value.length);
+          }
+        }
+      }
     }
 
-    async function openMatchDetailsModal(tourId, initialTab = 'scoreboard') {
+    async function refreshMatchHubLive(silent = true) {
+      const tourId = state.matchHub.tourId;
+      if (!tourId) return;
       const tour = state.tournaments.find((t) => String(t.id) === String(tourId));
       if (!tour) return;
-      const tag = formatMatchIdTag(tour);
-
-      state.matchHub = {
-        tourId,
-        tab: initialTab || 'scoreboard',
-        scoreboard: [],
-        messages: null,
-        loading: true,
-      };
-
-      openModal(`Match ${tag} • Scoreboard & Messages`, `<div class="text-xs text-muted" style="text-align:center;padding:24px;">Loading scoreboard &amp; messages...</div>`);
-      _renderMatchHubModalBody();
 
       const [sbRes, msgRes] = await Promise.all([
         sb.rpc('get_match_scoreboard', { p_tournament_id: tourId }).then((r) => r).catch(() => ({ data: [], error: true })),
@@ -3209,13 +3562,53 @@
       state.matchHub.messages = (!msgRes?.error && msgRes?.data)
         ? msgRes.data
         : {
+            watch_url: tour.watch_url || '',
             admin_notice: tour.admin_notice || '',
-            pov_players: Array.isArray(tour.pov_players) ? tour.pov_players : [],
             notice_updated_at: tour.notice_updated_at || null,
             alerts: (state.notifications || []).filter((n) => String(n.tournament_id || '') === String(tourId)),
           };
 
-      _renderMatchHubModalBody();
+      if (state.matchHub.tab === 'support' && state.session?.user?.id) {
+        await refreshMyTicketsOnly();
+        if (state.matchHub.ticketId) {
+          await _loadMatchHubTicketMessages(state.matchHub.ticketId);
+        }
+      }
+
+      _renderMatchHubBody(true);
+      if (!silent) showToast('Match details refreshed!', 'info');
+    }
+
+    async function openMatchDetailsModal(tourId, initialTab = 'scoreboard') {
+      const tour = state.tournaments.find((t) => String(t.id) === String(tourId));
+      if (!tour) return;
+
+      // Close Contest modal if user tapped from My Contest
+      if (state.openContestStatus) {
+        closeModal(true);
+      }
+
+      _teardownMatchHubRealtime();
+      state.matchHub = {
+        tourId,
+        tab: initialTab || 'scoreboard',
+        scoreboard: [],
+        messages: null,
+        loading: true,
+        ticketId: null,
+        ticketMsgs: [],
+        ticketLoading: false,
+        realtimeCh: null,
+      };
+
+      document.getElementById('matchHubScreen').classList.add('open');
+      _renderMatchHubBody(false);
+
+      await refreshMatchHubLive(true);
+
+      if (state.matchHub.tab === 'support' && state.session?.user?.id) {
+        await switchMatchHubTab('support');
+      }
     }
 
     function openMatchScoreboardModal(tourId) {
@@ -3426,15 +3819,17 @@
         listHtml = grouped.length === 0
           ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No joined matches yet.</div>`
           : grouped.map(({ tournament: t, entries, totalFee, totalWon }) => {
-              const hasAdminMsg = Boolean((Array.isArray(t.pov_players) && t.pov_players.length > 0) || (t.admin_notice || '').trim() || entries.some((e) => e.pov_requested));
+              const hasAdminMsg = Boolean((t.admin_notice || '').trim());
+              const hasWatchUrl = Boolean((t.watch_url || '').trim() && /^https?:\/\//i.test(t.watch_url));
               return `
               <div class="card" style="display:flex;flex-direction:column;gap:8px;cursor:pointer;" onclick="openMatchDetailsModal('${escJs(t.id)}','scoreboard')">
                 <div class="flex-between gap-8">
                   <div>
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                      <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${t.status === 'Under Review' ? 'POV REVIEW' : esc(t.status)}</span>
+                      <span class="game-tag" style="background:rgba(109,40,217,0.3);color:#ddd6fe;">${esc(t.status)}</span>
                       <button type="button" class="match-id-pill" onclick="event.stopPropagation();copyText('${esc(formatMatchIdTag(t))}', 'Match ID ${esc(formatMatchIdTag(t))} copied!')" title="Tap to copy Match ID">${esc(formatMatchIdTag(t))}</button>
-                      ${hasAdminMsg ? `<span style="font-size:9px;font-weight:800;color:#fde047;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.45);padding:2px 6px;border-radius:6px;">📢 POV / MSG</span>` : ''}
+                      ${hasAdminMsg ? `<span style="font-size:9px;font-weight:800;color:#fde047;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.45);padding:2px 6px;border-radius:6px;">📢 MSG</span>` : ''}
+                      ${hasWatchUrl ? `<span style="font-size:9px;font-weight:800;color:#fecaca;background:rgba(239,68,68,0.22);border:1px solid rgba(239,68,68,0.45);padding:2px 6px;border-radius:6px;">▶ WATCH</span>` : ''}
                     </div>
                     <div class="font-bold mt-6" style="font-size:13px;">${esc(t.title)}</div>
                     <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • Map: ${esc(t.map || 'Erangel')} • ${esc(t.match_time_label)}</div>
@@ -3446,26 +3841,18 @@
                 </div>
                 <div class="slot-player-list">
                   ${entries.map((e) => `
-                    <div class="slot-player-row" style="${e.is_disqualified ? 'border-color:rgba(239,68,68,0.45);background:rgba(239,68,68,0.1);' : e.pov_requested ? 'border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.08);' : ''}">
+                    <div class="slot-player-row">
                       <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
                       <span class="slot-player-name">${esc(e.in_game_name)}${e.group_name ? ` <span class="text-xs text-muted">(${esc(e.group_name)})</span>` : ''}</span>
-                      ${e.is_disqualified
-                        ? `<span class="status-pill st-rejected" style="font-size:9px;">DQ</span>`
-                        : e.pov_requested
-                          ? `<span class="status-pill st-pending" style="font-size:9px;">📹 POV</span>`
-                          : (e.kills > 0 || e.rank_pos > 0 ? `<span class="text-xs text-gold font-bold">${e.kills}K ${e.rank_pos ? '#' + e.rank_pos : ''}</span>` : '')}
+                      ${e.kills > 0 || e.rank_pos > 0 ? `<span class="text-xs text-gold font-bold">${e.kills}K ${e.rank_pos ? '#' + e.rank_pos : ''}</span>` : ''}
                     </div>`).join('')}
                 </div>
-                ${t.status === 'Under Review' ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.38);border-radius:8px;padding:7px 9px;">POV &amp; Fair-Play Review in Progress — Tap Scoreboard / Messages to check POV list.</div>` : ''}
+                ${t.status === 'Under Review' ? `<div class="text-xs text-gold font-bold" style="background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.38);border-radius:8px;padding:7px 9px;">Match Under Review — Tap to check provisional Scoreboard, Messages &amp; Support.</div>` : ''}
                 ${t.status === 'Cancelled' && t.cancel_reason ? `<div class="text-xs text-gold font-bold" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:6px 9px;">Match Cancelled: ${esc(t.cancel_reason)}</div>` : ''}
                 ${t.status === 'Upcoming' || t.status === 'Ongoing' ? renderRoomCredBox(t, entries) : ''}
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:4px;padding-top:6px;border-top:1px solid var(--border-subtle);">
-                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                    ${renderWatchMatchBtn(t, false)}
-                    <button type="button" class="btn-purple" style="padding:4px 9px;font-size:10.5px;" onclick="event.stopPropagation();openMatchDetailsModal('${escJs(t.id)}','scoreboard')">🏆 Scoreboard</button>
-                    <button type="button" class="btn-ghost" style="padding:4px 9px;font-size:10.5px;${hasAdminMsg ? 'border-color:rgba(251,191,36,0.55);color:#fde047;' : ''}" onclick="event.stopPropagation();openMatchDetailsModal('${escJs(t.id)}','messages')">📢 Messages${hasAdminMsg ? ' •' : ''}</button>
-                  </div>
-                  <button type="button" class="btn-ghost" style="padding:4px 9px;font-size:10.5px;" onclick="event.stopPropagation();openMatchIssueTicket('${escJs(t.id)}', '${escJs(t.title)}')">Report</button>
+                <div class="flex-between text-xs text-muted" style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+                  <span>Tap for Scoreboard, Messages &amp; Chat</span>
+                  <span class="font-bold" style="color:#c4b5fd;">Open Match &rarr;</span>
                 </div>
               </div>`;
             }).join('');
@@ -3610,6 +3997,16 @@
               <div class="wallet-box"><div class="font-black text-green" style="font-size:16px;">${p.winning_coins}</div><div class="text-xs text-muted mt-6">Winning</div></div>
               <div class="wallet-box"><div class="font-black" style="font-size:16px;color:#c4b5fd;">${p.bonus_coins}</div><div class="text-xs text-muted mt-6">Bonus</div></div>
             </div>
+            ${Number(p.pending_recovery) > 0 ? `
+              <div style="background:rgba(245,158,11,0.13);border:1px solid rgba(251,191,36,0.45);border-radius:10px;padding:9px 11px;">
+                <div class="flex-between gap-6">
+                  <span class="text-xs font-bold text-gold">Pending Auto-Recovery</span>
+                  <span class="font-black text-red" style="font-size:12.5px;">₹${Number(p.pending_recovery)}</span>
+                </div>
+                <div class="text-xs mt-6" style="color:#fde68a;line-height:1.4;">
+                  ${esc(p.pending_recovery_reason || 'Previous match scoreboard prize reversal')}. Will auto-deduct from your next Deposit or Match Winning.
+                </div>
+              </div>` : ''}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
               <button class="btn-primary" onclick="openDepositModal()">+ Add Coins</button>
               <button class="btn-purple" onclick="openWithdrawModal()">Redeem Coins</button>
@@ -3674,7 +4071,7 @@
         </div>
 
         ${p ? `<button class="btn-danger w-full" onclick="logoutUser()">Logout Account</button>` : ''}
-        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.8 Live</div>
+        <div class="text-xs text-muted" style="text-align:center;margin-top:4px;">${esc(state.settings.brand_name)} eSports &bull; v4.9 Live</div>
       `;
     }
 
@@ -3697,37 +4094,33 @@
            </div>`
         : `<div style="display:flex;flex-direction:column;gap:10px;">
             ${list.map(({ tournament: t, entries, totalFee, totalWon }) => {
-              const hasAdminMsg = Boolean((Array.isArray(t.pov_players) && t.pov_players.length > 0) || (t.admin_notice || '').trim() || entries.some((e) => e.pov_requested));
+              const hasAdminMsg = Boolean((t.admin_notice || '').trim());
+              const hasWatchUrl = Boolean((t.watch_url || '').trim() && /^https?:\/\//i.test(t.watch_url));
               return `
               <div class="card" style="background:var(--bg-app);cursor:pointer;" onclick="openMatchDetailsModal('${escJs(t.id)}','scoreboard')">
                 <div class="flex-between gap-6">
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span class="font-bold">${esc(t.title)}</span>
                     <button type="button" class="match-id-pill" onclick="event.stopPropagation();copyText('${esc(formatMatchIdTag(t))}', 'Match ID ${esc(formatMatchIdTag(t))} copied!')">${esc(formatMatchIdTag(t))}</button>
-                    ${hasAdminMsg ? `<span style="font-size:9px;font-weight:800;color:#fde047;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.45);padding:2px 6px;border-radius:6px;">📢 POV / MSG</span>` : ''}
+                    ${hasAdminMsg ? `<span style="font-size:9px;font-weight:800;color:#fde047;background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.45);padding:2px 6px;border-radius:6px;">📢 MSG</span>` : ''}
+                    ${hasWatchUrl ? `<span style="font-size:9px;font-weight:800;color:#fecaca;background:rgba(239,68,68,0.22);border:1px solid rgba(239,68,68,0.45);padding:2px 6px;border-radius:6px;">▶ WATCH</span>` : ''}
                   </div>
-                  <span class="live-pill" style="${t.status === 'Under Review' ? 'color:#fde047;border-color:rgba(251,191,36,0.45);background:rgba(251,191,36,0.16);' : ''}">${t.status === 'Under Review' ? 'POV REVIEW' : esc(t.status)}</span>
+                  <span class="live-pill" style="${t.status === 'Under Review' ? 'color:#fde047;border-color:rgba(251,191,36,0.45);background:rgba(251,191,36,0.16);' : ''}">${esc(t.status)}</span>
                 </div>
                 <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • Map: ${esc(t.map || 'Erangel')} • ${esc(t.match_time_label)}</div>
                 <div class="slot-player-list">
                   ${entries.map((e) => `
-                    <div class="slot-player-row" style="${e.is_disqualified ? 'border-color:rgba(239,68,68,0.45);background:rgba(239,68,68,0.1);' : e.pov_requested ? 'border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.08);' : ''}">
+                    <div class="slot-player-row">
                       <span class="slot-confirmed-pill">${esc(e.slot_label)}</span>
                       <span class="slot-player-name">${esc(e.in_game_name)}${e.group_name ? ` <span class="text-xs text-muted">(${esc(e.group_name)})</span>` : ''}</span>
-                      ${e.is_disqualified ? `<span class="status-pill st-rejected" style="font-size:9px;">DQ</span>` : e.pov_requested ? `<span class="status-pill st-pending" style="font-size:9px;">📹 POV</span>` : ''}
                     </div>`).join('')}
                 </div>
                 ${t.status === 'Under Review'
-                  ? `<div class="text-xs text-gold font-bold mt-6" style="background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.38);border-radius:8px;padding:7px 9px;">POV &amp; Fair-Play Review in Progress — Tap Scoreboard / Messages to check POV list.</div>`
+                  ? `<div class="text-xs text-gold font-bold mt-6" style="background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.38);border-radius:8px;padding:7px 9px;">Match Under Review — Tap to view Scoreboard, Messages &amp; Support.</div>`
                   : (t.status !== 'Completed' ? renderRoomCredBox(t, entries) : '')}
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid var(--border-subtle);" class="text-xs text-muted">
+                <div class="flex-between text-xs text-muted" style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border-subtle);">
                   <span>Entry: <strong class="text-gold">${totalFee} C</strong>${totalWon > 0 ? ` &bull; <strong class="text-green">Won: +${totalWon} C</strong>` : ''}</span>
-                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                    ${renderWatchMatchBtn(t, false)}
-                    <button type="button" class="btn-purple" style="padding:4px 9px;font-size:10.5px;" onclick="event.stopPropagation();openMatchDetailsModal('${escJs(t.id)}','scoreboard')">🏆 Scoreboard</button>
-                    <button type="button" class="btn-ghost" style="padding:4px 9px;font-size:10.5px;${hasAdminMsg ? 'border-color:rgba(251,191,36,0.55);color:#fde047;' : ''}" onclick="event.stopPropagation();openMatchDetailsModal('${escJs(t.id)}','messages')">📢 Messages${hasAdminMsg ? ' •' : ''}</button>
-                    <button type="button" class="btn-ghost" style="padding:4px 9px;font-size:10.5px;" onclick="event.stopPropagation();openMatchIssueTicket('${escJs(t.id)}', '${escJs(t.title)}')">Report</button>
-                  </div>
+                  <span class="font-bold" style="color:#c4b5fd;">Open Match &rarr;</span>
                 </div>
               </div>`;
             }).join('')}
@@ -3811,6 +4204,16 @@
             <div class="wallet-box"><div class="font-black text-green">${p.winning_coins}</div><div class="text-xs text-muted mt-6">Winning</div></div>
             <div class="wallet-box"><div class="font-black" style="color:#c4b5fd;">${p.bonus_coins}</div><div class="text-xs text-muted mt-6">Bonus</div></div>
           </div>
+          ${Number(p.pending_recovery) > 0 ? `
+            <div style="background:rgba(245,158,11,0.13);border:1px solid rgba(251,191,36,0.45);border-radius:10px;padding:9px 11px;">
+              <div class="flex-between gap-6">
+                <span class="text-xs font-bold text-gold">Pending Auto-Recovery</span>
+                <span class="font-black text-red" style="font-size:12.5px;">₹${Number(p.pending_recovery)}</span>
+              </div>
+              <div class="text-xs mt-6" style="color:#fde68a;line-height:1.4;">
+                ${esc(p.pending_recovery_reason || 'Previous match scoreboard prize reversal')}. Will auto-deduct from your next Deposit or Match Winning.
+              </div>
+            </div>` : ''}
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <button class="btn-primary" onclick="openDepositModal()">+ Add Coins</button>
             <button class="btn-purple" onclick="openWithdrawModal()">Redeem Coins</button>
@@ -5236,6 +5639,7 @@
       document.getElementById('navIconHistory').innerHTML = SVG.history;
       document.getElementById('navIconMe').innerHTML = SVG.me;
       document.getElementById('backIconSvg').innerHTML = SVG.arrowLeft;
+      document.getElementById('matchHubBackIconSvg').innerHTML = SVG.arrowLeft;
       document.getElementById('closeIconSvg').innerHTML = SVG.close;
 
       // Handle any OAuth redirect errors (e.g. cancelled Google login)
