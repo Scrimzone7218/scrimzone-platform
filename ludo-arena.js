@@ -147,6 +147,8 @@
     botPending: false,
     roomChannel: null,
     tickTimer: null,
+    roomSyncTimer: null,
+    fetchPromise: null,
     // Step-by-step visual token animation cache
     visualTokens: {}, // playerId -> [t0, t1, t2, t3]
     animTimer: null,
@@ -203,8 +205,11 @@
   window.teardownLudoArena = function () {
     clearInterval(lState.tickTimer);
     clearInterval(lState.animTimer);
+    clearTimeout(lState.roomSyncTimer);
     lState.tickTimer = null;
     lState.animTimer = null;
+    lState.roomSyncTimer = null;
+    lState.fetchPromise = null;
     if (lState.roomChannel) {
       try { sb.removeChannel(lState.roomChannel); } catch {}
       lState.roomChannel = null;
@@ -598,6 +603,9 @@
   }
 
   async function _fetchRoomBundle(roomId) {
+    if (lState.fetchPromise) return lState.fetchPromise;
+    lState.fetchPromise = (async () => {
+    try {
     const [rRes, tRes, pRes, mRes] = await Promise.all([
       sb.from('ludo_rooms').select('*').eq('id', roomId).single(),
       sb.from('ludo_tables').select('*').eq('room_id', roomId).order('round_no').order('table_no'),
@@ -633,6 +641,11 @@
     } else if (!lState.activeTableId && lState.tables.length > 0) {
       lState.activeTableId = lState.tables[0].id;
     }
+    } finally {
+      lState.fetchPromise = null;
+    }
+    })();
+    return lState.fetchPromise;
   }
 
   function _subscribeRoomRealtime(roomId) {
@@ -648,14 +661,18 @@
       .subscribe();
   }
 
-  async function _onRoomChange(roomId) {
+  function _onRoomChange(roomId) {
     if (!lState.activeRoom || lState.activeRoom.id !== roomId) return;
-    const prevStatus = lState.activeRoom.status;
-    await _fetchRoomBundle(roomId);
-    if (prevStatus !== 'completed' && lState.activeRoom?.status === 'completed') {
-      syncAllData();
-    }
-    _renderActiveRoom();
+    clearTimeout(lState.roomSyncTimer);
+    lState.roomSyncTimer = setTimeout(async () => {
+      if (!lState.activeRoom || lState.activeRoom.id !== roomId) return;
+      const prevStatus = lState.activeRoom.status;
+      await _fetchRoomBundle(roomId);
+      if (prevStatus !== 'completed' && lState.activeRoom?.status === 'completed') {
+        syncAllData();
+      }
+      _renderActiveRoom();
+    }, 90);
   }
 
   function _startTicker() {
@@ -735,11 +752,32 @@
       }
     }
 
+    const chatInp = document.getElementById('ludoChatInput');
+    const hadFocus = chatInp && document.activeElement === chatInp;
+    const chatDraft = chatInp ? chatInp.value : '';
+    const chatSelStart = hadFocus ? chatInp.selectionStart : null;
+    const chatSelEnd = hadFocus ? chatInp.selectionEnd : null;
+
     if (room.status === 'waiting') {
       _renderWaitingLobbyHtml(root, room);
-      return;
+    } else {
+      _renderPlayingOrCompletedHtml(root, room);
     }
-    _renderPlayingOrCompletedHtml(root, room);
+
+    if (chatDraft || hadFocus) {
+      const nextInp = document.getElementById('ludoChatInput');
+      if (nextInp) {
+        if (chatDraft) nextInp.value = chatDraft;
+        if (hadFocus) {
+          try {
+            nextInp.focus({ preventScroll: true });
+            if (typeof chatSelStart === 'number' && typeof nextInp.setSelectionRange === 'function') {
+              nextInp.setSelectionRange(chatSelStart, chatSelEnd ?? chatSelStart);
+            }
+          } catch {}
+        }
+      }
+    }
   }
 
   function _renderVoiceBarHtml(roomId) {

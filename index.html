@@ -1423,6 +1423,11 @@
       onboardingModalOpen: false,
       realtimeTimer: null,
       realtimeStarted: false,
+      userRealtimeChannel: null,
+      userRealtimeUid: null,
+      syncInFlight: null,
+      syncPendingAgain: false,
+      lastFriendsSyncAt: 0,
 
       session: null,
       profile: null,
@@ -1907,6 +1912,11 @@
     // 4. SUPABASE DATA SYNC & REALTIME ENGINE
     // =========================================================================
     async function syncAllData() {
+      if (state.syncInFlight) {
+        state.syncPendingAgain = true;
+        return state.syncInFlight;
+      }
+      state.syncInFlight = (async () => {
       try {
         const baseTourCols = 'id,display_id,title,game_card_id,game_mode_id,game_type,mode,map,perspective,entry_fee,per_kill,prize_pool,total_slots,filled_slots,match_time_label,match_date,match_time,status,banner_url,rules,prize_distribution,show_room_password,is_locked,cancel_reason,created_at';
         const publicTourCols = baseTourCols + ',room_published,admin_notice,notice_updated_at,watch_url';
@@ -2044,9 +2054,15 @@
               }))
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
           } catch {}
-          if (window.refreshFriendsBundle) window.refreshFriendsBundle(true);
+          if (window.refreshFriendsBundle && (Date.now() - (state.lastFriendsSyncAt || 0) > 20000)) {
+            state.lastFriendsSyncAt = Date.now();
+            window.refreshFriendsBundle(true);
+          }
           if (window.setupFriendsRealtime) window.setupFriendsRealtime();
+          _syncUserRealtimeChannel(uid);
         } else {
+          state.lastFriendsSyncAt = 0;
+          _syncUserRealtimeChannel(null);
           state.notifications = [];
           state.roomCredsMap = {};
           state.profile = null;
@@ -2065,30 +2081,50 @@
         renderCurrentView();
       } catch (err) {
         console.error('Sync error:', err);
+      } finally {
+        state.syncInFlight = null;
+        if (state.syncPendingAgain) {
+          state.syncPendingAgain = false;
+          setTimeout(() => syncAllData(), 250);
+        }
       }
+      })();
+      return state.syncInFlight;
     }
 
     function scheduleRealtimeSync() {
       clearTimeout(state.realtimeTimer);
-      state.realtimeTimer = setTimeout(() => syncAllData(), 350);
+      state.realtimeTimer = setTimeout(() => syncAllData(), 650);
+    }
+
+    function _syncUserRealtimeChannel(uid) {
+      if (state.userRealtimeUid === (uid || null)) return;
+      if (state.userRealtimeChannel) {
+        try { sb.removeChannel(state.userRealtimeChannel); } catch {}
+        state.userRealtimeChannel = null;
+      }
+      state.userRealtimeUid = uid || null;
+      if (!uid) return;
+      state.userRealtimeChannel = sb.channel(`scrimzone-user-scoped-${uid}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${uid}` }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_entries', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_transactions', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_players', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
+        .subscribe();
     }
 
     function setupRealtime() {
       if (state.realtimeStarted) return;
       state.realtimeStarted = true;
 
-      sb.channel('scrimzone-user-realtime')
+      sb.channel('scrimzone-public-realtime')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tournaments' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'tournament_entries' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'banners' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'game_cards' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_transactions' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_rooms' }, scheduleRealtimeSync)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_players' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, scheduleRealtimeSync)
         .subscribe();
     }
 
@@ -2153,7 +2189,7 @@
       else if (state.activeTab === 'history') renderHistory();
       else if (state.activeTab === 'me') renderMe();
 
-      if (state.openGameCardId) {
+      if (state.openGameCardId && !document.getElementById('ludoArenaRoot')) {
         openGameMatches(state.openGameCardId, true);
       }
       if (state.openContestStatus) {
@@ -2670,6 +2706,7 @@
         </section>
       `;
 
+      clearInterval(state.bannerTimer);
       state.bannerIndex = 0;
       if (state.banners.length > 1) {
         state.bannerTimer = setInterval(() => {
@@ -6339,7 +6376,7 @@
 
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
-  <script src="/friends-arena.js?v=4"></script>
-  <script src="/ludo-arena.js?v=3"></script>
+  <script src="/friends-arena.js?v=5"></script>
+  <script src="/ludo-arena.js?v=4"></script>
 </body>
 </html>

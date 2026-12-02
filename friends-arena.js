@@ -30,6 +30,9 @@
     newGroupSelected: new Set(),
     fabMounted: false,
     fabTucked: '',
+    refreshInFlight: null,
+    refreshTimer: null,
+    globalUid: null,
   };
 
   function _cleanId(raw) {
@@ -323,6 +326,8 @@
       fState.lastMsgByFriend = {};
       return fState.bundle;
     }
+    if (fState.refreshInFlight) return fState.refreshInFlight;
+    fState.refreshInFlight = (async () => {
     try {
       const [bundleRes, grpRes, recentMsgsRes] = await Promise.all([
         sb.rpc('get_my_friends_bundle'),
@@ -357,8 +362,17 @@
     } catch (err) {
       if (!silent) showToast(err.message || 'Could not load friends.', 'error');
       return fState.bundle;
+    } finally {
+      fState.refreshInFlight = null;
     }
+    })();
+    return fState.refreshInFlight;
   };
+
+  function _scheduleFriendsRefresh(silent = false) {
+    clearTimeout(fState.refreshTimer);
+    fState.refreshTimer = setTimeout(() => window.refreshFriendsBundle(silent), 280);
+  }
 
   function _updateFriendsBadgesInDom() {
     const cnt = window.getFriendsBadgeCount();
@@ -381,14 +395,24 @@
     _mountFloatingFab();
     const uid = state.session?.user?.id;
     if (!uid) return;
+    if (fState.globalUid && fState.globalUid !== uid) {
+      [fState.globalChannel, fState.inviteChannel, fState.presenceChannel].forEach((ch) => {
+        if (ch) { try { sb.removeChannel(ch); } catch {} }
+      });
+      fState.globalChannel = null;
+      fState.inviteChannel = null;
+      fState.presenceChannel = null;
+    }
+    fState.globalUid = uid;
 
     if (!fState.globalChannel) {
       fState.globalChannel = sb
         .channel(`sz-friends-${uid}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => window.refreshFriendsBundle(false))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'friend_group_members' }, () => window.refreshFriendsBundle(false))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships', filter: `requester_id=eq.${uid}` }, () => _scheduleFriendsRefresh(false))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships', filter: `addressee_id=eq.${uid}` }, () => _scheduleFriendsRefresh(false))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'friend_group_members', filter: `user_id=eq.${uid}` }, () => _scheduleFriendsRefresh(false))
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friend_messages', filter: `receiver_id=eq.${uid}` }, (payload) => {
-          window.refreshFriendsBundle(false);
+          _scheduleFriendsRefresh(false);
           if (fState.modalMode === 'chat' && fState.activeChatFriend && payload?.new?.sender_id === fState.activeChatFriend.user_id) {
             _loadFriendMessages(fState.activeChatFriend.user_id);
           } else {
@@ -420,7 +444,7 @@
           });
           fState.presenceMap = next;
           _updateFriendsBadgesInDom();
-          if (document.getElementById('friendsModalRoot') && fState.modalMode === 'list') {
+          if (document.getElementById('friendsModalRoot') && fState.modalMode === 'list' && document.activeElement?.id !== 'friendIdSearchInput') {
             _renderFriendsModalBody();
           }
         })
@@ -457,6 +481,39 @@
   function _renderFriendsModalBody() {
     const root = document.getElementById('friendsModalRoot');
     if (!root) return;
+    const activeEl = document.activeElement;
+    const activeId = activeEl && root.contains(activeEl) ? activeEl.id : '';
+    const savedDrafts = {};
+    ['friendIdSearchInput', 'friendDmInput', 'groupMsgInput', 'newGroupNameInput'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.value) savedDrafts[id] = el.value;
+    });
+    const selStart = activeEl?.selectionStart;
+    const selEnd = activeEl?.selectionEnd;
+
+    _paintFriendsModalBody(root);
+
+    Object.keys(savedDrafts).forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (id !== 'friendIdSearchInput' || activeId === 'friendIdSearchInput') {
+        el.value = savedDrafts[id];
+      }
+    });
+    if (activeId) {
+      const target = document.getElementById(activeId);
+      if (target) {
+        try {
+          target.focus({ preventScroll: true });
+          if (typeof selStart === 'number' && typeof target.setSelectionRange === 'function') {
+            target.setSelectionRange(selStart, selEnd ?? selStart);
+          }
+        } catch {}
+      }
+    }
+  }
+
+  function _paintFriendsModalBody(root) {
     if (fState.modalMode === 'profile' && fState.activeProfileData) { root.innerHTML = _renderFriendProfileHtml(fState.activeProfileData); return; }
     if (fState.modalMode === 'chat' && fState.activeChatFriend) {
       root.innerHTML = _renderFriendChatHtml();
@@ -1001,20 +1058,27 @@
     }
   };
 
-  window.respondFriendReq = async function (friendshipId, action) {
+  window.respondFriendReq = async function (friendshipId, action, skipSearchRefresh = false) {
     try {
       const { error } = await sb.rpc('respond_friend_request', { p_friendship_id: friendshipId, p_action: action });
       if (error) throw error;
       showToast(action === 'accept' ? 'Friend added!' : 'Updated.', 'success');
       await window.refreshFriendsBundle(true);
-      if (fState.searchQuery) {
+      if (!skipSearchRefresh && fState.searchQuery) {
         const { data } = await sb.rpc('find_player_by_query', { p_query: fState.searchQuery });
         if (data) fState.searchResult = data;
       }
-      _renderFriendsModalBody();
+      if (!skipSearchRefresh) _renderFriendsModalBody();
     } catch (err) {
       showToast(err.message || 'Action failed.', 'error');
     }
+  };
+
+  window.removeFriendFromProfile = async function (friendshipId, fullName) {
+    if (!confirm(`Remove ${fullName} from friends?`)) return;
+    fState.searchResult = null;
+    await window.respondFriendReq(friendshipId, 'remove', true);
+    window.backToFriendsList();
   };
 
   window.backToFriendsList = function () {
@@ -1100,7 +1164,7 @@
               </div>`}
         </div>
 
-        ${fr ? `<button type="button" class="btn-ghost" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);" onclick="if(confirm('Remove ${escJs(p.full_name)} from friends?')) respondFriendReq('${escJs(fr.friendship_id)}','remove').then(backToFriendsList)">Remove Friend</button>` : ''}
+        ${fr ? `<button type="button" class="btn-ghost" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);" onclick="removeFriendFromProfile('${escJs(fr.friendship_id)}','${escJs(p.full_name)}')">Remove Friend</button>` : ''}
       </div>
     `;
   }
