@@ -1100,9 +1100,14 @@
     .sz-friend-fab svg,
     .sz-friend-fab-badge,
     .sz-friend-fab-online { pointer-events: none; }
-    body.sz-friends-modal-open .sz-friend-fab {
+    body.sz-friends-modal-open .sz-friend-fab,
+    body.sz-ludo-open .sz-friend-fab {
       opacity: 0 !important;
       pointer-events: none !important;
+    }
+    body.sz-ludo-open .toast-wrap {
+      top: auto;
+      bottom: 18px;
     }
     .sz-friend-fab:active { cursor: grabbing; transform: scale(0.94); }
     .sz-friend-fab.is-dragging { transition: none !important; transform: scale(1.07); }
@@ -1135,20 +1140,15 @@
     }
     .sz-friend-fab-online {
       position: absolute;
-      bottom: -2px;
-      left: -2px;
-      min-width: 17px;
-      height: 17px;
-      padding: 0 4px;
+      bottom: 0;
+      left: 0;
+      width: 13px;
+      height: 13px;
       border-radius: 999px;
-      background: #10b981;
+      background: #22c55e;
       border: 2px solid #09090d;
-      color: #052e16;
-      font-size: 9px;
-      font-weight: 900;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
       display: none;
-      align-items: center;
-      justify-content: center;
     }
     @keyframes szFabPulse {
       0% { transform: scale(0.95); opacity: 0.85; }
@@ -1193,9 +1193,9 @@
     /* ===== PRO ANIMATED LUDO ARENA STYLES ===== */
     .sz-ludo-board-frame {
       width: 100%;
-      max-width: 400px;
+      max-width: min(368px, 49vh);
       margin: 0 auto;
-      padding: 6px;
+      padding: 5px;
       border-radius: 18px;
       background: linear-gradient(145deg, #3b2d54, #141221);
       border: 2px solid rgba(251, 191, 36, 0.45);
@@ -1849,8 +1849,11 @@
 
     function closeOverlay() {
       state.openGameCardId = null;
+      document.body.classList.remove('sz-ludo-open');
       if (window.teardownLudoArena) window.teardownLudoArena();
       document.getElementById('overlayScreen').classList.remove('open');
+      const ob = document.getElementById('overlayBody');
+      if (ob) ob.innerHTML = '';
     }
 
     function requireLogin(actionLabel) {
@@ -4295,7 +4298,7 @@
             resultHtml = `<div class="font-bold mt-6" style="color:#fbbf24;font-size:11px;">${lr.entry_fee > 0 ? 'Auto-Refunded' : 'Expired'}</div>`;
           }
           return `
-            <div class="card" style="display:flex;flex-direction:column;gap:7px;cursor:pointer;border-color:${isActive ? 'rgba(16,185,129,0.45)' : iWonRank1 || iWonPrize ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle)'};" onclick="openLudoRoomById('${escJs(lr.id)}')">
+            <div role="button" tabindex="0" class="card" style="display:flex;flex-direction:column;gap:7px;cursor:pointer;border-color:${isActive ? 'rgba(16,185,129,0.45)' : iWonRank1 || iWonPrize ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle)'};" onclick="openLudoRoomById('${escJs(lr.id)}')">
               <div class="flex-between gap-8">
                 <div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -6376,7 +6379,7 @@
 
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
-  <script src="/friends-arena.js?v=5"></script>
-  <script src="/ludo-arena.js?v=4"></script>
+  <script src="/friends-arena.js?v=6"></script>
+  <script src="/ludo-arena.js?v=5"></script>
 </body>
 </html>

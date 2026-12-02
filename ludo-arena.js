@@ -94,14 +94,14 @@
     },
     wood: {
       label: 'Royal Wood',
-      frameBg: 'linear-gradient(145deg,#78350f,#451a03)',
+      frameBg: 'linear-gradient(145deg,#6b3410,#2b1105)',
       frameBorder: '#fbbf24',
-      cellFill: '#fffbeb',
-      cellStroke: '#b45309',
+      cellFill: '#fef3c7',
+      cellStroke: '#92400e',
       starFill: '#fde68a',
       starText: '#78350f',
-      yardInner: '#fefce8',
-      yardStroke: 'rgba(120,53,15,0.28)',
+      yardInner: '#fffbeb',
+      yardStroke: 'rgba(120,53,15,0.42)',
       centerFill: '#451a03',
       centerStroke: '#fde047',
     },
@@ -203,6 +203,7 @@
   };
 
   window.teardownLudoArena = function () {
+    document.body.classList.remove('sz-ludo-open');
     clearInterval(lState.tickTimer);
     clearInterval(lState.animTimer);
     clearTimeout(lState.roomSyncTimer);
@@ -228,7 +229,9 @@
 
   window.openLudoArena = async function (card, silentRefresh = false) {
     lState.card = card || lState.card;
-    if (!silentRefresh) {
+    document.body.classList.add('sz-ludo-open');
+    const overlayOpen = document.getElementById('overlayScreen')?.classList.contains('open');
+    if (!silentRefresh || !overlayOpen || !document.getElementById('ludoArenaRoot')) {
       openOverlay(card?.name || 'LUDO ARENA', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
     }
     if (!state.session?.user?.id) {
@@ -327,8 +330,8 @@
             </div>
 
             <div class="seg-tabs">
-              <button type="button" class="seg-btn ${lState.pubWinTokens === 2 ? 'active' : ''}" onclick="setLudoPubOpt('pubWinTokens',2)">⚡ Quick (2 Pawns)</button>
-              <button type="button" class="seg-btn ${lState.pubWinTokens === 4 ? 'active' : ''}" onclick="setLudoPubOpt('pubWinTokens',4)">👑 Classic (4 Pawns)</button>
+              <button type="button" class="seg-btn ${lState.pubWinTokens === 2 ? 'active' : ''}" onclick="setLudoPubOpt('pubWinTokens',2)">⚡ Quick (2 Home)</button>
+              <button type="button" class="seg-btn ${lState.pubWinTokens === 4 ? 'active' : ''}" onclick="setLudoPubOpt('pubWinTokens',4)">👑 Classic (4 Home)</button>
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
@@ -433,8 +436,8 @@
             </div>
 
             <div class="seg-tabs">
-              <button type="button" class="seg-btn ${lState.frWinTokens === 2 ? 'active' : ''}" onclick="setLudoFrOpt('frWinTokens',2)">⚡ Quick (2 Pawns)</button>
-              <button type="button" class="seg-btn ${lState.frWinTokens === 4 ? 'active' : ''}" onclick="setLudoFrOpt('frWinTokens',4)">👑 Classic (4 Pawns)</button>
+              <button type="button" class="seg-btn ${lState.frWinTokens === 2 ? 'active' : ''}" onclick="setLudoFrOpt('frWinTokens',2)">⚡ Quick (2 Home)</button>
+              <button type="button" class="seg-btn ${lState.frWinTokens === 4 ? 'active' : ''}" onclick="setLudoFrOpt('frWinTokens',4)">👑 Classic (4 Home)</button>
             </div>
 
             ${lState.frType === 'paid' ? `
@@ -539,18 +542,27 @@
   };
 
   window.openLudoRoomById = async function (roomId) {
-    if (!document.getElementById('ludoArenaRoot')) {
+    document.body.classList.add('sz-ludo-open');
+    const overlayOpen = document.getElementById('overlayScreen')?.classList.contains('open');
+    if (!document.getElementById('ludoArenaRoot') || !overlayOpen) {
       openOverlay('LUDO ARENA', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
     }
+    clearInterval(lState.tickTimer);
+    clearInterval(lState.animTimer);
+    if (lState.roomChannel) { try { sb.removeChannel(lState.roomChannel); } catch {} lState.roomChannel = null; }
+    lState.activeTableId = null;
     lState.visualTokens = {};
     lState.lastMsgCount = 0;
     lState.unreadChat = 0;
     await _fetchRoomBundle(roomId);
-    if (window.setMyPresenceStatus && lState.activeRoom) {
-      window.setMyPresenceStatus('in_ludo', lState.activeRoom.room_code);
+    const st = lState.activeRoom?.status;
+    if (st === 'waiting' || st === 'playing') {
+      if (window.setMyPresenceStatus && lState.activeRoom) {
+        window.setMyPresenceStatus('in_ludo', lState.activeRoom.room_code);
+      }
+      _subscribeRoomRealtime(roomId);
+      _startTicker();
     }
-    _subscribeRoomRealtime(roomId);
-    _startTicker();
     _renderActiveRoom();
   };
 
@@ -783,7 +795,7 @@
   function _renderVoiceBarHtml(roomId) {
     const peerIds = Object.keys(lState.peers);
     return `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:12px;background:rgba(15,23,42,0.9);border:1px solid ${lState.voiceActive ? 'rgba(16,185,129,0.55)' : 'var(--border-subtle)'};">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:11px;background:rgba(15,23,42,0.9);border:1px solid ${lState.voiceActive ? 'rgba(16,185,129,0.55)' : 'var(--border-subtle)'};">
         <div style="display:flex;align-items:center;gap:7px;min-width:0;">
           <span style="font-size:15px;">${lState.voiceActive ? '🎙️' : '🎧'}</span>
           <div style="min-width:0;">
@@ -963,12 +975,12 @@
     }
 
     root.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;flex-direction:column;gap:6px;">
         <div class="flex-between gap-8">
           <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
             <span class="font-black" style="font-size:13px;">${esc(room.title)}</span>
             <span class="match-id-pill">${esc(room.room_code)}</span>
-            <span class="badge-mode">${winGoal === 2 ? '⚡ 2 Pawns' : '👑 4 Pawns'}</span>
+            <span class="badge-mode" title="Pawns needed Home to win">${winGoal === 2 ? '⚡ 2 Home Wins' : '👑 4 Home Wins'}</span>
             ${room.prize_pool > 0 ? `<span class="badge-mode">🏆 ${room.prize_pool} C</span>` : ''}
           </div>
           <div style="display:flex;gap:5px;">
@@ -1199,9 +1211,9 @@
                   <span>${esc(m.message)}</span>
                 </div>`).join('')}
         </div>
-        <div style="display:flex;gap:7px;">
-          <input id="ludoChatInput" class="form-input" style="border-radius:999px;padding:7px 12px;font-size:12px;" placeholder="Type chat message..." maxlength="300" onkeydown="if(event.key==='Enter') sendLudoChatFromInput('${escJs(roomId)}','${tableId ? escJs(tableId) : ''}')" />
-          <button type="button" class="btn-purple" style="padding:0 13px;border-radius:999px;font-size:11.5px;flex-shrink:0;" onclick="sendLudoChatFromInput('${escJs(roomId)}','${tableId ? escJs(tableId) : ''}')">Send</button>
+        <div style="display:flex;gap:7px;align-items:center;">
+          <input id="ludoChatInput" class="form-input" style="height:36px;box-sizing:border-box;border-radius:999px;padding:0 13px;font-size:12px;" placeholder="Type chat message..." maxlength="300" onkeydown="if(event.key==='Enter') sendLudoChatFromInput('${escJs(roomId)}','${tableId ? escJs(tableId) : ''}')" />
+          <button type="button" class="btn-purple" style="height:36px;box-sizing:border-box;padding:0 14px;border-radius:999px;font-size:11.5px;flex-shrink:0;" onclick="sendLudoChatFromInput('${escJs(roomId)}','${tableId ? escJs(tableId) : ''}')">Send</button>
         </div>
       </div>
     `;

@@ -171,7 +171,7 @@
         <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
       </svg>
       <span class="sz-friend-fab-badge" id="szFabBadge">0</span>
-      <span class="sz-friend-fab-online" id="szFabOnline">0</span>
+      <span class="sz-friend-fab-online" id="szFabOnline"></span>
     `;
 
     let saved = null;
@@ -387,7 +387,7 @@
     const fabOnline = document.getElementById('szFabOnline');
     const fabRing = document.getElementById('szFabPulseRing');
     if (fabBadge) { fabBadge.textContent = cnt > 9 ? '9+' : String(cnt); fabBadge.style.display = cnt > 0 ? 'flex' : 'none'; }
-    if (fabOnline) { fabOnline.textContent = String(onlineCnt); fabOnline.style.display = onlineCnt > 0 ? 'flex' : 'none'; }
+    if (fabOnline) { fabOnline.style.display = onlineCnt > 0 ? 'block' : 'none'; fabOnline.title = `${onlineCnt} online`; }
     if (fabRing) { fabRing.style.display = (cnt > 0 || onlineCnt > 0) ? 'block' : 'none'; }
   }
 
