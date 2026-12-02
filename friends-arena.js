@@ -491,9 +491,9 @@
     let searchCardHtml = '';
     if (sr) {
       if (!sr.found) {
-        searchCardHtml = `<div class="card text-xs text-muted" style="text-align:center;padding:12px;">No player found with Player ID <strong>#${esc(fState.searchQuery)}</strong>.</div>`;
+        searchCardHtml = `<div class="card text-xs text-muted" style="text-align:center;padding:12px;">No player found matching <strong>${esc(fState.searchQuery)}</strong>.</div>`;
       } else if (sr.is_self) {
-        searchCardHtml = `<div class="card text-xs text-gold" style="text-align:center;padding:12px;">That's your Player ID (#${sr.display_id})! Share it with friends to connect.</div>`;
+        searchCardHtml = `<div class="card text-xs text-gold" style="text-align:center;padding:12px;">That's your own account (Player ID #${sr.display_id})! Share it with friends to connect.</div>`;
       } else {
         let actionBtn = '';
         if (sr.friendship_status === 'accepted') {
@@ -548,7 +548,7 @@
             <button type="button" class="btn-ghost" style="padding:5px 9px;font-size:10.5px;background:rgba(0,0,0,0.28);" onclick="toggleFabTuck()" title="Dock / Show Bubble">📌 Edge</button>
           </div>
           <div style="display:flex;gap:7px;margin-top:10px;">
-            <input id="friendIdSearchInput" class="form-input" style="padding:8px 10px;font-size:12px;background:rgba(9,9,13,0.75);" inputmode="numeric" value="${esc(fState.searchQuery)}" placeholder="Add Friend by Player ID (e.g. 13)" onkeydown="if(event.key==='Enter') searchPlayerById()" />
+            <input id="friendIdSearchInput" class="form-input" style="padding:8px 10px;font-size:12px;background:rgba(9,9,13,0.75);" value="${esc(fState.searchQuery)}" placeholder="Player ID, Mobile Number, or Email" onkeydown="if(event.key==='Enter') searchPlayerById()" />
             <button type="button" class="btn-primary" style="padding:0 13px;font-size:12px;flex-shrink:0;" onclick="searchPlayerById()" ${fState.searching ? 'disabled' : ''}>${fState.searching ? '...' : 'Find'}</button>
           </div>
         </div>
@@ -563,7 +563,7 @@
 
         ${fState.drawerTab === 'chats' ? `
           ${sortedFriends.length === 0
-            ? `<div class="card text-xs text-muted" style="text-align:center;padding:24px;">No friends yet. Enter a friend's numeric <strong>Player ID</strong> above!</div>`
+            ? `<div class="card text-xs text-muted" style="text-align:center;padding:24px;">No friends yet. Search by <strong>Player ID</strong>, <strong>Mobile Number</strong>, or <strong>Email</strong> above!</div>`
             : `<div style="display:flex;flex-direction:column;gap:7px;">
                 ${sortedFriends.map((fr) => {
                   const pres = fState.presenceMap[fr.user_id];
@@ -965,13 +965,20 @@
   window.searchPlayerById = async function () {
     const inp = document.getElementById('friendIdSearchInput');
     const raw = (inp ? inp.value : fState.searchQuery).trim();
-    const numId = _cleanId(raw);
-    if (!numId) return showToast('Enter a valid numeric Player ID (e.g. 13).', 'error');
-    fState.searchQuery = String(numId);
+    if (!raw) return showToast('Enter a Player ID, Mobile Number, or Email.', 'error');
+    const isEmail = raw.includes('@');
+    const digits = raw.replace(/\D/g, '');
+    if (!isEmail && !digits) {
+      return showToast('Enter a valid Player ID, 10-digit Mobile Number, or Email.', 'error');
+    }
+    if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+      return showToast('Enter a valid Email address.', 'error');
+    }
+    fState.searchQuery = raw;
     fState.searching = true;
     _renderFriendsModalBody();
     try {
-      const { data, error } = await sb.rpc('find_player_by_display_id', { p_display_id: numId });
+      const { data, error } = await sb.rpc('find_player_by_query', { p_query: raw });
       if (error) throw error;
       fState.searchResult = data;
     } catch (err) {
@@ -1001,7 +1008,7 @@
       showToast(action === 'accept' ? 'Friend added!' : 'Updated.', 'success');
       await window.refreshFriendsBundle(true);
       if (fState.searchQuery) {
-        const { data } = await sb.rpc('find_player_by_display_id', { p_display_id: Number(fState.searchQuery) });
+        const { data } = await sb.rpc('find_player_by_query', { p_query: fState.searchQuery });
         if (data) fState.searchResult = data;
       }
       _renderFriendsModalBody();
