@@ -175,8 +175,8 @@
     try { saved = JSON.parse(localStorage.getItem('sz_friend_fab_pos') || 'null'); } catch {}
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const initLeft = saved && typeof saved.left === 'number' ? Math.max(8, Math.min(vw - 62, saved.left)) : (vw - 64);
-    const initTop = saved && typeof saved.top === 'number' ? Math.max(70, Math.min(vh - 140, saved.top)) : Math.max(80, vh - 160);
+    const initLeft = saved && typeof saved.left === 'number' ? Math.max(0, Math.min(vw - 54, saved.left)) : (vw - 64);
+    const initTop = saved && typeof saved.top === 'number' ? Math.max(8, Math.min(vh - 62, saved.top)) : Math.max(80, vh - 160);
     fState.fabTucked = saved?.tucked || '';
 
     fab.style.left = `${initLeft}px`;
@@ -184,24 +184,28 @@
     if (fState.fabTucked === 'left') fab.classList.add('tucked-left');
     if (fState.fabTucked === 'right') fab.classList.add('tucked-right');
 
-    let dragging = false, moved = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+    let dragging = false, moved = false, startX = 0, startY = 0, origLeft = 0, origTop = 0, justDraggedUntil = 0;
 
     fab.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
       dragging = true;
       moved = false;
       startX = e.clientX;
       startY = e.clientY;
-      const rect = fab.getBoundingClientRect();
-      origLeft = rect.left;
-      origTop = rect.top;
-      fab.setPointerCapture(e.pointerId);
+      origLeft = parseFloat(fab.style.left);
+      if (Number.isNaN(origLeft)) origLeft = fab.getBoundingClientRect().left;
+      origTop = parseFloat(fab.style.top);
+      if (Number.isNaN(origTop)) origTop = fab.getBoundingClientRect().top;
+      try { fab.setPointerCapture(e.pointerId); } catch {}
     });
 
     fab.addEventListener('pointermove', (e) => {
       if (!dragging) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
-      if (!moved && Math.hypot(dx, dy) > 6) {
+      if (!moved && Math.hypot(dx, dy) > 10) {
         moved = true;
         fab.classList.add('is-dragging');
         fab.classList.remove('tucked-left', 'tucked-right');
@@ -209,42 +213,77 @@
       }
       if (!moved) return;
       const maxX = window.innerWidth - 54;
-      const maxY = window.innerHeight - 64;
+      const maxY = window.innerHeight - 62;
       fab.style.left = `${Math.max(-18, Math.min(maxX + 18, origLeft + dx))}px`;
-      fab.style.top = `${Math.max(58, Math.min(maxY, origTop + dy))}px`;
+      fab.style.top = `${Math.max(8, Math.min(maxY, origTop + dy))}px`;
     });
 
-    fab.addEventListener('pointerup', (e) => {
+    function _finishFabDrag(e, isCancel = false) {
       if (!dragging) return;
       dragging = false;
-      try { fab.releasePointerCapture(e.pointerId); } catch {}
+      try { if (e && fab.hasPointerCapture?.(e.pointerId)) fab.releasePointerCapture(e.pointerId); } catch {}
       fab.classList.remove('is-dragging');
 
-      if (!moved) {
-        if (fState.fabTucked) {
-          fState.fabTucked = '';
-          fab.classList.remove('tucked-left', 'tucked-right');
-          _saveFabPos(parseFloat(fab.style.left), parseFloat(fab.style.top), '');
+      if (!moved || isCancel) {
+        if (!isCancel) {
+          justDraggedUntil = Date.now() + 260;
+          if (fState.fabTucked) {
+            fState.fabTucked = '';
+            fab.classList.remove('tucked-left', 'tucked-right');
+            const clampedL = Math.max(8, Math.min(window.innerWidth - 62, parseFloat(fab.style.left) || 8));
+            fab.style.left = `${clampedL}px`;
+            _saveFabPos(clampedL, parseFloat(fab.style.top), '');
+          }
+          window.openFriendsModal();
         }
-        window.openFriendsModal();
+        moved = false;
         return;
       }
 
+      moved = false;
+      justDraggedUntil = Date.now() + 260;
       const curLeft = parseFloat(fab.style.left) || 0;
-      const curTop = Math.max(64, Math.min(window.innerHeight - 84, parseFloat(fab.style.top) || 120));
+      const curTop = Math.max(8, Math.min(window.innerHeight - 62, parseFloat(fab.style.top) || 120));
       const vwNow = window.innerWidth;
-      let snapLeft = curLeft + 27 < vwNow / 2 ? 10 : vwNow - 64;
+      let finalLeft = Math.max(8, Math.min(vwNow - 62, curLeft));
       let tuck = '';
-      if (curLeft < -4) { snapLeft = 0; tuck = 'left'; }
-      else if (curLeft > vwNow - 50) { snapLeft = vwNow - 54; tuck = 'right'; }
+      if (curLeft < -6) { finalLeft = 0; tuck = 'left'; }
+      else if (curLeft > vwNow - 48) { finalLeft = vwNow - 54; tuck = 'right'; }
 
-      fab.style.left = `${snapLeft}px`;
+      fab.style.left = `${finalLeft}px`;
       fab.style.top = `${curTop}px`;
       fState.fabTucked = tuck;
       if (tuck === 'left') fab.classList.add('tucked-left');
       if (tuck === 'right') fab.classList.add('tucked-right');
-      _saveFabPos(snapLeft, curTop, tuck);
+      _saveFabPos(finalLeft, curTop, tuck);
+    }
+
+    fab.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      _finishFabDrag(e, false);
     });
+    fab.addEventListener('pointercancel', (e) => _finishFabDrag(e, true));
+    fab.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (Date.now() < justDraggedUntil) return;
+      window.openFriendsModal();
+    });
+
+    if (!fState.resizeBound) {
+      fState.resizeBound = true;
+      window.addEventListener('resize', () => {
+        const el = document.getElementById('szFriendFab');
+        if (!el) return;
+        const maxL = Math.max(8, window.innerWidth - 62);
+        const maxT = Math.max(8, window.innerHeight - 62);
+        const l = Math.max(0, Math.min(maxL, parseFloat(el.style.left) || maxL));
+        const t = Math.max(8, Math.min(maxT, parseFloat(el.style.top) || 120));
+        el.style.left = `${l}px`;
+        el.style.top = `${t}px`;
+      });
+    }
 
     document.body.appendChild(fab);
     fState.fabMounted = true;
@@ -392,6 +431,7 @@
   };
 
   window.teardownFriendsChat = function () {
+    document.body.classList.remove('sz-friends-modal-open');
     if (fState.chatChannel) { try { sb.removeChannel(fState.chatChannel); } catch {} fState.chatChannel = null; }
     if (fState.groupChannel) { try { sb.removeChannel(fState.groupChannel); } catch {} fState.groupChannel = null; }
     fState.modalMode = 'list';
@@ -402,6 +442,7 @@
 
   window.openFriendsModal = async function (initialFriend = null) {
     if (!requireLogin('access Friends & Chat')) return;
+    document.body.classList.add('sz-friends-modal-open');
     fState.modalMode = initialFriend ? 'chat' : 'list';
     fState.activeChatFriend = initialFriend || null;
     fState.searchResult = null;

@@ -705,8 +705,12 @@
       if (shouldAct) {
         lState.botPending = true;
         try {
+          const prevStatus = lState.activeRoom?.status;
           await sb.rpc('play_ludo_bot_or_timeout', { p_table_id: tbl.id });
           await _fetchRoomBundle(lState.activeRoom.id);
+          if (prevStatus !== 'completed' && lState.activeRoom?.status === 'completed') {
+            syncAllData();
+          }
           _renderActiveRoom();
         } catch {} finally { lState.botPending = false; }
       }
@@ -1247,6 +1251,7 @@
   window.exitCompletedLudo = async function () {
     const card = lState.card;
     window.teardownLudoArena();
+    await syncAllData();
     await window.openLudoArena(card, true);
   };
 

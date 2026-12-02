@@ -1078,10 +1078,10 @@
     .font-bold { font-weight: 700; }
     .font-black { font-weight: 900; }
 
-    /* ===== FLOATING FRIENDS ORB (DRAGGABLE + EDGE-SNAP + TUCK) ===== */
+    /* ===== FLOATING FRIENDS ORB (DRAGGABLE + FREE PLACEMENT + TUCK) ===== */
     .sz-friend-fab {
       position: fixed;
-      z-index: 55;
+      z-index: 82;
       width: 54px;
       height: 54px;
       border-radius: 999px;
@@ -1095,7 +1095,14 @@
       cursor: grab;
       touch-action: none;
       user-select: none;
-      transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1), top 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s ease, opacity 0.22s ease;
+      transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s ease, opacity 0.22s ease;
+    }
+    .sz-friend-fab svg,
+    .sz-friend-fab-badge,
+    .sz-friend-fab-online { pointer-events: none; }
+    body.sz-friends-modal-open .sz-friend-fab {
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
     .sz-friend-fab:active { cursor: grabbing; transform: scale(0.94); }
     .sz-friend-fab.is-dragging { transition: none !important; transform: scale(1.07); }
@@ -1820,6 +1827,7 @@
       teardownSupportRealtime();
       teardownCommunityRealtime();
       if (window.teardownFriendsChat) window.teardownFriendsChat();
+      document.body.classList.remove('sz-friends-modal-open');
       document.getElementById('modalBackdrop').classList.remove('open');
     }
 
@@ -2011,15 +2019,30 @@
           try {
             const [ludoLiveRes, myLudoRes] = await Promise.all([
               sb.from('ludo_rooms').select('id', { count: 'exact', head: true }).in('status', ['waiting', 'playing']),
-              sb.from('ludo_players').select('room_id, prize_won, ludo_rooms!inner(id,room_code,title,match_type,entry_fee,prize_pool,max_players,status,winner_user_id,created_at,completed_at)').eq('user_id', uid).gte('round_no', 1).order('joined_at', { ascending: false }).limit(30),
+              sb.from('ludo_players')
+                .select('room_id, round_no, rank_pos, score, prize_won, is_eliminated, joined_at, ludo_rooms!inner(id,room_code,title,match_type,entry_fee,prize_pool,max_players,win_tokens,status,winner_user_id,created_at,completed_at)')
+                .eq('user_id', uid)
+                .order('joined_at', { ascending: false })
+                .limit(50),
             ]);
             state.ludoLiveCount = ludoLiveRes?.count || 0;
-            const seenLudo = new Set();
-            state.myLudoRooms = (myLudoRes?.data || []).filter((r) => {
-              if (!r.ludo_rooms || seenLudo.has(r.room_id)) return false;
-              seenLudo.add(r.room_id);
-              return true;
-            }).map((r) => ({ ...r.ludo_rooms, my_prize_won: r.prize_won || 0 }));
+            const ludoMap = new Map();
+            (myLudoRes?.data || []).forEach((r) => {
+              if (!r.ludo_rooms) return;
+              const prev = ludoMap.get(r.room_id);
+              if (!prev || Number(r.round_no || 0) >= Number(prev.round_no || 0)) {
+                ludoMap.set(r.room_id, r);
+              }
+            });
+            state.myLudoRooms = Array.from(ludoMap.values())
+              .map((r) => ({
+                ...r.ludo_rooms,
+                my_prize_won: Number(r.prize_won) || 0,
+                my_rank_pos: Number(r.rank_pos) || 0,
+                my_score: Number(r.score) || 0,
+                my_eliminated: Boolean(r.is_eliminated),
+              }))
+              .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
           } catch {}
           if (window.refreshFriendsBundle) window.refreshFriendsBundle(true);
           if (window.setupFriendsRealtime) window.setupFriendsRealtime();
@@ -2064,6 +2087,8 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'deposit_requests' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests' }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_transactions' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_rooms' }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_players' }, scheduleRealtimeSync)
         .subscribe();
     }
 
@@ -4214,32 +4239,45 @@
           if (msf === 'ALL') return true;
           if (msf === 'UPCOMING') return lr.status === 'waiting';
           if (msf === 'LIVE') return lr.status === 'playing';
-          if (msf === 'COMPLETED') return lr.status === 'completed';
+          if (msf === 'COMPLETED') return lr.status === 'completed' || lr.status === 'cancelled';
           return true;
         });
         const ludoCardsHtml = myLudo.map((lr) => {
-          const iWon = lr.status === 'completed' && lr.winner_user_id && lr.winner_user_id === state.profile?.id;
+          const iWonRank1 = lr.status === 'completed' && (lr.my_rank_pos === 1 || (lr.winner_user_id && lr.winner_user_id === state.profile?.id));
+          const iWonPrize = lr.status === 'completed' && !iWonRank1 && lr.my_prize_won > 0;
           const isActive = lr.status === 'waiting' || lr.status === 'playing';
+          const isCancelled = lr.status === 'cancelled';
+          let resultHtml = '';
+          if (iWonRank1) {
+            resultHtml = `<div class="font-bold text-green mt-6">🏆 #1 WON${lr.my_prize_won > 0 ? ` +${lr.my_prize_won} C` : ''}</div>`;
+          } else if (iWonPrize) {
+            resultHtml = `<div class="font-bold text-green mt-6">🏅 #${lr.my_rank_pos || 2} WON +${lr.my_prize_won} C</div>`;
+          } else if (lr.status === 'completed') {
+            resultHtml = `<div class="font-bold mt-6" style="color:${lr.my_eliminated ? '#fca5a5' : '#94a3b8'};font-size:11px;">${lr.my_rank_pos > 0 ? `#${lr.my_rank_pos} • ${lr.my_score || 0} pts • ` : ''}Lost</div>`;
+          } else if (isCancelled) {
+            resultHtml = `<div class="font-bold mt-6" style="color:#fbbf24;font-size:11px;">${lr.entry_fee > 0 ? 'Auto-Refunded' : 'Expired'}</div>`;
+          }
           return `
-            <div class="card" style="display:flex;flex-direction:column;gap:7px;cursor:pointer;border-color:${isActive ? 'rgba(16,185,129,0.45)' : 'var(--border-subtle)'};" onclick="openLudoRoomById('${escJs(lr.id)}')">
+            <div class="card" style="display:flex;flex-direction:column;gap:7px;cursor:pointer;border-color:${isActive ? 'rgba(16,185,129,0.45)' : iWonRank1 || iWonPrize ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle)'};" onclick="openLudoRoomById('${escJs(lr.id)}')">
               <div class="flex-between gap-8">
                 <div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     <span class="badge-ludo">LUDO</span>
                     <span class="game-tag">${esc(String(lr.status || '').toUpperCase())}</span>
                     <span class="match-id-pill">${esc(lr.room_code)}</span>
+                    ${Number(lr.win_tokens) === 2 ? `<span class="badge-mode">⚡ 2P</span>` : ''}
                   </div>
                   <div class="font-bold mt-6" style="font-size:13px;">${esc(lr.title)}</div>
                   <div class="text-xs text-muted mt-6">${lr.max_players} Players • ${formatDateTime(lr.created_at)}</div>
                 </div>
                 <div style="text-align:right;flex-shrink:0;">
                   <div class="text-xs text-muted">Entry: ${lr.entry_fee === 0 ? 'FREE' : `${lr.entry_fee} C`}</div>
-                  ${iWon ? `<div class="font-bold text-green mt-6">🏆 Won${lr.my_prize_won > 0 ? ` +${lr.my_prize_won} C` : ''}</div>` : ''}
+                  ${resultHtml}
                 </div>
               </div>
               <div class="flex-between text-xs text-muted" style="padding-top:5px;border-top:1px solid var(--border-subtle);">
-                <span>${isActive ? 'Match Active — Tap to Play' : 'Automated Ludo Match'}</span>
-                <span class="font-bold" style="color:#6ee7b7;">${isActive ? 'Resume →' : 'View →'}</span>
+                <span>${isActive ? 'Match Active — Tap to Play' : isCancelled ? 'Room Auto-Closed' : (lr.my_score > 0 ? `Score: ${lr.my_score} pts` : 'Automated Ludo Match')}</span>
+                <span class="font-bold" style="color:#6ee7b7;">${isActive ? 'Resume →' : 'View Result →'}</span>
               </div>
             </div>`;
         }).join('');
@@ -6301,7 +6339,7 @@
 
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
-  <script src="/friends-arena.js?v=2"></script>
-  <script src="/ludo-arena.js?v=2"></script>
+  <script src="/friends-arena.js?v=3"></script>
+  <script src="/ludo-arena.js?v=3"></script>
 </body>
 </html>
