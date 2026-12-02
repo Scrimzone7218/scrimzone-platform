@@ -12,6 +12,8 @@ function renderDashboard(el) {
   const yestUsers = players.filter((p) => (p.created_at || '').slice(0, 10) === yest).length;
   const weekUsers = players.filter((p) => new Date(p.created_at).getTime() >= weekCutoff).length;
 
+  const ludoCompleted = Array.isArray(state.ludoRooms) ? state.ludoRooms : [];
+  const ludoCommission = ludoCompleted.reduce((s, r) => s + (Number(r.platform_fee) || 0), 0);
   const kpis = [
     { label: 'Total Users', val: players.length, badge: 'TOTAL', bCls: 'b-purple', ico: '👥', bg: '#f3e8ff' },
     { label: "Today's Users", val: todayUsers, badge: 'TODAY', bCls: 'b-blue', ico: '⚡', bg: '#dbeafe' },
@@ -21,6 +23,7 @@ function renderDashboard(el) {
 
     { label: 'Upcoming Tournaments', val: state.tournaments.filter((t) => t.status === 'Upcoming').length, badge: 'UPCOMING', bCls: 'b-blue', ico: '🕒', bg: '#dbeafe' },
     { label: 'Finished Tournaments', val: state.tournaments.filter((t) => t.status === 'Completed').length, badge: 'DONE', bCls: 'b-slate', ico: '✅', bg: '#f1f5f9' },
+    { label: 'Ludo Commission Earned', val: `${ludoCommission} C`, badge: `${ludoCompleted.length} GAMES`, bCls: 'b-green', ico: '🎲', bg: '#d1fae5' },
     { label: 'Pending Withdrawals', val: state.withdrawals.filter((w) => w.status === 'pending').length, badge: 'PENDING', bCls: 'b-amber', ico: '⏳', bg: '#fef3c7' },
     { label: 'Complete Withdrawals', val: state.withdrawals.filter((w) => w.status === 'approved').length, badge: 'PAID', bCls: 'b-green', ico: '💸', bg: '#d1fae5' },
     { label: 'Rejected Withdrawals', val: state.withdrawals.filter((w) => w.status === 'rejected').length, badge: 'REJECTED', bCls: 'b-red', ico: '✖️', bg: '#fee2e2' },

@@ -202,7 +202,13 @@ function openGameCardModal(cardId) {
         </div>
         <div>
           <label class="field-label">GAME TYPE</label>
-          <input id="gcType" class="input-field" value="${esc(ed?.game_type || 'BGMI')}" placeholder="BGMI" />
+          <input id="gcType" list="gcTypeList" class="input-field" value="${esc(ed?.game_type || 'BGMI')}" placeholder="BGMI / FREE FIRE / LUDO" />
+          <datalist id="gcTypeList">
+            <option value="BGMI"></option>
+            <option value="FREE FIRE"></option>
+            <option value="LUDO"></option>
+            <option value="CODM"></option>
+          </datalist>
         </div>
       </div>
 

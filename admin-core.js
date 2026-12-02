@@ -731,11 +731,12 @@ async function syncAllData(notify = false, opts = {}) {
       sb.from('support_canned_replies').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
       sb.from('wallet_transactions').select('*').order('created_at', { ascending: false }).limit(500),
       sb.from('tournament_rooms').select('*').then((r) => r).catch(() => ({ data: [], error: true })),
+      sb.from('ludo_rooms').select('id,status,match_type,entry_fee,prize_pool,platform_fee,completed_at').eq('status', 'completed').order('completed_at', { ascending: false }).limit(500).then((r) => r).catch(() => ({ data: [], error: true })),
     ];
 
     const [
       setRes, banRes, cardRes, modeRes, tourRes, entRes,
-      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes, wTxnRes, roomRes
+      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes, wTxnRes, roomRes, ludoRes
     ] = await Promise.all(queries);
 
     if (setRes.data) {
@@ -763,6 +764,7 @@ async function syncAllData(notify = false, opts = {}) {
     }
     if (!entRes.error) state.entries = entRes.data || [];
     if (!profRes.error) state.profiles = profRes.data || [];
+    if (!ludoRes?.error) state.ludoRooms = ludoRes.data || [];
     if (!depRes.error) state.deposits = depRes.data || [];
     if (!wdRes.error) state.withdrawals = wdRes.data || [];
     if (!taskRes.error) state.bonusTasks = taskRes.data || [];
