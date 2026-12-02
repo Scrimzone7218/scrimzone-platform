@@ -45,41 +45,40 @@ const PERMISSION_GROUPS = [
 ];
 
 const MENU_ITEMS = [
-  // 1. DASHBOARD
-  { section: '1. OVERVIEW', id: 'dashboard', label: 'Dashboard', icon: '📊', sub: 'LIVE KPI ANALYTICS & SYSTEM HEALTH', perms: ['dashboard_view'] },
+  // 1. DASHBOARD HUB
+  { section: '1. DASHBOARD', hubRoot: true, id: 'dashboard', label: 'Dashboard', icon: '📊', sub: 'LIVE KPI ANALYTICS & SYSTEM HEALTH', perms: ['dashboard_view'] },
+  { section: '1. DASHBOARD', id: 'leaderboard', label: 'Leaderboard', icon: '🥇', sub: 'TOP PLAYERS & SEASONAL RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
 
-  // 2. TOURNAMENTS HUB
-  { section: '2. TOURNAMENTS', id: 'tournaments', label: 'Matches & Rooms', icon: '🏆', sub: 'CREATE MATCHES, SLOTS, ROOM IDS & REFUNDS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
-  { section: '2. TOURNAMENTS', id: 'tournament-mgmt', label: 'Registrations & Results', icon: '🧩', sub: 'GROUPS, PARTICIPANTS & PRIZE DISTRIBUTION', perms: ['tournament_mgmt'] },
+  // 2. GAMES & MODES HUB
+  { section: '2. GAMES', hubRoot: true, id: 'game-cards', label: 'Games & Modes', icon: '🎮', sub: 'MANAGE MULTI-GAME ARENAS, CARDS & MAPS', perms: ['games_manage'] },
+  { section: '2. GAMES', id: 'game-modes', label: 'Modes & Maps', icon: '📚', sub: 'ARENA MODES, MAPS & FORMATS', perms: ['games_manage'] },
 
-  // 3. FINANCE & PAYOUTS HUB
-  { section: '3. FINANCE & PAYOUTS', id: 'deposits', label: 'Deposits', icon: '💰', sub: 'APPROVE & VERIFY PLAYER DEPOSITS', perms: ['deposits_manage'] },
-  { section: '3. FINANCE & PAYOUTS', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'PROCESS & AUDIT PLAYER PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
-  { section: '3. FINANCE & PAYOUTS', id: 'transactions', label: 'Ledger & Transactions', icon: '⇄', sub: 'UNIFIED FINANCIAL LEDGER & EXPORTS', perms: ['dashboard_view', 'deposits_manage', 'withdrawals_manage'] },
+  // 3. ESPORTS MATCHES HUB
+  { section: '3. MATCHES', hubRoot: true, id: 'tournaments', label: 'Esports Matches', icon: '🏆', sub: 'CREATE MATCHES, SLOTS, ROOM IDS & REFUNDS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
+  { section: '3. MATCHES', id: 'tournament-mgmt', label: 'Registrations & Results', icon: '🧩', sub: 'GROUPS, PARTICIPANTS & PRIZE DISTRIBUTION', perms: ['tournament_mgmt'] },
 
-  // 4. USERS & RANKINGS HUB
-  { section: '4. USERS & RANKINGS', id: 'users', label: 'Players & Wallets', icon: '👥', sub: 'PLAYER PROFILES, COIN ADJUSTMENTS & BANS', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
-  { section: '4. USERS & RANKINGS', id: 'leaderboard', label: 'Leaderboard', icon: '🥇', sub: 'TOP PLAYERS & SEASONAL RANKINGS', perms: ['dashboard_view', 'tournament_mgmt'] },
+  // 4. FINANCE HUB
+  { section: '4. FINANCE', hubRoot: true, id: 'deposits', label: 'Finance Hub', icon: '💰', sub: 'DEPOSITS, WITHDRAWALS & UNIFIED LEDGER', perms: ['deposits_manage'] },
+  { section: '4. FINANCE', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'PROCESS & AUDIT PLAYER PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
+  { section: '4. FINANCE', id: 'transactions', label: 'Ledger', icon: '⇄', sub: 'UNIFIED FINANCIAL LEDGER & EXPORTS', perms: ['dashboard_view', 'deposits_manage', 'withdrawals_manage'] },
 
-  // 5. SUPPORT & COMMUNITY HUB
-  { section: '5. SUPPORT & COMMUNITY', id: 'support', label: 'Support Desk', icon: '🎧', sub: 'LIVE PLAYER TICKETS & RESOLUTION', perms: ['support_manage'] },
-  { section: '5. SUPPORT & COMMUNITY', id: 'community', label: 'Community Moderation', icon: '💬', sub: 'POSTS, BANS & CHAT MODERATION', perms: ['community_manage'] },
+  // 5. PLAYERS HUB
+  { section: '5. PLAYERS', hubRoot: true, id: 'users', label: 'Players', icon: '👥', sub: 'PLAYER PROFILES, WALLETS, RECOVERY & BANS', perms: ['users_view', 'users_edit_profile', 'users_adjust_wallet', 'users_ban'] },
 
-  // 6. GAME & APP SETUP HUB
-  { section: '6. GAME & APP SETUP', id: 'banners', label: 'Home Banners', icon: '🖼️', sub: 'PROMOTIONAL SLIDERS & ANNOUNCEMENTS', perms: ['banners_manage'] },
-  { section: '6. GAME & APP SETUP', id: 'game-cards', label: 'Game Cards', icon: '🎮', sub: 'HOME ARENA GAME CARDS', perms: ['games_manage'] },
-  { section: '6. GAME & APP SETUP', id: 'game-modes', label: 'Game Modes & Maps', icon: '📚', sub: 'ARENA MODES, MAPS & FORMATS', perms: ['games_manage'] },
-  { section: '6. GAME & APP SETUP', id: 'rewards', label: 'Rewards & Tasks', icon: '🎁', sub: 'DAILY BONUS TASKS & REWARD BANNERS', perms: ['rewards_manage'] },
+  // 6. COMMUNITY HUB (KEPT)
+  { section: '6. COMMUNITY', hubRoot: true, id: 'community', label: 'Live Community', icon: '💬', sub: 'LIVE PLAYER CHAT, PINS & MODERATION', perms: ['community_manage'] },
 
-  // 7. NOTIFICATIONS HUB
-  { section: '7. NOTIFICATIONS', id: 'notifications', label: 'Push Notifications', icon: '🔔', sub: 'BROADCAST ALERTS TO ALL PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
+  // 7. SUPPORT & CONTENT HUB
+  { section: '7. SUPPORT', hubRoot: true, id: 'support', label: 'Support & Content', icon: '🎧', sub: 'TICKETS, PUSH ALERTS, BANNERS & TASKS', perms: ['support_manage'] },
+  { section: '7. SUPPORT', id: 'notifications', label: 'Push Alerts', icon: '🔔', sub: 'BROADCAST ALERTS TO ALL PLAYERS', perms: ['notifications_send', 'tournaments_notify'] },
+  { section: '7. SUPPORT', id: 'banners', label: 'Home Banners', icon: '🖼️', sub: 'PROMOTIONAL SLIDERS & ANNOUNCEMENTS', perms: ['banners_manage'] },
+  { section: '7. SUPPORT', id: 'rewards', label: 'Bonus Tasks', icon: '🎁', sub: 'DAILY BONUS TASKS & REWARD BANNERS', perms: ['rewards_manage'] },
 
-  // 8. SYSTEM, AI & SECURITY HUB
-  { section: '8. SYSTEM & AI', id: 'settings', label: 'App Settings', icon: '⚙️', sub: 'GLOBAL CONFIG, UPI, MAINTENANCE & UPDATES', superOnly: true },
-  { section: '8. SYSTEM & AI', id: 'auri-ai', label: 'Ai Voice Copilot', icon: '🎙️', sub: 'AI VOICE ASSISTANT CONFIGURATION', superOnly: true },
-  { section: '8. SYSTEM & AI', id: 'staff-control', label: 'Staff & Permissions', icon: '🛡️', sub: 'STAFF ROLES & GRANULAR ACCESS', superOnly: true },
-  { section: '8. SYSTEM & AI', id: 'staff-activity', label: 'Audit & Activity Logs', icon: '📡', sub: 'LIVE STAFF STATUS & ACTION LOGS', superOnly: true },
-  { section: '8. SYSTEM & AI', id: 'security', label: 'Security & 2FA', icon: '🔐', sub: 'AUTHENTICATOR 2FA & PASSWORD', always: true },
+  // 8. SETTINGS & STAFF HUB
+  { section: '8. SETTINGS', hubRoot: true, id: 'settings', label: 'Settings & Staff', icon: '⚙️', sub: 'GLOBAL CONFIG, UPI, STAFF & 2FA SECURITY', superOnly: true },
+  { section: '8. SETTINGS', id: 'staff-control', label: 'Staff Roles', icon: '🛡️', sub: 'STAFF ROLES & GRANULAR ACCESS', superOnly: true },
+  { section: '8. SETTINGS', id: 'staff-activity', label: 'Audit Logs', icon: '📡', sub: 'LIVE STAFF STATUS & ACTION LOGS', superOnly: true },
+  { section: '8. SETTINGS', id: 'security', label: 'Security & 2FA', icon: '🔐', sub: 'AUTHENTICATOR 2FA & PASSWORD', always: true },
 ];
 
 
@@ -937,26 +936,34 @@ function setupRealtime() {
 function renderSidebar() {
   const pendingDep = state.deposits.filter((d) => d.status === 'pending').length;
   const pendingWd = state.withdrawals.filter((w) => w.status === 'pending').length;
+  const pendingFinance = pendingDep + pendingWd;
   const openTickets = state.supportTickets.filter((s) => ['open', 'in_progress', 'waiting_user'].includes(String(s.status || 'open').toLowerCase())).length;
 
-  let html = '';
-  let lastSection = '';
+  const activeMeta = MENU_ITEMS.find((m) => m.id === state.activePage);
+  const activeSection = activeMeta ? activeMeta.section : '';
+
+  // Group into clean 8 Hubs (1 sidebar entry per hub; inner items open via top sub-tabs)
+  const sections = [];
+  const seen = new Set();
   MENU_ITEMS.forEach((item) => {
     if (!canAccessPage(item)) return;
-    if (item.section !== lastSection) {
-      html += `<div class="nav-section-label">${item.section}</div>`;
-      lastSection = item.section;
+    if (!seen.has(item.section)) {
+      seen.add(item.section);
+      sections.push(item);
     }
-    let badge = '';
-    if (item.id === 'deposits' && pendingDep > 0) badge = `<span class="nav-count">${pendingDep}</span>`;
-    if (item.id === 'withdrawals' && pendingWd > 0) badge = `<span class="nav-count">${pendingWd}</span>`;
-    if (item.id === 'support' && openTickets > 0) badge = `<span class="nav-count">${openTickets}</span>`;
+  });
 
+  let html = '<div class="nav-section-label">CONTROL HUBS</div>';
+  sections.forEach((hub) => {
+    let badge = '';
+    if (hub.section === '4. FINANCE' && pendingFinance > 0) badge = `<span class="nav-count">${pendingFinance}</span>`;
+    if (hub.section === '7. SUPPORT' && openTickets > 0) badge = `<span class="nav-count">${openTickets}</span>`;
+    const isAct = hub.section === activeSection;
     html += `
-      <button class="nav-btn ${state.activePage === item.id ? 'active' : ''}" onclick="navigate('${item.id}')">
+      <button class="nav-btn ${isAct ? 'active' : ''}" onclick="navigate('${hub.id}')">
         <span class="nav-btn-left">
-          <span class="nav-icon">${item.icon}</span>
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.id === 'auri-ai' && state.settings?.auri_assistant_name ? esc(state.settings.auri_assistant_name) : item.label}</span>
+          <span class="nav-icon">${hub.icon}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${hub.label}</span>
         </span>
         ${badge}
       </button>`;
@@ -983,11 +990,7 @@ function renderPage() {
   document.getElementById('topSub').textContent = meta.sub;
   const topRight = document.getElementById('topbarRightActions');
   if (topRight) {
-    const auriDock = (state.isSuperAdmin && state.settings?.auri_enabled && typeof renderAuriTopbarPill === 'function')
-      ? renderAuriTopbarPill()
-      : '';
     topRight.innerHTML = `
-      ${auriDock}
       <a href="/" target="_blank" class="btn-purple btn-sm btn-outline" style="text-decoration:none;">↗ User App</a>
       <button class="btn-purple btn-sm" onclick="syncAllData(true)">↻ Sync</button>
     `;
@@ -1013,7 +1016,6 @@ function renderPage() {
     settings: renderSettingsPage,
     'staff-control': renderStaffControlPage,
     'staff-activity': renderStaffActivityPage,
-    'auri-ai': renderAuriAiPage,
     security: renderSecurityPage,
   };
   (map[state.activePage] || renderDashboard)(el);
@@ -1026,7 +1028,7 @@ function renderPage() {
     subBar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:6px;background:#fff;border:1px solid #eef0f6;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,0.03);';
     subBar.innerHTML = siblings.map((sItem) => {
       const isAct = sItem.id === state.activePage;
-      const lbl = (sItem.id === 'auri-ai' && state.settings?.auri_assistant_name) ? esc(state.settings.auri_assistant_name) : esc(sItem.label);
+      const lbl = esc(sItem.label);
       return `<button type="button" onclick="navigate('${sItem.id}')" style="display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9px;border:none;cursor:pointer;font-size:11.5px;font-weight:800;transition:all .15s;background:${isAct ? 'linear-gradient(135deg,#7c3aed,#6366f1)' : 'transparent'};color:${isAct ? '#fff' : '#64748b'};box-shadow:${isAct ? '0 3px 10px rgba(124,58,237,0.25)' : 'none'};"><span>${sItem.icon}</span><span>${lbl}</span></button>`;
     }).join('');
     el.insertBefore(subBar, el.firstChild);

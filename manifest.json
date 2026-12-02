@@ -1,0 +1,10 @@
+{
+  "name": "ScrimZone \u2014 eSports Arena",
+  "short_name": "ScrimZone",
+  "description": "Daily BGMI, Free Fire, CODM & Multi-Game eSports Tournaments",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090d",
+  "theme_color": "#121218",
+  "orientation": "portrait"
+}
