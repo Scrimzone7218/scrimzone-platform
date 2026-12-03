@@ -1443,7 +1443,10 @@
         if (_ludoOverlayOpen() && !lState.activeRoom && !lState.preFlow) _renderCurrentView();
       }).catch(() => {});
     }
-    if (sb && uid) _refreshMyStats(false);
+    if (sb && uid) {
+      _refreshMyStats(false);
+      await sb.rpc('sync_ludo_lobby').then(() => {}).catch(() => {});
+    }
     if (sb && uid && !lState.activeRoom && !lState.preFlow) {
       const { data: openMem } = await sb
         .from('ludo_players')
