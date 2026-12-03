@@ -1191,7 +1191,7 @@
     const { sb, uid, toast, openAuth } = _app();
     if (!uid) { openAuth?.('login'); return; }
     try {
-      const { data, error } = await sb.rpc('join_ludo_room_by_code', { p_room_code: String(code || '').trim().toUpperCase() });
+      const { data, error } = await sb.rpc('join_friend_ludo_room', { p_room_code: String(code || '').trim().toUpperCase() });
       if (error) throw error;
       await window.openLudoRoomById(data.room_id);
     } catch (e) { toast(e.message || 'Could not join room.', 'error'); }
@@ -1310,7 +1310,7 @@
     if (lState.moving || lState.animating || !lState.selectedTableId) return;
     lState.moving = true;
     try {
-      const { data, error } = await sb.rpc('move_ludo_token', { p_table_id: lState.selectedTableId, p_token_idx: tokenIdx });
+      const { data, error } = await sb.rpc('move_ludo_token', { p_table_id: lState.selectedTableId, p_token_index: tokenIdx });
       if (error) throw error;
       if (data?.captured) _sfx.capture();
       await _fetchRoomState(lState.activeRoom.id);
@@ -1334,7 +1334,10 @@
     if (!lState.activeRoom) { _renderCurrentView(); return; }
     if (!confirm('Exit this game? You will forfeit and opponent wins.')) return;
     try {
-      await sb.rpc('forfeit_ludo_match', { p_room_id: lState.activeRoom.id });
+      const tid = lState.selectedTableId || lState.tables[0]?.id;
+      if (!tid) throw new Error('Table not found.');
+      const { error } = await sb.rpc('forfeit_ludo_match', { p_table_id: tid });
+      if (error) throw error;
       await _fetchRoomState(lState.activeRoom.id);
       await syncAll(true);
     } catch (e) { toast(e.message || 'Could not exit game.', 'error'); }
