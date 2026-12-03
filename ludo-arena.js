@@ -147,8 +147,7 @@
     settingsOpen: false,
     profileOpen: false,
     lobbyCountdown: 48,
-    slotBaseA: 43,
-    slotBaseB: 25,
+    livePlayingMap: {},
     // Pre-game transition flow: null | { phase: 'joined'|'countdown'|'vs'|'connecting', sec: 3, oppName, oppCity, roomId, spinIdx }
     preFlow: null,
     preTimer: null,
@@ -577,23 +576,25 @@
       return `<span style="display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:900;font-style:italic;color:#0f172a;letter-spacing:0.2px;"><span>${esc(bText)}</span></span>`;
     };
 
-    const cardsHtml = presetList.map((p, idx) => {
-      const slotNum = idx === 0 ? lState.slotBaseA : (lState.slotBaseB + idx * 3);
+    const cardsHtml = presetList.map((p) => {
       const isPaid = String(p.match_type || 'free').toLowerCase() === 'paid' && Number(p.entry_fee) > 0;
-      const fee = Number(p.entry_fee) || 0;
+      const fee = isPaid ? (Number(p.entry_fee) || 0) : 0;
       const nPl = Number(p.max_players) || 2;
+      const durSec = Number(p.duration_sec) || 150;
+      const liveKey = `${isPaid ? 'paid' : 'free'}:${fee}:${durSec}:${nPl}`;
+      const livePlaying = Number(lState.livePlayingMap?.[liveKey] || 0);
       const commPct = lState.ludoCommEnabled ? Math.min(30, Math.max(0, Number(lState.ludoCommPct) || 0)) : 0;
       const pool = fee * nPl;
       const winAmt = Math.max(0, pool - Math.floor((pool * commPct) / 100));
       const keyArg = esc(String(p.id || p.variant_key || 'super_quick'));
-      const durMins = Math.floor((Number(p.duration_sec) || 150) / 60);
-      const durSecs = (Number(p.duration_sec) || 150) % 60;
+      const durMins = Math.floor(durSec / 60);
+      const durSecs = durSec % 60;
       const durChip = isPaid ? `⏱ ${durMins}m${durSecs ? ` ${durSecs}s` : ''}` : '';
       return `
         <div class="sz-ps-tcard">
           <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;border-bottom:1px solid #f1f5f9;">
-            <span style="font-size:11px;font-weight:800;color:#475569;display:inline-flex;align-items:center;gap:4px;">
-              👥 ${slotNum}+
+            <span class="ps-live-playing" data-live-key="${liveKey}" style="font-size:11px;font-weight:800;color:#047857;display:inline-flex;align-items:center;gap:4px;">
+              🟢 ${livePlaying} Playing
             </span>
             ${renderPresetBadge(p)}
           </div>
@@ -1263,13 +1264,37 @@
       document.getElementById('overlayScreen').classList.add('open');
     }
 
+    async function _refreshLivePlayingCounts(updateDomOnly = false) {
+      const { sb } = _app();
+      if (!sb) return;
+      try {
+        const { data, error } = await sb.rpc('get_ludo_live_playing_counts');
+        if (error || !Array.isArray(data)) return;
+        const nextMap = {};
+        data.forEach((row) => {
+          const k = `${String(row.match_type || 'free').toLowerCase()}:${Number(row.entry_fee) || 0}:${Number(row.duration_sec) || 150}:${Number(row.max_players) || 2}`;
+          nextMap[k] = Number(row.playing_players) || 0;
+        });
+        lState.livePlayingMap = nextMap;
+        if (updateDomOnly) {
+          document.querySelectorAll('.ps-live-playing[data-live-key]').forEach((el) => {
+            const k = el.getAttribute('data-live-key');
+            el.textContent = `🟢 ${Number(nextMap[k] || 0)} Playing`;
+          });
+        }
+      } catch {}
+    }
+
     // Lobby slot ticker
+    let _liveTick = 0;
     if (lState.lobbySlotTimer) clearInterval(lState.lobbySlotTimer);
     lState.lobbySlotTimer = setInterval(() => {
       if (!_ludoOverlayOpen() || lState.activeRoom) return;
       lState.lobbyCountdown = lState.lobbyCountdown <= 1 ? 59 : lState.lobbyCountdown - 1;
       const str = `00m ${String(lState.lobbyCountdown).padStart(2, '0')}s`;
       document.querySelectorAll('.ps-slot-timer').forEach((el) => { el.textContent = str; });
+      _liveTick++;
+      if (_liveTick % 10 === 0) _refreshLivePlayingCounts(true);
     }, 1000);
 
     const { sb, uid } = _app();
@@ -1277,6 +1302,7 @@
       Promise.all([
         sb.from('ludo_table_presets').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
         sb.from('app_settings').select('ludo_commission_enabled,ludo_commission_pct,ludo_bot_fallback_enabled').eq('id', 1).maybeSingle(),
+        _refreshLivePlayingCounts(false),
       ]).then(([preRes, cfgRes]) => {
         if (!preRes?.error && Array.isArray(preRes.data) && preRes.data.length > 0) {
           lState.presets = preRes.data;
