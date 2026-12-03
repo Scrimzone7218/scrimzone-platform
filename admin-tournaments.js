@@ -91,12 +91,23 @@ function _fmtRefundModeLabel(mode) {
   return map[mode] || 'No Refund';
 }
 
+function _isCustomRoomTournament(t) {
+  return Boolean(t && !isAutomatedGameType(t.game_type));
+}
+
+function _getCustomRoomTournaments() {
+  return (state.tournaments || []).filter(_isCustomRoomTournament);
+}
+
 function _getFilteredTournamentsForSelectedGame() {
-  const cards = state.gameCards || [];
+  const cards = (state.gameCards || []).filter(isCustomRoomGameCard);
   const activeCard = state.tourSelectedGameId === 'ALL'
     ? { id: 'ALL', name: 'All Matches' }
     : cards.find((c) => c.id === state.tourSelectedGameId) || null;
-  const base = state.tournaments.filter((t) => canGameMode(t.game_mode_id) && (!activeCard || _tourMatchesGameCard(t, activeCard)));
+  if (state.tourSelectedGameId !== 'ALL' && !activeCard) {
+    state.tourSelectedGameId = 'ALL';
+  }
+  const base = _getCustomRoomTournaments().filter((t) => canGameMode(t.game_mode_id) && (!activeCard || _tourMatchesGameCard(t, activeCard)));
 
   const q = (state.tourSearch || '').trim().toLowerCase();
   const stFilter = state.tourStatusFilter || 'ALL';
@@ -150,8 +161,8 @@ function renderTournamentsListView(el) {
   document.getElementById('topTitle').textContent = 'TOURNAMENTS';
   document.getElementById('topSub').textContent = 'MANAGE GAME TOURNAMENTS AND PLAYERS';
 
-  const cards = state.gameCards || [];
-  if (state.tourSelectedGameId === undefined || state.tourSelectedGameId === null) {
+  const cards = (state.gameCards || []).filter(isCustomRoomGameCard);
+  if (state.tourSelectedGameId === undefined || state.tourSelectedGameId === null || (state.tourSelectedGameId !== 'ALL' && !cards.some((c) => c.id === state.tourSelectedGameId))) {
     state.tourSelectedGameId = 'ALL';
   }
 
@@ -165,7 +176,8 @@ function renderTournamentsListView(el) {
   state.tourSelectedIds = (state.tourSelectedIds || []).filter((id) => validIds.has(id));
   const selCount = state.tourSelectedIds.length;
 
-  const allMatchesCount = state.tournaments.filter((t) => canGameMode(t.game_mode_id)).length;
+  const customTours = _getCustomRoomTournaments();
+  const allMatchesCount = customTours.filter((t) => canGameMode(t.game_mode_id)).length;
 
   el.innerHTML = `
     <!-- Selectable Game Card Pill Tabs (Starting with All Matches Default) -->
@@ -187,7 +199,7 @@ function renderTournamentsListView(el) {
 
       ${cards.map((c) => {
         const isSel = c.id === state.tourSelectedGameId;
-        const cnt = state.tournaments.filter((t) => canGameMode(t.game_mode_id) && _tourMatchesGameCard(t, c)).length;
+        const cnt = customTours.filter((t) => canGameMode(t.game_mode_id) && _tourMatchesGameCard(t, c)).length;
         return `
           <button
             type="button"
@@ -1694,9 +1706,18 @@ function renderTournamentFormView(el, tourId) {
       ? `EDIT TOURNAMENT #${autoId}`
       : 'CREATE NEW TOURNAMENT';
 
-  const cards = state.gameCards || [];
-  const defaultGameId = ed?.game_card_id || (state.tourSelectedGameId !== 'ALL' ? state.tourSelectedGameId : '') || (cards[0]?.id || '');
-  const modesForGame = (state.gameModes || []).filter((m) => (!m.game_card_id || m.game_card_id === defaultGameId) && canGameMode(m.id));
+  const cards = (state.gameCards || []).filter(isCustomRoomGameCard);
+  const defaultGameId = ed?.game_card_id && cards.some((c) => c.id === ed.game_card_id)
+    ? ed.game_card_id
+    : (state.tourSelectedGameId !== 'ALL' && cards.some((c) => c.id === state.tourSelectedGameId) ? state.tourSelectedGameId : '') || (cards[0]?.id || '');
+  const defaultGameCard = cards.find((c) => c.id === defaultGameId) || cards[0] || null;
+  const defaultEngineMeta = getGameEngineMeta(defaultGameCard?.game_type || ed?.game_type);
+  const dedicatedModes = (state.gameModes || []).filter((m) => m.game_card_id === defaultGameId && canGameMode(m.id));
+  const modesForGame = dedicatedModes.length > 0
+    ? ((ed?.game_mode_id && !dedicatedModes.some((m) => m.id === ed.game_mode_id))
+        ? [...dedicatedModes, ...(state.gameModes || []).filter((m) => m.id === ed.game_mode_id && canGameMode(m.id))]
+        : dedicatedModes)
+    : (state.gameModes || []).filter((m) => (!m.game_card_id || m.game_card_id === defaultGameId) && canGameMode(m.id));
 
   const dateVal = ed?.match_date ? String(ed.match_date).slice(0, 10) : '';
   const timeVal = ed?.match_time || '';
@@ -1818,32 +1839,21 @@ function renderTournamentFormView(el, tourId) {
           </div>
         </div>
 
-        <!-- Row 5B: Map & Perspective (Synced with User App Match Cards) -->
+        <!-- Row 5B: Map & Perspective (Per-Game Engine Presets) -->
         <div class="form-grid-2" style="margin-bottom:0;">
           <div>
             <label class="field-label"><span style="color:#7c3aed;">🗺️</span> MAP</label>
-            <input id="tfMap" list="szMapPresets" class="input-field" ${dis} value="${esc(ed?.map || 'Erangel')}" placeholder="e.g. Erangel, Livik, Bermuda" />
+            <input id="tfMap" list="szMapPresets" class="input-field" ${dis} value="${esc(ed?.map || defaultEngineMeta.defaultMap || 'Erangel')}" placeholder="e.g. ${esc(defaultEngineMeta.defaultMap || 'Erangel')}" />
             <datalist id="szMapPresets">
-              <option value="Erangel"></option>
-              <option value="Miramar"></option>
-              <option value="Sanhok"></option>
-              <option value="Vikendi"></option>
-              <option value="Livik"></option>
-              <option value="Karakin"></option>
-              <option value="TDM Warehouse"></option>
-              <option value="Bermuda"></option>
-              <option value="Purgatory"></option>
-              <option value="Kalahari"></option>
-              <option value="Alpine"></option>
-              <option value="NeXTerra"></option>
-              <option value="Clash Squad"></option>
+              ${(defaultEngineMeta.maps || []).map((mp) => `<option value="${esc(mp)}"></option>`).join('')}
             </datalist>
           </div>
           <div>
             <label class="field-label"><span style="color:#7c3aed;">👁️</span> PERSPECTIVE</label>
             <select id="tfPerspective" class="select-field" ${dis}>
-              <option value="TPP" ${(ed?.perspective || 'TPP').toUpperCase() === 'TPP' ? 'selected' : ''}>TPP</option>
-              <option value="FPP" ${(ed?.perspective || 'TPP').toUpperCase() === 'FPP' ? 'selected' : ''}>FPP</option>
+              ${((defaultEngineMeta.perspectives && defaultEngineMeta.perspectives.length > 0) ? defaultEngineMeta.perspectives : ['TPP', 'FPP']).map((p) =>
+                `<option value="${esc(p)}" ${(ed?.perspective || 'TPP').toUpperCase() === p ? 'selected' : ''}>${esc(p)}</option>`
+              ).join('')}
             </select>
           </div>
         </div>
@@ -2128,11 +2138,39 @@ function onCancelManualPlayer(entryId, val) {
 }
 
 function onTourFormGameChange(gameCardId) {
+  const card = (state.gameCards || []).find((c) => c.id === gameCardId);
+  const engineMeta = getGameEngineMeta(card?.game_type);
+
   const sel = document.getElementById('tfMode');
-  if (!sel) return;
-  const modes = (state.gameModes || []).filter((m) => (!m.game_card_id || m.game_card_id === gameCardId) && canGameMode(m.id));
-  sel.innerHTML = `<option value="">-- Select Mode --</option>` +
-    modes.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  if (sel) {
+    const dedicated = (state.gameModes || []).filter((m) => m.game_card_id === gameCardId && canGameMode(m.id));
+    const modes = dedicated.length > 0
+      ? dedicated
+      : (state.gameModes || []).filter((m) => (!m.game_card_id || m.game_card_id === gameCardId) && canGameMode(m.id));
+    sel.innerHTML = `<option value="">-- Select Mode --</option>` +
+      modes.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  }
+
+  const mapPresets = document.getElementById('szMapPresets');
+  if (mapPresets) {
+    mapPresets.innerHTML = (engineMeta.maps || []).map((mp) => `<option value="${esc(mp)}"></option>`).join('');
+  }
+  const mapInput = document.getElementById('tfMap');
+  if (mapInput && engineMeta.defaultMap) {
+    const curVal = mapInput.value.trim();
+    const allKnownMaps = Object.values(GAME_ENGINES).flatMap((e) => e.maps || []);
+    if (!curVal || !state.editingTourId || (allKnownMaps.includes(curVal) && !(engineMeta.maps || []).includes(curVal))) {
+      mapInput.value = engineMeta.defaultMap;
+    }
+    mapInput.placeholder = `e.g. ${engineMeta.defaultMap}`;
+  }
+
+  const perspSel = document.getElementById('tfPerspective');
+  if (perspSel) {
+    const opts = (engineMeta.perspectives && engineMeta.perspectives.length > 0) ? engineMeta.perspectives : ['TPP', 'FPP'];
+    const curP = perspSel.value;
+    perspSel.innerHTML = opts.map((p) => `<option value="${esc(p)}" ${curP === p ? 'selected' : ''}>${esc(p)}</option>`).join('');
+  }
 }
 
 function _renderTourPrizeRowsHtml(locked = false) {
@@ -2327,6 +2365,9 @@ async function saveTournamentForm() {
     const cardId = document.getElementById('tfGame').value || null;
     const modeId = document.getElementById('tfMode').value || null;
     const card = (state.gameCards || []).find((c) => c.id === cardId);
+    if (card && isAutomatedGameType(card.game_type)) {
+      throw new Error(`${card.name} uses its own standalone instant-match engine, not Custom Room tournaments.`);
+    }
     const matchDate = document.getElementById('tfDate').value || null;
     const matchTime = document.getElementById('tfTime').value || '';
     const modType = document.getElementById('tfModType').value || 'SOLO';
@@ -2341,13 +2382,16 @@ async function saveTournamentForm() {
           ? fmtTime12(matchTime)
           : 'TBA';
 
+    const resolvedGameType = card?.game_type || existing?.game_type || 'BGMI';
+    const defaultMapForGame = getGameEngineMeta(resolvedGameType).defaultMap || 'Erangel';
+
     const fullPayload = {
       title,
       game_card_id: cardId,
       game_mode_id: modeId,
-      game_type: card?.game_type || existing?.game_type || 'BGMI',
+      game_type: resolvedGameType,
       mode: modType,
-      map: (document.getElementById('tfMap')?.value || existing?.map || 'Erangel').trim() || 'Erangel',
+      map: (document.getElementById('tfMap')?.value || existing?.map || defaultMapForGame).trim() || defaultMapForGame,
       perspective: (document.getElementById('tfPerspective')?.value || existing?.perspective || 'TPP').toUpperCase(),
       entry_fee: parseInt(document.getElementById('tfFee').value, 10) || 0,
       prize_pool: parseInt(document.getElementById('tfPrize').value, 10) || 0,
@@ -2507,11 +2551,15 @@ function renderTournamentMgmtPage(el) {
   const tab = state.tmTab;
   let body = '';
 
+  const customTours = _getCustomRoomTournaments();
+  const customTourIdSet = new Set(customTours.map((t) => String(t.id)));
+
   if (tab === 'registrations') {
     const regQ = (state.tmRegSearch || '').trim().toLowerCase();
-    const baseEntries = state.tmMatchFilter === 'ALL'
+    const baseEntries = (state.tmMatchFilter === 'ALL'
       ? state.entries
-      : state.entries.filter((e) => e.tournament_id === state.tmMatchFilter);
+      : state.entries.filter((e) => e.tournament_id === state.tmMatchFilter)
+    ).filter((e) => customTourIdSet.has(String(e.tournament_id)));
     const filtered = regQ
       ? baseEntries.filter((e) => {
           const p = getProfileById(e.user_id);
@@ -2527,8 +2575,8 @@ function renderTournamentMgmtPage(el) {
       <div class="group-controls">
         <strong style="font-size:12.5px;">Filter Match:</strong>
         <select class="select-field" style="width:auto;min-width:220px;" onchange="state.tmMatchFilter=this.value;renderPage()">
-          <option value="ALL" ${state.tmMatchFilter === 'ALL' ? 'selected' : ''}>All Matches (${state.entries.length})</option>
-          ${state.tournaments.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${t.filled_slots}/${Number(t.total_slots) > 0 ? t.total_slots : '∞'})</option>`).join('')}
+          <option value="ALL" ${state.tmMatchFilter === 'ALL' ? 'selected' : ''}>All Matches (${baseEntries.length})</option>
+          ${customTours.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${t.filled_slots}/${Number(t.total_slots) > 0 ? t.total_slots : '∞'})</option>`).join('')}
         </select>
         <input
           id="tmRegSearchInput"
@@ -2578,8 +2626,8 @@ function renderTournamentMgmtPage(el) {
       <div class="group-controls">
         <strong style="font-size:12.5px;">🧩 Battlin Grouping:</strong>
         <select class="select-field" style="width:auto;min-width:210px;" onchange="state.tmMatchFilter=this.value;renderPage()">
-          <option value="ALL" ${state.tmMatchFilter === 'ALL' ? 'selected' : ''}>All Matches (${state.entries.length})</option>
-          ${state.tournaments.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${t.filled_slots}/${Number(t.total_slots) > 0 ? t.total_slots : '∞'})</option>`).join('')}
+          <option value="ALL" ${state.tmMatchFilter === 'ALL' ? 'selected' : ''}>All Matches (${customTours.reduce((s, t) => s + (Number(t.filled_slots) || 0), 0)})</option>
+          ${customTours.map((t) => `<option value="${t.id}" ${state.tmMatchFilter === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${t.filled_slots}/${Number(t.total_slots) > 0 ? t.total_slots : '∞'})</option>`).join('')}
         </select>
         <label style="font-size:12px;color:var(--text-muted);">Lobby Size:</label>
         <input type="number" class="input-field" min="1" max="100" value="${size}" style="width:74px;" onchange="state.groupSize=Math.max(1,parseInt(this.value,10)||48);renderPage()" />
@@ -2620,8 +2668,8 @@ function renderTournamentMgmtPage(el) {
       }`;
   } else {
     // ==================== RESULTS & MANUAL SCOREBOARD (CLEAN v4.9) ====================
-    if (!state.tmResultMatchId && state.tournaments.length > 0) {
-      state.tmResultMatchId = state.tournaments[0].id;
+    if ((!state.tmResultMatchId || !customTourIdSet.has(String(state.tmResultMatchId))) && customTours.length > 0) {
+      state.tmResultMatchId = customTours[0].id;
     }
     const tour = getTourById(state.tmResultMatchId);
     const locked = _isTourLocked(tour);
@@ -2664,9 +2712,9 @@ function renderTournamentMgmtPage(el) {
         </div>
 
         <select class="select-field" style="width:auto;min-width:230px;" onchange="state.tmResultMatchId=this.value;state.tmResultGroupFilter='ALL';renderPage()">
-          ${state.tournaments.length === 0
-            ? `<option value="">No tournaments</option>`
-            : state.tournaments.map((t) => `<option value="${t.id}" ${state.tmResultMatchId === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${esc(t.status)})</option>`).join('')
+          ${customTours.length === 0
+            ? `<option value="">No custom room tournaments</option>`
+            : customTours.map((t) => `<option value="${t.id}" ${state.tmResultMatchId === t.id ? 'selected' : ''}>#${getAutoId(t, state.tournaments)} • ${esc(t.title)} (${esc(t.status)})</option>`).join('')
           }
         </select>
 

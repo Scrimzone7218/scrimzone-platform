@@ -48,7 +48,7 @@ function _getFilteredAdminLbRows() {
   });
 }
 
-function _renderAdminLbPodiumHtml(rows, metric) {
+function _renderAdminLbPodiumHtml(rows, metric, isLudo = false) {
   if (!rows || rows.length === 0) return '';
   const top3 = rows.slice(0, 3);
   const styles = [
@@ -61,14 +61,17 @@ function _renderAdminLbPodiumHtml(rows, metric) {
       ${top3.map((r, i) => {
         const st = styles[i];
         const initial = String(r.in_game_name || r.full_name || 'P')[0].toUpperCase();
-        const primaryVal = metric === 'kills'
+        const primaryVal = (metric === 'kills' && !isLudo)
           ? `${Number(r.kills) || 0} Kills`
           : metric === 'wins'
             ? `${Number(r.wins) || 0} Wins`
             : `₹${Number(r.coins) || 0}`;
+        const statsLine = isLudo
+          ? `${Number(r.matches) || 0} Games • ${Number(r.wins) || 0} Wins`
+          : `${Number(r.matches) || 0} Matches • ${Number(r.kills) || 0} Kills • ${Number(r.wins) || 0} Wins`;
         return `
           <div
-            onclick="${r.user_id ? `jumpToUserProfile('${r.user_id}','tournaments')` : ''}"
+            onclick="${r.user_id ? `jumpToUserProfile('${r.user_id}','${isLudo ? 'overview' : 'tournaments'}')` : ''}"
             style="background:${st.bg};border:1.5px solid ${st.border};border-radius:14px;padding:14px 16px;cursor:${r.user_id ? 'pointer' : 'default'};display:flex;align-items:center;gap:12px;box-shadow:0 3px 10px rgba(15,23,42,0.05);"
           >
             ${r.avatar_url
@@ -82,16 +85,14 @@ function _renderAdminLbPodiumHtml(rows, metric) {
                 ${r.display_id ? `<span style="background:rgba(124,58,237,0.12);color:#6d28d9;font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;">#${r.display_id}</span>` : ''}
               </div>
               <div style="font-size:17px;font-weight:900;color:${st.accent};margin-top:3px;">${primaryVal}</div>
-              <div style="font-size:10.5px;color:#64748b;font-weight:600;margin-top:2px;">
-                ${Number(r.matches) || 0} Matches • ${Number(r.kills) || 0} Kills • ${Number(r.wins) || 0} Wins
-              </div>
+              <div style="font-size:10.5px;color:#64748b;font-weight:600;margin-top:2px;">${statsLine}</div>
             </div>
           </div>`;
       }).join('')}
     </div>`;
 }
 
-function _renderAdminLbTableHtml(rows, metric) {
+function _renderAdminLbTableHtml(rows, metric, isLudo = false) {
   return `
     <div class="table-wrap">
       <table>
@@ -99,16 +100,16 @@ function _renderAdminLbTableHtml(rows, metric) {
           <tr>
             <th style="padding-left:16px;">RANK</th>
             <th>PLAYER</th>
-            <th>MATCHES</th>
-            <th>TOTAL KILLS</th>
-            <th>#1 WINS</th>
+            <th>${isLudo ? 'GAMES' : 'MATCHES'}</th>
+            ${isLudo ? '' : '<th>TOTAL KILLS</th>'}
+            <th>${isLudo ? 'LUDO WINS' : '#1 WINS'}</th>
             <th>TOTAL WINNINGS</th>
             <th style="padding-right:16px;">MANAGE</th>
           </tr>
         </thead>
         <tbody>
           ${rows.length === 0
-            ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:28px;">No ranked players found for this period/filter yet.</td></tr>`
+            ? `<tr><td colspan="${isLudo ? 6 : 7}" style="text-align:center;color:var(--text-muted);padding:28px;">No ranked players found for this period/filter yet.</td></tr>`
             : rows.map((r) => {
                 const initial = String(r.in_game_name || r.full_name || 'P')[0].toUpperCase();
                 return `
@@ -133,12 +134,12 @@ function _renderAdminLbTableHtml(rows, metric) {
                       </div>
                     </td>
                     <td style="font-weight:700;color:#475569;">${Number(r.matches) || 0}</td>
-                    <td><span class="kpi-badge ${metric === 'kills' ? 'b-purple' : 'b-slate'}">${Number(r.kills) || 0} Kills</span></td>
+                    ${isLudo ? '' : `<td><span class="kpi-badge ${metric === 'kills' ? 'b-purple' : 'b-slate'}">${Number(r.kills) || 0} Kills</span></td>`}
                     <td><span class="kpi-badge ${metric === 'wins' ? 'b-amber' : 'b-slate'}">${Number(r.wins) || 0} Wins</span></td>
                     <td><span class="kpi-badge ${metric === 'coins' ? 'b-green' : 'b-slate'}">₹${Number(r.coins) || 0}</span></td>
                     <td style="padding-right:16px;">
                       ${r.user_id
-                        ? `<button type="button" class="btn-purple btn-xs btn-outline" onclick="jumpToUserProfile('${r.user_id}','tournaments')">Profile ↗</button>`
+                        ? `<button type="button" class="btn-purple btn-xs btn-outline" onclick="jumpToUserProfile('${r.user_id}','${isLudo ? 'overview' : 'tournaments'}')">Profile ↗</button>`
                         : '—'
                       }
                     </td>
@@ -152,16 +153,44 @@ function _renderAdminLbTableHtml(rows, metric) {
 
 function onAdminLbSearch(val) {
   state.lbSearch = val;
+  const isLudo = (state.lbGame || 'ALL') === 'LUDO';
   const wrap = document.getElementById('lbTableWrap');
-  if (wrap) wrap.innerHTML = _renderAdminLbTableHtml(_getFilteredAdminLbRows(), state.lbMetric || 'coins');
+  if (wrap) wrap.innerHTML = _renderAdminLbTableHtml(_getFilteredAdminLbRows(), state.lbMetric || 'coins', isLudo);
 }
 
 async function renderLeaderboardPage(el) {
   const period = state.lbPeriod || 'fulltime';
+  const lbGame = state.lbGame || 'ALL';
+  const isLudo = lbGame === 'LUDO';
+  if (isLudo && state.lbMetric === 'kills') {
+    state.lbMetric = 'coins';
+  }
   const metric = state.lbMetric || 'coins';
+
+  const gameChips = [
+    { k: 'ALL', l: 'All eSports' },
+    { k: 'BGMI', l: 'BGMI' },
+    { k: 'FREE FIRE', l: 'Free Fire' },
+    { k: 'CODM', l: 'CODM' },
+    { k: 'LUDO', l: '🎲 Ludo' },
+  ];
+
+  const metricChips = isLudo
+    ? [{ k: 'coins', l: '💰 Top Earners' }, { k: 'wins', l: '🏆 Most Wins' }]
+    : [{ k: 'coins', l: '💰 Top Earners' }, { k: 'kills', l: '🎯 Top Fraggers' }, { k: 'wins', l: '🏆 Most #1 Wins' }];
 
   el.innerHTML = `
     <div class="panel-card" style="padding:12px 15px;margin-bottom:14px;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #f1f5f9;">
+        <span style="font-size:10.5px;font-weight:800;color:#64748b;text-transform:uppercase;margin-right:4px;">Game Engine:</span>
+        ${gameChips.map((g) => `
+          <button type="button" onclick="state.lbGame='${g.k}';renderPage()" style="
+            padding:5.5px 12px;border-radius:999px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ${lbGame === g.k ? (g.k === 'LUDO' ? '#059669' : '#7c3aed') : '#e2e8f0'};
+            background:${lbGame === g.k ? (g.k === 'LUDO' ? '#ecfdf5' : '#ede9fe') : '#fff'};
+            color:${lbGame === g.k ? (g.k === 'LUDO' ? '#047857' : '#6d28d9') : '#475569'};
+          ">${g.l}</button>`).join('')}
+      </div>
+
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           ${[
@@ -177,11 +206,7 @@ async function renderLeaderboardPage(el) {
 
           <span style="width:1px;height:20px;background:#e2e8f0;margin:0 4px;"></span>
 
-          ${[
-            { k: 'coins', l: '💰 Top Earners' },
-            { k: 'kills', l: '🎯 Top Fraggers' },
-            { k: 'wins', l: '🏆 Most #1 Wins' },
-          ].map((m) => `
+          ${metricChips.map((m) => `
             <button type="button" onclick="state.lbMetric='${m.k}';renderPage()" style="
               padding:6px 12px;border-radius:9px;font-size:11.5px;font-weight:800;cursor:pointer;
               border:1px solid ${metric === m.k ? '#c4b5fd' : '#e2e8f0'};
@@ -209,17 +234,21 @@ async function renderLeaderboardPage(el) {
       <div style="text-align:center;color:var(--text-muted);padding:28px;">Loading live leaderboard...</div>
     </div>`;
 
-  let { data, error } = await sb.rpc('get_leaderboard', { p_period: period, p_metric: metric });
-  if (error && /p_metric|get_leaderboard/i.test(error.message || '')) {
-    const retry = await sb.rpc('get_leaderboard', { p_period: period });
-    data = retry.data;
+  let res;
+  if (isLudo) {
+    res = await sb.rpc('get_ludo_leaderboard', { p_period: period, p_metric: metric });
+  } else {
+    res = await sb.rpc('get_esports_leaderboard', { p_period: period, p_metric: metric, p_game_type: lbGame });
+    if (res.error) {
+      res = await sb.rpc('get_leaderboard', { p_period: period, p_metric: metric });
+    }
   }
 
-  _adminLbRows = Array.isArray(data) ? data : [];
+  _adminLbRows = Array.isArray(res?.data) ? res.data : [];
   const podium = document.getElementById('lbPodiumWrap');
   const tableWrap = document.getElementById('lbTableWrap');
-  if (podium) podium.innerHTML = _renderAdminLbPodiumHtml(_adminLbRows, metric);
-  if (tableWrap) tableWrap.innerHTML = _renderAdminLbTableHtml(_getFilteredAdminLbRows(), metric);
+  if (podium) podium.innerHTML = _renderAdminLbPodiumHtml(_adminLbRows, metric, isLudo);
+  if (tableWrap) tableWrap.innerHTML = _renderAdminLbTableHtml(_getFilteredAdminLbRows(), metric, isLudo);
 }
 
 

@@ -384,6 +384,63 @@ function canGameMode(modeId) {
   return state.allowedGameModes.includes(modeId);
 }
 
+// Per-game engine registry: strictly isolates Room-ID eSports games from standalone instant games (e.g. Ludo)
+const GAME_ENGINES = {
+  BGMI: {
+    engine: 'custom_room',
+    engineLabel: 'Custom Room Engine',
+    defaultMap: 'Erangel',
+    maps: ['Erangel', 'Miramar', 'Sanhok', 'Vikendi', 'Livik', 'Karakin', 'TDM Warehouse'],
+    perspectives: ['TPP', 'FPP'],
+  },
+  'FREE FIRE': {
+    engine: 'custom_room',
+    engineLabel: 'Custom Room Engine',
+    defaultMap: 'Bermuda',
+    maps: ['Bermuda', 'Purgatory', 'Kalahari', 'Alpine', 'NeXTerra', 'Clash Squad', 'Lone Wolf'],
+    perspectives: ['TPP'],
+  },
+  CODM: {
+    engine: 'custom_room',
+    engineLabel: 'Custom Room Engine',
+    defaultMap: 'Isolated',
+    maps: ['Isolated', 'Blackout', 'Alcatraz', 'Nuketown', 'Firing Range', 'Shipment'],
+    perspectives: ['TPP', 'FPP'],
+  },
+  LUDO: {
+    engine: 'standalone_ludo',
+    engineLabel: 'Ludo Instant Engine',
+    defaultMap: '',
+    maps: [],
+    perspectives: [],
+  },
+};
+
+function normalizeGameTypeKey(gameType) {
+  return String(gameType || '').toUpperCase().trim();
+}
+
+function isAutomatedGameType(gameType) {
+  const gt = normalizeGameTypeKey(gameType);
+  if (!gt) return false;
+  return GAME_ENGINES[gt]?.engine === 'standalone_ludo' || gt === 'LUDO';
+}
+
+function isCustomRoomGameCard(card) {
+  return Boolean(card && !isAutomatedGameType(card.game_type));
+}
+
+function getGameEngineMeta(gameType) {
+  const gt = normalizeGameTypeKey(gameType);
+  return GAME_ENGINES[gt] || {
+    engine: 'custom_room',
+    engineLabel: 'Custom Room Engine',
+    defaultMap: 'Default Map',
+    maps: [],
+    perspectives: ['TPP', 'FPP'],
+  };
+}
+
 function canAccessPage(item) {
   if (item.always) return true;
   if (item.superOnly) return state.isSuperAdmin;

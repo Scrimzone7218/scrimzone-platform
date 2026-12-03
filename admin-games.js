@@ -73,13 +73,18 @@ function renderGameCardsPage(el) {
                   const subtitleText = g.subtitle || g.tag || '';
                   const fpOn = g.fairplay_enabled !== false;
                   const isActive = g.is_active !== false;
+                  const isAuto = isAutomatedGameType(g.game_type);
+                  const engPill = isAuto
+                    ? `<span style="background:#dcfce7;color:#15803d;font-size:9px;font-weight:800;padding:1.5px 6px;border-radius:5px;">⚡ LUDO ENGINE</span>`
+                    : `<span style="background:#ede9fe;color:#6d28d9;font-size:9px;font-weight:800;padding:1.5px 6px;border-radius:5px;">🎯 CUSTOM ROOM</span>`;
                   return `
                     <tr>
                       <td style="padding:10px 10px 10px 16px;width:86px;">${thumbHtml}</td>
                       <td>
-                        <div style="display:flex;align-items:center;gap:6px;">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                           <span style="background:#f3e8ff;color:#7c3aed;font-size:9.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;">#${getAutoId(g, list)}</span>
                           <span style="font-size:12px;font-weight:800;color:var(--text-dark);text-transform:uppercase;letter-spacing:0.2px;">${esc(g.name)}</span>
+                          ${engPill}
                         </div>
                         ${subtitleText ? `<div style="font-size:10px;color:#94a3b8;font-weight:600;margin-top:2px;">${esc(subtitleText)}</div>` : ''}
                       </td>
@@ -202,7 +207,7 @@ function openGameCardModal(cardId) {
         </div>
         <div>
           <label class="field-label">GAME TYPE</label>
-          <input id="gcType" list="gcTypeList" class="input-field" value="${esc(ed?.game_type || 'BGMI')}" placeholder="BGMI / FREE FIRE / LUDO" />
+          <input id="gcType" list="gcTypeList" class="input-field" value="${esc(ed?.game_type || 'BGMI')}" placeholder="BGMI / FREE FIRE / LUDO" oninput="onGcTypeChange(this.value)" />
           <datalist id="gcTypeList">
             <option value="BGMI"></option>
             <option value="FREE FIRE"></option>
@@ -210,6 +215,10 @@ function openGameCardModal(cardId) {
             <option value="CODM"></option>
           </datalist>
         </div>
+      </div>
+
+      <div id="gcEngineNotice" style="${isAutomatedGameType(ed?.game_type) ? 'display:block;' : 'display:none;'}background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:9px 11px;font-size:11px;color:#065f46;line-height:1.45;">
+        <strong>⚡ Standalone Ludo Engine:</strong> Ludo runs on its own real-time board engine (<code>ludo_rooms</code>) — separate from Custom Room tournaments &amp; Modes. <strong>Game Title</strong>, <strong>Play Button Text</strong> &amp; <strong>Active</strong> sync directly with Player Home.
       </div>
 
       <div class="form-grid-2" style="margin-bottom:0;gap:9px;">
@@ -245,6 +254,11 @@ function openGameCardModal(cardId) {
       </div>
     </div>
   `);
+}
+
+function onGcTypeChange(val) {
+  const notice = document.getElementById('gcEngineNotice');
+  if (notice) notice.style.display = isAutomatedGameType(val) ? 'block' : 'none';
 }
 
 function updateGcToggleUI(kind, checked) {
@@ -430,14 +444,15 @@ function selectModeGameCard(gameCardId) {
 }
 
 function renderGameModesPage(el) {
-  const cards = state.gameCards || [];
+  const cards = (state.gameCards || []).filter(isCustomRoomGameCard);
+  const autoGamesCount = (state.gameCards || []).filter((c) => isAutomatedGameType(c.game_type)).length;
 
   if (cards.length === 0) {
     el.innerHTML = `
       <div class="panel-card" style="text-align:center;padding:42px 20px;">
         <div style="width:48px;height:48px;border-radius:13px;background:#f3e8ff;color:#7c3aed;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">${SZ_SVG.gamepad}</div>
-        <div style="font-size:15px;font-weight:800;color:var(--text-dark);margin-bottom:6px;">No Game Cards Found</div>
-        <div style="font-size:12px;color:#94a3b8;margin-bottom:14px;">First add a Game Card, then it will automatically appear here to manage its modes.</div>
+        <div style="font-size:15px;font-weight:800;color:var(--text-dark);margin-bottom:6px;">No Custom Room Game Cards Found</div>
+        <div style="font-size:12px;color:#94a3b8;margin-bottom:14px;">First add a Custom Room game (e.g. BGMI or Free Fire) in Game Cards to manage its modes.</div>
         <button class="btn-purple btn-sm" onclick="navigate('game-cards')">Go to Game Cards</button>
       </div>`;
     return;
@@ -453,6 +468,11 @@ function renderGameModesPage(el) {
   const activeModes = modes.filter((m) => m.is_active !== false).length;
 
   el.innerHTML = `
+    ${autoGamesCount > 0 ? `
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:11px;color:#475569;display:flex;align-items:center;gap:8px;">
+        <span style="background:#dcfce7;color:#15803d;font-weight:800;padding:2px 7px;border-radius:5px;font-size:9.5px;">ENGINE ISOLATED</span>
+        <span>Only Custom Room eSports games appear here. Standalone engines (like <strong>Ludo</strong>) manage their own match formats separately.</span>
+      </div>` : ''}
     <div style="display:flex;flex-wrap:wrap;gap:11px;margin-bottom:14px;">
       ${cards.map((g) => {
         const isSel = g.id === activeGame.id;

@@ -552,6 +552,7 @@ function _buildAuriScopedSnapshot() {
       id: c.id,
       name: c.name,
       game_type: c.game_type,
+      engine: isAutomatedGameType(c.game_type) ? 'standalone_ludo' : 'esports_custom_room',
     })),
     available_game_modes: (state.gameModes || []).map((m) => {
       const card = (state.gameCards || []).find((c) => c.id === m.game_card_id);
@@ -990,13 +991,17 @@ function _dispatchGeminiFunctionCall(fnCall) {
   if (name === 'create_tournament') {
     const title = (args.title || 'ScrimZone Custom Match').trim();
     const modeQuery = (args.game_mode_name || title).toLowerCase();
+    if (/\bludo\b/i.test(modeQuery)) {
+      return { error: 'Ludo uses its own standalone instant-match engine (not Custom Room tournaments).' };
+    }
 
+    const customCards = (state.gameCards || []).filter(isCustomRoomGameCard);
     const matchedCard =
-      (state.gameCards || []).find((c) =>
+      customCards.find((c) =>
         `${c.name || ''} ${c.game_type || ''} ${c.slug || ''}`.toLowerCase().includes(modeQuery) ||
         modeQuery.includes(String(c.game_type || '').toLowerCase()) ||
         modeQuery.includes(String(c.name || '').toLowerCase())
-      ) || (state.gameCards || [])[0] || null;
+      ) || customCards[0] || null;
 
     const matchedMode =
       (state.gameModes || []).find((m) =>
@@ -1012,12 +1017,13 @@ function _dispatchGeminiFunctionCall(fnCall) {
     const totalSlots = Math.max(0, Math.round(Number(args.max_slots ?? 48)));
     const rawType = String(args.match_type || 'SOLO').toUpperCase();
     const modType = ['SOLO', 'DUO', 'SQUAD'].includes(rawType) ? rawType : 'SOLO';
-    const mapName = (args.map_name || 'Erangel').trim();
+    const gameType = matchedCard?.game_type || (/free\s*fire|\bff\b/i.test(modeQuery) ? 'FREE FIRE' : 'BGMI');
+    const engineMeta = getGameEngineMeta(gameType);
+    const mapName = (args.map_name || engineMeta.defaultMap || 'Erangel').trim();
     const todayIso = new Date().toISOString().slice(0, 10);
     const matchDate = args.match_date || todayIso;
     const matchTime = args.match_time || '21:00';
     const matchTimeLabel = `${fmtFullDate(matchDate)}, ${fmtTime12(matchTime)}`;
-    const gameType = matchedCard?.game_type || (/free\s*fire|\bff\b/i.test(modeQuery) ? 'FREE FIRE' : 'BGMI');
 
     navigate('tournaments');
     _triggerAuriVoiceConfirmation({

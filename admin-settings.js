@@ -673,6 +673,7 @@ function renderSettingsPage(el) {
                     value="${esc(d.platform_commission_pct)}"
                     oninput="_settingsDraft.platform_commission_pct=Number(this.value)||0"
                   />
+                  <div class="field-help">Applied to paid Ludo Engine tables when this module is ON</div>
                 </div>
                 <div>
                   <label class="field-label">TDS DEDUCTION RATE ON WINNINGS (%)</label>

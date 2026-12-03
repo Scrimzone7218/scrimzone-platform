@@ -2001,7 +2001,16 @@
       );
     }
 
+    function getDefaultMapForGame(gameType) {
+      const gt = String(gameType || '').toUpperCase().trim();
+      if (gt === 'FREE FIRE') return 'Bermuda';
+      if (gt === 'CODM') return 'Isolated';
+      if (gt === 'LUDO') return 'Board';
+      return 'Erangel';
+    }
+
     function getTournamentsForGameCard(card) {
+      if (!card || String(card.game_type || '').toUpperCase().trim() === 'LUDO') return [];
       const firstCardByType = new Map();
       state.gameCards.forEach((c) => {
         const gt = String(c.game_type || '').toUpperCase();
@@ -2010,6 +2019,7 @@
 
       return state.tournaments.filter((t) => {
         if (['Cancelled', 'Completed', 'Under Review'].includes(t.status)) return false;
+        if (String(t.game_type || '').toUpperCase().trim() === 'LUDO') return false;
         if (t.game_card_id) return t.game_card_id === card.id;
         const gt = String(t.game_type || '').toUpperCase();
         return firstCardByType.get(gt) === card.id;
@@ -2738,7 +2748,7 @@
         <section>
           <div class="section-header">
             <h2 class="section-title">eSport Games</h2>
-            <span class="live-pill"><span class="live-dot"></span>${state.gameCards.length} Modes</span>
+            <span class="live-pill"><span class="live-dot"></span>${state.gameCards.length} Games</span>
           </div>
           ${state.gameCards.length === 0
             ? `<div class="card text-xs text-muted" style="text-align:center;">No active games right now.</div>`
@@ -2746,11 +2756,13 @@
                 ${[...state.gameCards.filter((g) => String(g.game_type || '').toUpperCase() !== 'LUDO'), ...state.gameCards.filter((g) => String(g.game_type || '').toUpperCase() === 'LUDO')].map((g) => {
                   const isLudo = String(g.game_type || '').toUpperCase() === 'LUDO';
                   if (isLudo) {
+                    const ludoTitle = g.name || 'Ludo';
+                    const ludoBtnText = g.play_button_text || 'Play Now';
                     return `
-                      <button class="sz-ludo-home-card" onclick="openGameMatches('${g.id}')" aria-label="Ludo Play Now">
+                      <button class="sz-ludo-home-card" onclick="openGameMatches('${g.id}')" aria-label="${esc(ludoTitle)} ${esc(ludoBtnText)}">
                         <div class="sz-ludo-home-right">
-                          <div class="sz-ludo-home-title">Ludo</div>
-                          <span class="sz-ludo-home-play">Play Now</span>
+                          <div class="sz-ludo-home-title">${esc(ludoTitle)}</div>
+                          <span class="sz-ludo-home-play">${esc(ludoBtnText)}</span>
                         </div>
                       </button>`;
                   }
@@ -3039,7 +3051,7 @@
 
                   <div class="match-meta-chips">
                     <span class="chip">${esc(m.game_type)}</span>
-                    <span class="chip">Map: ${esc(m.map || 'Erangel')}</span>
+                    <span class="chip">Map: ${esc(m.map || getDefaultMapForGame(m.game_type))}</span>
                     <span class="chip">Slots: ${isUnlimited ? `${spotsFilled} Joined (Unlimited)` : `${spotsFilled}/${totalSlots}`}</span>
                     ${!isUnlimited ? `<span class="chip">${spotsLeft} Left</span>` : `<span class="chip" style="color:var(--gold);">Auto-Grouped</span>`}
                     <span class="chip">${esc(m.status)}</span>
@@ -3883,7 +3895,7 @@
 
       const tag = formatMatchIdTag(tour);
       document.getElementById('matchHubTitle').textContent = `${tag} • ${tour.title}`;
-      document.getElementById('matchHubSub').textContent = `${tour.game_type} • ${tour.mode} • ${tour.map || 'Erangel'} (${tour.perspective || 'TPP'})`;
+      document.getElementById('matchHubSub').textContent = `${tour.game_type} • ${tour.mode} • ${tour.map || getDefaultMapForGame(tour.game_type)} (${tour.perspective || 'TPP'})`;
       syncHeaderUI();
 
       const tab = mh.tab || 'scoreboard';
@@ -4380,7 +4392,7 @@
                       ${hasWatchUrl ? `<span style="font-size:9px;font-weight:800;color:#fecaca;background:rgba(239,68,68,0.22);border:1px solid rgba(239,68,68,0.45);padding:2px 6px;border-radius:6px;">▶ WATCH</span>` : ''}
                     </div>
                     <div class="font-bold mt-6" style="font-size:13px;">${esc(t.title)}</div>
-                    <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • Map: ${esc(t.map || 'Erangel')} • ${esc(t.match_time_label)}</div>
+                    <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • Map: ${esc(t.map || getDefaultMapForGame(t.game_type))} • ${esc(t.match_time_label)}</div>
                   </div>
                   <div style="text-align:right;flex-shrink:0;">
                     <div class="text-xs text-muted">Entry: ${totalFee} C</div>
@@ -4655,7 +4667,7 @@
                   </div>
                   <span class="live-pill" style="${t.status === 'Under Review' ? 'color:#fde047;border-color:rgba(251,191,36,0.45);background:rgba(251,191,36,0.16);' : ''}">${esc(t.status)}</span>
                 </div>
-                <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • Map: ${esc(t.map || 'Erangel')} • ${esc(t.match_time_label)}</div>
+                <div class="text-xs text-muted mt-6">${esc(t.game_type)} • ${esc(t.mode)} • Map: ${esc(t.map || getDefaultMapForGame(t.game_type))} • ${esc(t.match_time_label)}</div>
                 <div class="slot-player-list">
                   ${entries.map((e) => `
                     <div class="slot-player-row">
@@ -5094,7 +5106,8 @@
       const main = document.getElementById('mainContent');
       const tab = state.leaderboardTab || 'fulltime';
       const game = state.leaderboardGame || 'ALL';
-      const isBR = ['BGMI', 'FREE FIRE', 'CODM'].includes(game);
+      const isLudo = game === 'LUDO';
+      const isBR = !isLudo;
       if (!isBR && state.leaderboardMetric === 'kills') {
         state.leaderboardMetric = 'coins';
       }
@@ -5106,20 +5119,32 @@
         <div class="skel-box" style="height:120px;"></div>
       `;
 
-      let lbRes = await sb.rpc('get_leaderboard_v2', { p_period: tab, p_metric: metric, p_game_type: game })
-        .then((r) => r).catch(() => ({ data: null, error: true }));
-      if (lbRes?.error) {
-        lbRes = await sb.rpc('get_leaderboard', { p_period: tab, p_metric: metric })
+      let lbRes;
+      if (isLudo) {
+        lbRes = await sb.rpc('get_ludo_leaderboard', { p_period: tab, p_metric: metric })
           .then((r) => r).catch(() => ({ data: [], error: true }));
+      } else {
+        lbRes = await sb.rpc('get_esports_leaderboard', { p_period: tab, p_metric: metric, p_game_type: game })
+          .then((r) => r).catch(() => ({ data: null, error: true }));
+        if (lbRes?.error) {
+          lbRes = await sb.rpc('get_leaderboard', { p_period: tab, p_metric: metric })
+            .then((r) => r).catch(() => ({ data: [], error: true }));
+        }
       }
 
       let myRank = null;
       if (state.session?.user?.id) {
-        let mrRes = await sb.rpc('get_my_leaderboard_rank_v2', { p_period: tab, p_metric: metric, p_game_type: game })
-          .then((r) => r).catch(() => ({ data: null, error: true }));
-        if (mrRes?.error) {
-          mrRes = await sb.rpc('get_my_leaderboard_rank', { p_period: tab, p_metric: metric })
+        let mrRes;
+        if (isLudo) {
+          mrRes = await sb.rpc('get_my_ludo_leaderboard_rank', { p_period: tab, p_metric: metric })
             .then((r) => r).catch(() => ({ data: null, error: true }));
+        } else {
+          mrRes = await sb.rpc('get_my_esports_leaderboard_rank', { p_period: tab, p_metric: metric, p_game_type: game })
+            .then((r) => r).catch(() => ({ data: null, error: true }));
+          if (mrRes?.error) {
+            mrRes = await sb.rpc('get_my_leaderboard_rank', { p_period: tab, p_metric: metric })
+              .then((r) => r).catch(() => ({ data: null, error: true }));
+          }
         }
         if (mrRes?.data && !mrRes.error) myRank = mrRes.data;
       }
@@ -5152,10 +5177,11 @@
 
         <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
           ${[
-            { k: 'ALL', l: 'All Games' },
+            { k: 'ALL', l: 'All eSports' },
             { k: 'BGMI', l: 'BGMI' },
             { k: 'FREE FIRE', l: 'Free Fire' },
             { k: 'CODM', l: 'CODM' },
+            { k: 'LUDO', l: '🎲 Ludo' },
           ].map((g) => `
             <button type="button" onclick="state.leaderboardGame='${g.k}';renderLeaderboardTab()" style="
               padding:5px 11px;border-radius:999px;font-size:10.5px;font-weight:800;white-space:nowrap;flex-shrink:0;
@@ -5211,7 +5237,7 @@
           <div style="background:linear-gradient(135deg,rgba(109,40,217,0.26),rgba(249,115,22,0.16));border:1px solid rgba(167,139,250,0.45);border-radius:12px;padding:10px 12px;">
             <div class="flex-between gap-8">
               <div>
-                <div style="font-size:9.5px;font-weight:800;color:#ddd6fe;">YOUR LIVE RANK (${esc(game === 'ALL' ? 'ALL GAMES' : game)})</div>
+                <div style="font-size:9.5px;font-weight:800;color:#ddd6fe;">YOUR LIVE RANK (${esc(game === 'ALL' ? 'ALL ESPORTS' : game)})</div>
                 <div class="font-black" style="font-size:15px;color:#fff;margin-top:2px;">#${myRank.rank} <span class="text-xs text-muted" style="font-weight:600;">of ${myRank.total_players}</span></div>
               </div>
               <div style="text-align:right;">
