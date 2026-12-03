@@ -1190,23 +1190,107 @@
       border-top-left-radius: 3px;
     }
 
-    /* ===== PRO ANIMATED LUDO ARENA STYLES ===== */
+    /* ===== ZUPEE LUDO SUPREME ARENA STYLES ===== */
     .sz-ludo-board-frame {
       width: 100%;
-      max-width: min(368px, 49vh);
+      max-width: min(352px, 44vh);
       margin: 0 auto;
       padding: 5px;
-      border-radius: 18px;
+      border-radius: 16px;
       background: linear-gradient(145deg, #3b2d54, #141221);
-      border: 2px solid rgba(251, 191, 36, 0.45);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      border: 2px solid rgba(251, 191, 36, 0.55);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18);
       position: relative;
       overflow: hidden;
     }
+    .sz-zup-pod-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      max-width: 390px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .sz-zup-pod {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: 12px;
+      background: rgba(24, 24, 38, 0.92);
+      border: 1.5px solid rgba(255, 255, 255, 0.08);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      min-width: 0;
+    }
+    .sz-zup-pod.is-empty {
+      opacity: 0.22;
+      justify-content: center;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .sz-zup-ring {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      padding: 2.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: conic-gradient(var(--ring-col, #fbbf24) calc(var(--ring-pct, 100) * 1%), rgba(255, 255, 255, 0.12) 0);
+    }
+    .sz-zup-ring-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 900;
+      color: #fff;
+      background: #141422;
+    }
+    .sz-zup-skips {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+    .sz-zup-skip-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #22c55e;
+    }
+    .sz-zup-skip-dot.used {
+      background: #ef4444;
+      opacity: 0.75;
+    }
+    .sz-zup-pop {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%);
+      background: linear-gradient(135deg, #fbbf24, #f97316);
+      color: #111827;
+      font-size: 13px;
+      font-weight: 900;
+      padding: 4px 12px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      z-index: 12;
+      animation: szScorePop 1.15s ease-out forwards;
+    }
+    @keyframes szScorePop {
+      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.8); }
+      20% { opacity: 1; transform: translate(-50%, -55%) scale(1.1); }
+      100% { opacity: 0; transform: translate(-50%, -140%) scale(0.95); }
+    }
     .sz-ludo-dice-box {
-      width: 58px;
-      height: 58px;
-      border-radius: 14px;
+      width: 52px;
+      height: 52px;
+      border-radius: 13px;
       background: linear-gradient(145deg, #ffffff, #e2e8f0);
       box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 -3px 0 #cbd5e1, inset 0 2px 0 #ffffff;
       display: flex;
@@ -2033,7 +2117,7 @@
             const [ludoLiveRes, myLudoRes] = await Promise.all([
               sb.from('ludo_rooms').select('id', { count: 'exact', head: true }).in('status', ['waiting', 'playing']),
               sb.from('ludo_players')
-                .select('room_id, round_no, rank_pos, score, prize_won, is_eliminated, joined_at, ludo_rooms!inner(id,room_code,title,match_type,entry_fee,prize_pool,max_players,win_tokens,status,winner_user_id,created_at,completed_at)')
+                .select('room_id, round_no, rank_pos, score, prize_won, is_eliminated, joined_at, ludo_rooms!inner(id,room_code,title,match_type,entry_fee,prize_pool,max_players,win_tokens,duration_sec,status,winner_user_id,created_at,completed_at)')
                 .eq('user_id', uid)
                 .order('joined_at', { ascending: false })
                 .limit(50),
@@ -4305,7 +4389,7 @@
                     <span class="badge-ludo">LUDO</span>
                     <span class="game-tag">${esc(String(lr.status || '').toUpperCase())}</span>
                     <span class="match-id-pill">${esc(lr.room_code)}</span>
-                    ${Number(lr.win_tokens) === 2 ? `<span class="badge-mode">⚡ 2P</span>` : ''}
+                    ${lr.duration_sec ? `<span class="badge-mode">⏱ ${Math.round(Number(lr.duration_sec) / 60)}m</span>` : (Number(lr.win_tokens) === 2 ? `<span class="badge-mode">⚡ 2P</span>` : '')}
                   </div>
                   <div class="font-bold mt-6" style="font-size:13px;">${esc(lr.title)}</div>
                   <div class="text-xs text-muted mt-6">${lr.max_players} Players • ${formatDateTime(lr.created_at)}</div>
@@ -6379,7 +6463,7 @@
 
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
-  <script src="/friends-arena.js?v=6"></script>
-  <script src="/ludo-arena.js?v=5"></script>
+  <script src="/friends-arena.js?v=7"></script>
+  <script src="/ludo-arena.js?v=6"></script>
 </body>
 </html>

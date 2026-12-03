@@ -1,6 +1,6 @@
 // ============================================================================
-// SCRIMZONE PRO AUTOMATED LUDO ARENA — 3D SVG BOARD, STEP HOP ANIMATION,
-// WEB AUDIO SFX, 2-12 FRIENDS SINGLE-MATCH, CHAT & WEBRTC VOICE CHAT
+// SCRIMZONE ZUPEE LUDO SUPREME — OPEN START, TIMED MATCH, STEP SCORING,
+// CAPTURE WIPEOUT, CORNER TURN-RING PODS, 2-12 FRIENDS, CHAT & WEBRTC VOICE
 // ============================================================================
 (function () {
   const TRACK_52 = [
@@ -44,7 +44,18 @@
     [[10.5, 1.5], [10.5, 3.5], [12.5, 1.5], [12.5, 3.5]],
   ];
 
-  // Lightweight Web Audio Sound Engine (100% Free, Zero Assets)
+  const ZUPEE_TABLES = [
+    { id: 'free-3m-2p', type: 'free', fee: 0, maxP: 2, dur: 180, tag: 'FREE PRACTICE', title: '1v1 Speed Blitz', prizeLabel: 'Practice • XP & Ranks', sub: 'Open Start • Instant Match' },
+    { id: 'free-5m-4p', type: 'free', fee: 0, maxP: 4, dur: 300, tag: 'FREE 4-PLAYER', title: '4-Player Supreme', prizeLabel: 'Practice • Top 2 Bragging', sub: 'Open Start • 5 Min Timer' },
+    { id: 'paid-10-2p', type: 'paid', fee: 10, maxP: 2, dur: 300, tag: '1v1 BATTLE', title: 'Mini Supreme 5m', prizeLabel: 'Win 18 C', sub: '1 Winner • 5 Min Highest Score' },
+    { id: 'paid-10-4p', type: 'paid', fee: 10, maxP: 4, dur: 300, tag: '4P • 2 WINNERS', title: 'Quad Supreme 5m', prizeLabel: 'Pool 36 C', sub: '#1: 25 C • #2: 11 C' },
+    { id: 'paid-25-2p', type: 'paid', fee: 25, maxP: 2, dur: 300, tag: '1v1 POPULAR', title: 'Pro Duel 5m', prizeLabel: 'Win 45 C', sub: '1 Winner • 5 Min Highest Score' },
+    { id: 'paid-25-4p', type: 'paid', fee: 25, maxP: 4, dur: 480, tag: '4P • 2 WINNERS', title: 'Grand Quad 8m', prizeLabel: 'Pool 90 C', sub: '#1: 64 C • #2: 26 C' },
+    { id: 'paid-50-2p', type: 'paid', fee: 50, maxP: 2, dur: 300, tag: 'HIGH STAKES', title: 'Supreme Elite 5m', prizeLabel: 'Win 90 C', sub: '1 Winner • 5 Min Highest Score' },
+    { id: 'paid-100-2p', type: 'paid', fee: 100, maxP: 2, dur: 480, tag: 'VIP DUEL', title: 'Champion Table 8m', prizeLabel: 'Win 180 C', sub: '1 Winner • 8 Min Marathon' },
+  ];
+
+  // Lightweight Web Audio Sound Engine
   let _audioCtx = null;
   function _getCtx() {
     if (!lState.sfxOn) return null;
@@ -71,25 +82,25 @@
     } catch {}
   }
   const _sfx = {
-    roll() { [220, 310, 260, 390].forEach((f, i) => _playTone(f, 0.045, 'triangle', 0.07, i * 0.045)); },
-    step() { _playTone(520, 0.045, 'sine', 0.07); },
-    capture() { _playTone(320, 0.12, 'sawtooth', 0.09); _playTone(150, 0.18, 'sawtooth', 0.09, 0.08); },
+    roll() { [240, 330, 280, 420].forEach((f, i) => _playTone(f, 0.045, 'triangle', 0.07, i * 0.04)); },
+    step() { _playTone(540, 0.04, 'sine', 0.065); },
+    capture() { _playTone(340, 0.12, 'sawtooth', 0.09); _playTone(160, 0.18, 'sawtooth', 0.09, 0.08); },
     home() { [523, 659, 784].forEach((f, i) => _playTone(f, 0.14, 'triangle', 0.09, i * 0.07)); },
     win() { [523, 659, 784, 1046].forEach((f, i) => _playTone(f, 0.25, 'triangle', 0.11, i * 0.1)); },
   };
 
   const BOARD_THEMES = {
-    obsidian: {
-      label: 'Obsidian Gold',
-      frameBg: 'linear-gradient(145deg,#3b2d54,#141221)',
-      frameBorder: 'rgba(251,191,36,0.45)',
-      cellFill: '#f8fafc',
-      cellStroke: '#94a3b8',
-      starFill: '#e2e8f0',
-      starText: '#475569',
+    zupee: {
+      label: 'Zupee Classic',
+      frameBg: 'linear-gradient(145deg,#3b2d54,#171332)',
+      frameBorder: 'rgba(251,191,36,0.65)',
+      cellFill: '#ffffff',
+      cellStroke: '#cbd5e1',
+      starFill: '#ede9fe',
+      starText: '#5b21b6',
       yardInner: '#ffffff',
-      yardStroke: 'rgba(0,0,0,0.12)',
-      centerFill: '#0f172a',
+      yardStroke: 'rgba(0,0,0,0.14)',
+      centerFill: '#1e1b4b',
       centerStroke: '#fbbf24',
     },
     wood: {
@@ -123,15 +134,17 @@
   const lState = {
     card: null,
     lobbyTab: 'public',
-    pubType: 'free',
-    pubFee: 10,
-    pubPlayers: 2,
-    pubWinTokens: 4,
+    pubFilter: 'ALL',
     frPlayers: 12,
     frType: 'free',
     frFee: 10,
-    frWinTokens: 4,
-    boardTheme: (() => { try { return localStorage.getItem('sz_ludo_theme') || 'obsidian'; } catch { return 'obsidian'; } })(),
+    frDuration: 300,
+    boardTheme: (() => {
+      try {
+        const saved = localStorage.getItem('sz_ludo_theme');
+        return saved && BOARD_THEMES[saved] ? saved : 'zupee';
+      } catch { return 'zupee'; }
+    })(),
     publicRooms: [],
     activeRoom: null,
     tables: [],
@@ -145,14 +158,16 @@
     rolling: false,
     moving: false,
     botPending: false,
+    timeOutSettling: false,
     roomChannel: null,
     tickTimer: null,
     roomSyncTimer: null,
     fetchPromise: null,
-    // Step-by-step visual token animation cache
-    visualTokens: {}, // playerId -> [t0, t1, t2, t3]
+    visualTokens: {},
+    prevScores: {},
+    scorePopText: '',
+    scorePopId: 0,
     animTimer: null,
-    // WebRTC Voice state
     voiceActive: false,
     voiceMuted: false,
     voiceDeafened: false,
@@ -173,8 +188,15 @@
 
   function _isTokenLegal(pos, dice) {
     if (dice == null) return false;
-    if (pos === -1) return dice === 6;
+    if (pos < 0) return dice === 6;
     return pos >= 0 && pos + dice <= 56;
+  }
+
+  function _fmtClock(secs) {
+    const s = Math.max(0, Math.floor(secs));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
   }
 
   function _renderDiceFaceSvg(val) {
@@ -189,7 +211,7 @@
     const dots = pips[val] || pips[6];
     const dotColor = val === 6 ? '#dc2626' : '#0f172a';
     return `
-      <svg viewBox="0 0 100 100" width="44" height="44" style="display:block;">
+      <svg viewBox="0 0 100 100" width="38" height="38" style="display:block;">
         ${dots.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9.5" fill="${dotColor}" />`).join('')}
       </svg>
     `;
@@ -202,6 +224,10 @@
     } catch { return 0; }
   };
 
+  window.getActiveLudoRoom = function () {
+    return lState.activeRoom || null;
+  };
+
   window.teardownLudoArena = function () {
     document.body.classList.remove('sz-ludo-open');
     clearInterval(lState.tickTimer);
@@ -211,6 +237,7 @@
     lState.animTimer = null;
     lState.roomSyncTimer = null;
     lState.fetchPromise = null;
+    lState.timeOutSettling = false;
     if (lState.roomChannel) {
       try { sb.removeChannel(lState.roomChannel); } catch {}
       lState.roomChannel = null;
@@ -223,6 +250,8 @@
     lState.messages = [];
     lState.activeTableId = null;
     lState.visualTokens = {};
+    lState.prevScores = {};
+    lState.scorePopText = '';
     lState.unreadChat = 0;
     lState.lastMsgCount = 0;
   };
@@ -232,17 +261,17 @@
     document.body.classList.add('sz-ludo-open');
     const overlayOpen = document.getElementById('overlayScreen')?.classList.contains('open');
     if (!silentRefresh || !overlayOpen || !document.getElementById('ludoArenaRoot')) {
-      openOverlay(card?.name || 'LUDO ARENA', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
+      openOverlay(card?.name || 'LUDO SUPREME', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
     }
     if (!state.session?.user?.id) {
       const root = document.getElementById('ludoArenaRoot');
       if (root) {
         root.innerHTML = `
-          <div class="card" style="text-align:center;padding:30px 16px;background:linear-gradient(145deg,#1e1b4b,#064e3b);">
+          <div class="card" style="text-align:center;padding:30px 16px;background:linear-gradient(145deg,#312e81,#0f172a);border-color:rgba(251,191,36,0.45);">
             <div style="font-size:40px;">🎲</div>
-            <div style="font-size:18px;font-weight:900;margin-top:8px;">Pro Automated Ludo Arena</div>
-            <p class="text-xs text-muted mt-6">Sign in with Google to play Free &amp; Paid 1v1/4P Ludo, invite 2–12 friends, and chat live on Voice!</p>
-            <button type="button" class="btn-primary mt-14" onclick="openAuthModal('login','Sign in to play Automated Ludo')">Sign In / Play Ludo</button>
+            <div style="font-size:19px;font-weight:900;margin-top:8px;">Zupee-Style Ludo Supreme</div>
+            <p class="text-xs text-muted mt-6">Open Start • 5-Min Timed Battles • +1/Step • +56 Home • Capture wipes opponent pts!</p>
+            <button type="button" class="btn-primary mt-14" onclick="openAuthModal('login','Sign in to play Ludo Supreme')">Sign In / Play Now</button>
           </div>`;
       }
       return;
@@ -284,6 +313,24 @@
     }));
   }
 
+  window.openZupeeRulesModal = function () {
+    openModal('⚡ Ludo Supreme Rules', `
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
+        <div class="card" style="background:linear-gradient(135deg,#312e81,#1e1b4b);padding:11px;border-color:rgba(251,191,36,0.4);">
+          <div class="font-black text-gold">🏆 Highest Score Wins at 00:00!</div>
+          <div class="text-xs text-muted mt-6">No waiting to get a 6 — all 4 pawns start OPEN on your Start Star!</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="card" style="padding:10px;"><strong class="text-gold">+1 Point</strong><div class="text-xs text-muted mt-6">For every box moved forward</div></div>
+          <div class="card" style="padding:10px;"><strong class="text-green">+56 Bonus</strong><div class="text-xs text-muted mt-6">Each pawn reaching Home + Extra Roll</div></div>
+          <div class="card" style="padding:10px;"><strong class="text-red">Capture Wipe</strong><div class="text-xs text-muted mt-6">Cutting wipes opponent pawn pts + Extra Roll</div></div>
+          <div class="card" style="padding:10px;"><strong style="color:#a78bfa;">15s • 3 Skips</strong><div class="text-xs text-muted mt-6">3 missed turns or three 6s skips / outs</div></div>
+        </div>
+        <button type="button" class="btn-primary" onclick="closeModal()">Got It — Let's Play!</button>
+      </div>
+    `);
+  };
+
   function _renderLudoLobby() {
     const root = document.getElementById('ludoArenaRoot');
     if (!root) return;
@@ -291,153 +338,142 @@
     const isPub = lState.lobbyTab === 'public';
     const frCount = (window.getAcceptedFriendsList ? window.getAcceptedFriendsList() : []).length;
     const badgeCnt = window.getFriendsBadgeCount ? window.getFriendsBadgeCount() : 0;
-    const estPubNet = lState.pubType === 'free' ? 0 : Math.floor(lState.pubFee * lState.pubPlayers * 0.9);
     const estFrNet = lState.frType === 'free' ? 0 : Math.floor(lState.frFee * lState.frPlayers * 0.9);
+    const f = lState.pubFilter || 'ALL';
+
+    const filteredTables = ZUPEE_TABLES.filter((t) => {
+      if (f === 'FREE') return t.type === 'free';
+      if (f === '3M') return t.dur === 180;
+      if (f === '5M') return t.dur === 300;
+      if (f === '2P') return t.maxP === 2;
+      if (f === '4P') return t.maxP === 4;
+      return true;
+    });
 
     root.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:12px;">
-        <!-- Luxury Hero Header -->
-        <div class="card" style="background:linear-gradient(135deg,#0f172a,#1e1b4b 55%,#064e3b);border-color:rgba(251,191,36,0.35);position:relative;overflow:hidden;padding:15px;">
+      <div style="display:flex;flex-direction:column;gap:11px;">
+        <!-- Zupee Supreme Hero Header -->
+        <div class="card" style="background:linear-gradient(135deg,#2e1065,#4c1d95 52%,#1e1b4b);border-color:rgba(251,191,36,0.5);padding:13px;">
           <div class="flex-between gap-10">
             <div>
-              <span class="game-tag" style="background:rgba(251,191,36,0.18);color:#fde047;border:1px solid rgba(251,191,36,0.35);">⚡ AUTO MATCH • VOICE CHAT</span>
-              <div style="font-size:18px;font-weight:900;margin-top:6px;letter-spacing:0.2px;">🎲 Ludo Pro Arena</div>
-              <div class="text-xs" style="color:#cbd5e1;margin-top:2px;">Instant payouts • Auto-refund protection • 1v1 to 12P</div>
+              <span class="game-tag" style="background:rgba(251,191,36,0.2);color:#fde047;border:1px solid rgba(251,191,36,0.4);">⚡ ZUPEE SUPREME • OPEN START</span>
+              <div style="font-size:18px;font-weight:900;margin-top:5px;letter-spacing:0.2px;">🎲 Ludo Supreme Arena</div>
+              <div class="text-xs" style="color:#ddd6fe;margin-top:2px;">+1/Step • +56 Home • Cut Wipes Opponent Pts</div>
             </div>
-            <div style="text-align:right;background:rgba(0,0,0,0.35);padding:8px 11px;border-radius:12px;border:1px solid rgba(251,191,36,0.3);">
-              <div style="font-size:9.5px;color:#fde68a;font-weight:700;">WALLET</div>
-              <div class="font-black text-gold" style="font-size:16px;">${bal} C</div>
+            <div style="text-align:right;background:rgba(0,0,0,0.38);padding:7px 11px;border-radius:12px;border:1px solid rgba(251,191,36,0.35);">
+              <div style="font-size:9px;color:#fde68a;font-weight:800;">WALLET</div>
+              <div class="font-black text-gold" style="font-size:15px;">${bal} C</div>
             </div>
           </div>
-          <div style="display:flex;gap:8px;margin-top:11px;">
-            <button type="button" class="btn-ghost" style="flex:1;padding:8px 10px;font-size:11.5px;background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.4);color:#a7f3d0;" onclick="openFriendsModal()">
+          <div style="display:flex;gap:7px;margin-top:10px;">
+            <button type="button" class="btn-ghost" style="flex:1;padding:7px 10px;font-size:11.5px;background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.45);color:#a7f3d0;" onclick="openFriendsModal()">
               👥 Friends Hub (${frCount}) ${badgeCnt > 0 ? `<span style="background:#ef4444;color:#fff;border-radius:999px;padding:1px 6px;font-size:9.5px;margin-left:4px;">${badgeCnt}</span>` : ''}
             </button>
-            <button type="button" class="btn-ghost" style="padding:8px 12px;font-size:12px;background:rgba(255,255,255,0.06);" onclick="_refreshPublicLudoLobby()">↻</button>
+            <button type="button" class="btn-ghost" style="padding:7px 10px;font-size:11px;background:rgba(251,191,36,0.12);border-color:rgba(251,191,36,0.4);color:#fde047;" onclick="openZupeeRulesModal()">? Rules</button>
+            <button type="button" class="btn-ghost" style="padding:7px 10px;font-size:12px;background:rgba(255,255,255,0.06);" onclick="_refreshPublicLudoLobby()">↻</button>
           </div>
+        </div>
+
+        <!-- Quick Room Code Join Strip -->
+        <div class="card" style="padding:9px 11px;display:flex;gap:7px;align-items:center;">
+          <input id="ludoJoinCodeInput" class="form-input" style="padding:7px 10px;font-size:12px;text-transform:uppercase;letter-spacing:1px;" placeholder="Enter Friend Room Code (e.g. SZ42TJ)" maxlength="10" />
+          <button type="button" class="btn-purple" style="padding:8px 13px;font-size:11.5px;flex-shrink:0;" onclick="joinLudoFromInput()">Join</button>
         </div>
 
         <div class="seg-tabs">
-          <button type="button" class="seg-btn ${isPub ? 'active' : ''}" onclick="setLudoLobbyTab('public')">🌍 Public Arena</button>
-          <button type="button" class="seg-btn ${!isPub ? 'active' : ''}" onclick="setLudoLobbyTab('friends')">👥 Friends Room</button>
+          <button type="button" class="seg-btn ${isPub ? 'active' : ''}" onclick="setLudoLobbyTab('public')">🏆 Tournaments</button>
+          <button type="button" class="seg-btn ${!isPub ? 'active' : ''}" onclick="setLudoLobbyTab('friends')">👥 Play with Friends</button>
         </div>
 
         ${isPub ? `
-          <div class="card" style="display:flex;flex-direction:column;gap:13px;padding:14px;">
-            <div class="seg-tabs">
-              <button type="button" class="seg-btn ${lState.pubType === 'free' ? 'active' : ''}" onclick="setLudoPubOpt('pubType','free')">🆓 Free Matches</button>
-              <button type="button" class="seg-btn ${lState.pubType === 'paid' ? 'active' : ''}" onclick="setLudoPubOpt('pubType','paid')">💎 Paid Matches</button>
-            </div>
-
-            <div class="seg-tabs">
-              <button type="button" class="seg-btn ${lState.pubWinTokens === 2 ? 'active' : ''}" onclick="setLudoPubOpt('pubWinTokens',2)">⚡ Quick (2 Home)</button>
-              <button type="button" class="seg-btn ${lState.pubWinTokens === 4 ? 'active' : ''}" onclick="setLudoPubOpt('pubWinTokens',4)">👑 Classic (4 Home)</button>
-            </div>
-
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
-              ${[
-                { n: 2, title: '1v1 Duel', sub: '1 Opponent', ico: '⚔️' },
-                { n: 4, title: '4-Player', sub: '3 Opponents', ico: '👑' },
-              ].map((opt) => {
-                const active = lState.pubPlayers === opt.n;
-                return `
-                  <button type="button" onclick="setLudoPubOpt('pubPlayers',${opt.n})" style="
-                    padding:12px 10px;border-radius:14px;text-align:left;cursor:pointer;transition:all 0.15s;
-                    background:${active ? 'linear-gradient(135deg,rgba(249,115,22,0.22),rgba(109,40,217,0.22))' : 'var(--bg-app)'};
-                    border:2px solid ${active ? '#f97316' : 'var(--border-subtle)'};
-                    box-shadow:${active ? '0 4px 16px rgba(249,115,22,0.2)' : 'none'};
-                  ">
-                    <div style="font-size:20px;">${opt.ico}</div>
-                    <div class="font-black" style="font-size:13.5px;color:#fff;margin-top:4px;">${opt.title}</div>
-                    <div style="font-size:10.5px;color:${active ? '#fde68a' : 'var(--text-secondary)'};">${opt.sub}</div>
-                  </button>`;
-              }).join('')}
-            </div>
-
-            ${lState.pubType === 'paid' ? `
-              <div>
-                <div class="flex-between" style="margin-bottom:6px;">
-                  <span class="text-xs font-bold text-muted">SELECT ENTRY STAKE</span>
-                  <span class="text-xs font-bold text-green">${lState.pubPlayers === 2 ? `Win: ${estPubNet} C` : `#1: ${Math.floor(estPubNet * 0.72)} C • #2: ${Math.floor(estPubNet * 0.28)} C`}</span>
-                </div>
-                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;">
-                  ${[10, 25, 50, 100].map((fee) => `
-                    <button type="button" onclick="setLudoPubOpt('pubFee',${fee})" style="
-                      padding:10px 4px;border-radius:11px;font-weight:900;font-size:12.5px;
-                      background:${lState.pubFee === fee ? 'linear-gradient(135deg,#6d28d9,#4c1d95)' : 'var(--bg-app)'};
-                      border:1.5px solid ${lState.pubFee === fee ? '#c4b5fd' : 'var(--border-subtle)'};
-                      color:#fff;
-                    ">${fee} C</button>`).join('')}
-                </div>
-              </div>
-              <button type="button" class="btn-primary" style="padding:12px;font-size:13.5px;" onclick="startPublicLudoMatch(false)">
-                🎲 Play ${lState.pubPlayers === 2 ? '1v1' : '4P'} Paid Match (${lState.pubFee} C)
-              </button>
-              <div class="text-xs text-muted" style="text-align:center;">Real players • Auto-refund in 3 mins if unfilled</div>
-            ` : `
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <button type="button" class="btn-purple" style="padding:11px;" onclick="startPublicLudoMatch(false)">🌍 Find Opponent</button>
-                <button type="button" class="btn-primary" style="padding:11px;" onclick="startPublicLudoMatch(true)">🤖 Instant vs Bot</button>
-              </div>
-              <div class="text-xs text-muted" style="text-align:center;">100% Free • Wins rank on Ludo Leaderboard</div>
-            `}
+          <!-- Zupee Filter Pills -->
+          <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
+            ${[
+              { k: 'ALL', l: 'All' },
+              { k: 'FREE', l: '🆓 Free' },
+              { k: '3M', l: '⚡ 3m Blitz' },
+              { k: '5M', l: '⏱️ 5m Classic' },
+              { k: '2P', l: '1v1' },
+              { k: '4P', l: '4-Player' },
+            ].map((c) => `
+              <button type="button" onclick="setZupeeFilter('${c.k}')" style="
+                padding:5px 11px;border-radius:999px;font-size:10.5px;font-weight:800;white-space:nowrap;flex-shrink:0;
+                background:${f === c.k ? 'linear-gradient(135deg,#fbbf24,#f59e0b)' : 'var(--bg-card)'};
+                border:1px solid ${f === c.k ? '#fbbf24' : 'var(--border-subtle)'};
+                color:${f === c.k ? '#111827' : 'var(--text-secondary)'};
+              ">${c.l}</button>`).join('')}
           </div>
 
-          <div class="card" style="display:flex;flex-direction:column;gap:8px;">
-            <div class="flex-between">
+          <!-- Zupee Tournament Offer Cards -->
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${filteredTables.map((t) => `
+              <div class="card" style="padding:11px 12px;background:linear-gradient(135deg,#1e1b4b,#141424);border-color:${t.type === 'free' ? 'rgba(16,185,129,0.4)' : 'rgba(251,191,36,0.35)'};">
+                <div class="flex-between gap-8">
+                  <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                      <span class="game-tag" style="background:${t.type === 'free' ? 'rgba(16,185,129,0.2)' : 'rgba(251,191,36,0.18)'};color:${t.type === 'free' ? '#6ee7b7' : '#fde047'};">${t.tag}</span>
+                      <span class="badge-mode">⏱ ${Math.round(t.dur / 60)}m</span>
+                      <span class="text-xs text-muted">${t.maxP}P</span>
+                    </div>
+                    <div style="font-size:14.5px;font-weight:900;margin-top:5px;">${t.prizeLabel}</div>
+                    <div class="text-xs text-muted mt-6">${t.title} • ${t.sub}</div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;">
+                    <button type="button" onclick="playZupeeTable('${t.type}',${t.fee},${t.maxP},${t.dur},false)" style="
+                      padding:8px 14px;border-radius:10px;font-weight:900;font-size:12px;cursor:pointer;
+                      background:${t.type === 'free' ? 'linear-gradient(135deg,#10b981,#059669)' : 'linear-gradient(135deg,#fbbf24,#f59e0b)'};
+                      color:${t.type === 'free' ? '#fff' : '#111827'};
+                      box-shadow:0 4px 12px rgba(0,0,0,0.35);
+                    ">${t.fee === 0 ? 'PLAY FREE' : `JOIN ${t.fee} C`}</button>
+                    ${t.type === 'free' ? `
+                      <button type="button" onclick="playZupeeTable('free',0,${t.maxP},${t.dur},true)" style="
+                        padding:4px 8px;border-radius:8px;font-weight:800;font-size:10px;cursor:pointer;
+                        background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#e2e8f0;
+                      ">🤖 vs Bot</button>` : ''}
+                  </div>
+                </div>
+              </div>`).join('')}
+          </div>
+
+          <div class="card" style="padding:11px;">
+            <div class="flex-between" style="margin-bottom:7px;">
               <span class="text-xs font-bold text-muted">LIVE &amp; WAITING TABLES</span>
-              <span class="live-pill"><span class="live-dot"></span>${lState.publicRooms.length}</span>
+              <span class="text-xs text-gold">${lState.publicRooms.length}</span>
             </div>
             ${lState.publicRooms.length === 0
-              ? `<div class="text-xs text-muted" style="text-align:center;padding:12px;">No waiting tables right now — start one above!</div>`
-              : lState.publicRooms.map((r) => `
-                  <div class="flex-between gap-8" style="background:var(--bg-app);padding:9px 11px;border-radius:11px;border:1px solid var(--border-subtle);">
-                    <div>
-                      <div class="font-bold" style="font-size:12.5px;">${esc(r.title)} <span class="match-id-pill">${esc(r.room_code)}</span></div>
-                      <div class="text-xs text-muted mt-6">${r.active_players.length}/${r.max_players} Players • ${r.entry_fee === 0 ? 'FREE' : `${r.entry_fee} C`}</div>
-                    </div>
-                    ${r.status === 'waiting'
-                      ? `<button type="button" class="btn-primary" style="padding:6px 12px;font-size:11px;" onclick="joinLudoWithCode('${escJs(r.room_code)}')">Join</button>`
-                      : `<span class="game-tag" style="background:rgba(16,185,129,0.2);color:#6ee7b7;">LIVE</span>`}
-                  </div>`).join('')}
+              ? `<div class="text-xs text-muted">Tap any table above to start or open a new match!</div>`
+              : `<div style="display:flex;flex-direction:column;gap:6px;">
+                  ${lState.publicRooms.map((r) => `
+                    <div class="flex-between" style="background:var(--bg-app);padding:8px 10px;border-radius:10px;border:1px solid var(--border-subtle);">
+                      <div>
+                        <div class="font-bold" style="font-size:12px;">${esc(r.title)}</div>
+                        <div class="text-xs text-muted">${r.active_players.length}/${r.max_players} Joined • ${r.status.toUpperCase()}</div>
+                      </div>
+                      ${r.status === 'waiting'
+                        ? `<button type="button" class="btn-primary" style="padding:5px 10px;font-size:11px;" onclick="playZupeeTable('${escJs(r.match_type)}',${Number(r.entry_fee)},${Number(r.max_players)},${Number(r.duration_sec || 300)},false)">Join</button>`
+                        : `<span class="game-tag">Playing</span>`}
+                    </div>`).join('')}
+                </div>`}
           </div>
         ` : `
-          <div class="card" style="display:flex;flex-direction:column;gap:10px;padding:13px;">
-            <div class="font-bold" style="font-size:13.5px;">🔑 Join Friend's Room Code</div>
-            <div style="display:flex;gap:8px;">
-              <input id="ludoJoinCodeInput" class="form-input" style="text-transform:uppercase;letter-spacing:1.8px;font-weight:900;" placeholder="E.G. SZ4K9B" maxlength="10" onkeydown="if(event.key==='Enter') joinLudoFromInput()" />
-              <button type="button" class="btn-primary" style="padding:0 16px;flex-shrink:0;" onclick="joinLudoFromInput()">Join</button>
-            </div>
-          </div>
-
           <div class="card" style="display:flex;flex-direction:column;gap:12px;padding:14px;">
-            <div class="flex-between">
-              <span class="font-bold" style="font-size:13.5px;">✨ Create Friends Room</span>
-              <span class="game-tag" style="background:rgba(109,40,217,0.25);color:#ddd6fe;">Single Match • #1–#4 Rank</span>
+            <div style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:11px;padding:10px 12px;">
+              <div class="font-bold" style="font-size:12.5px;color:#6ee7b7;">🎯 2–12 Friends Simultaneous Zupee Match</div>
+              <div class="text-xs text-muted mt-6" style="line-height:1.4;">All friends play simultaneously on synced timers — highest scores at 00:00 win unified Rank #1, #2, #3, #4 payouts automatically!</div>
             </div>
 
             <div>
-              <div class="text-xs font-bold text-muted" style="margin-bottom:6px;">MAX INVITE CAP (STARTS WITH WHOEVER JOINS!)</div>
-              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;">
-                ${[2, 4, 8, 12].map((n) => `
-                  <button type="button" onclick="setLudoFrOpt('frPlayers',${n})" style="
-                    padding:9px 4px;border-radius:10px;font-weight:800;font-size:11.5px;
-                    background:${lState.frPlayers === n ? 'rgba(249,115,22,0.22)' : 'var(--bg-app)'};
-                    border:1.5px solid ${lState.frPlayers === n ? 'var(--orange-start)' : 'var(--border-subtle)'};
-                    color:#fff;
-                  ">${n === 2 ? '1v1 (2)' : `Up to ${n}`}</button>`).join('')}
+              <div class="text-xs font-bold text-muted" style="margin-bottom:6px;">MATCH TIMER</div>
+              <div class="seg-tabs seg-tabs-3">
+                <button type="button" class="seg-btn ${lState.frDuration === 180 ? 'active' : ''}" onclick="setLudoFrOpt('frDuration',180)">⚡ 3 Min</button>
+                <button type="button" class="seg-btn ${lState.frDuration === 300 ? 'active' : ''}" onclick="setLudoFrOpt('frDuration',300)">⏱️ 5 Min</button>
+                <button type="button" class="seg-btn ${lState.frDuration === 480 ? 'active' : ''}" onclick="setLudoFrOpt('frDuration',480)">🏆 8 Min</button>
               </div>
-              <div class="text-xs text-muted mt-6" style="line-height:1.4;">Invite up to 12 friends — whether <strong>2, 5, 8, or 12</strong> join, tap Start and everyone finishes in <strong>1 single match</strong> with 1, 2, 3, 4 rankings!</div>
             </div>
 
             <div class="seg-tabs">
               <button type="button" class="seg-btn ${lState.frType === 'free' ? 'active' : ''}" onclick="setLudoFrOpt('frType','free')">🆓 Free Room</button>
               <button type="button" class="seg-btn ${lState.frType === 'paid' ? 'active' : ''}" onclick="setLudoFrOpt('frType','paid')">💎 Paid Room</button>
-            </div>
-
-            <div class="seg-tabs">
-              <button type="button" class="seg-btn ${lState.frWinTokens === 2 ? 'active' : ''}" onclick="setLudoFrOpt('frWinTokens',2)">⚡ Quick (2 Home)</button>
-              <button type="button" class="seg-btn ${lState.frWinTokens === 4 ? 'active' : ''}" onclick="setLudoFrOpt('frWinTokens',4)">👑 Classic (4 Home)</button>
             </div>
 
             ${lState.frType === 'paid' ? `
@@ -447,15 +483,28 @@
                   ${[10, 25, 50, 100].map((fee) => `
                     <button type="button" onclick="setLudoFrOpt('frFee',${fee})" style="
                       padding:9px 4px;border-radius:10px;font-weight:900;font-size:12px;
-                      background:${lState.frFee === fee ? 'rgba(109,40,217,0.3)' : 'var(--bg-app)'};
-                      border:1.5px solid ${lState.frFee === fee ? '#c4b5fd' : 'var(--border-subtle)'};
-                      color:#fff;
+                      background:${lState.frFee === fee ? 'rgba(251,191,36,0.24)' : 'var(--bg-app)'};
+                      border:1.5px solid ${lState.frFee === fee ? '#fbbf24' : 'var(--border-subtle)'};
+                      color:${lState.frFee === fee ? '#fde047' : '#fff'};
                     ">${fee} C</button>`).join('')}
                 </div>
               </div>` : ''}
 
+            <div>
+              <div class="text-xs font-bold text-muted" style="margin-bottom:6px;">MAX FRIENDS (2 to 12)</div>
+              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;">
+                ${[2, 4, 8, 12].map((n) => `
+                  <button type="button" onclick="setLudoFrOpt('frPlayers',${n})" style="
+                    padding:8px 4px;border-radius:10px;font-weight:800;font-size:11.5px;
+                    background:${lState.frPlayers === n ? 'rgba(16,185,129,0.22)' : 'var(--bg-app)'};
+                    border:1.5px solid ${lState.frPlayers === n ? '#34d399' : 'var(--border-subtle)'};
+                    color:#fff;
+                  ">${n}P</button>`).join('')}
+              </div>
+            </div>
+
             <button type="button" class="btn-primary" style="padding:12px;" onclick="createFriendsLudoRoom()">
-              🎲 Create Friends Room ${lState.frType === 'paid' ? `(${lState.frFee} C)` : '(FREE)'}
+              Create Room &amp; Invite Friends (${lState.frType === 'paid' ? `${lState.frFee} C` : 'FREE'})
             </button>
           </div>
         `}
@@ -463,13 +512,12 @@
     `;
   }
 
-  window._refreshPublicLudoLobby = async function () { await _loadPublicWaitingRooms(); _renderLudoLobby(); };
-  window.setLudoLobbyTab = function (t) { lState.lobbyTab = t; _renderLudoLobby(); };
-  window.setLudoPubOpt = function (k, v) { lState[k] = v; _renderLudoLobby(); };
+  window.setLudoLobbyTab = function (tab) { lState.lobbyTab = tab; _renderLudoLobby(); };
+  window.setZupeeFilter = function (f) { lState.pubFilter = f; _renderLudoLobby(); };
   window.setLudoFrOpt = function (k, v) { lState[k] = v; _renderLudoLobby(); };
-
-  window.getActiveLudoRoom = function () {
-    return lState.activeRoom || null;
+  window._refreshPublicLudoLobby = async function () {
+    await _loadPublicWaitingRooms();
+    _renderLudoLobby();
   };
 
   window.cycleLudoBoardTheme = function () {
@@ -477,19 +525,19 @@
     const idx = keys.indexOf(lState.boardTheme);
     lState.boardTheme = keys[(idx + 1) % keys.length];
     try { localStorage.setItem('sz_ludo_theme', lState.boardTheme); } catch {}
-    showToast(`Board Theme: ${BOARD_THEMES[lState.boardTheme].label}`, 'info');
+    showToast(`Theme: ${BOARD_THEMES[lState.boardTheme].label}`, 'info');
     _renderActiveRoom();
   };
 
-  window.startPublicLudoMatch = async function (withBot) {
-    if (!requireLogin('play Ludo')) return;
+  window.playZupeeTable = async function (matchType, fee, maxPlayers, durationSec, withBot) {
+    if (!requireLogin('play Ludo Supreme')) return;
     try {
-      const { data, error } = await sb.rpc('join_or_create_public_ludo_v2', {
-        p_match_type: lState.pubType,
-        p_entry_fee: lState.pubType === 'paid' ? lState.pubFee : 0,
-        p_max_players: lState.pubPlayers,
+      const { data, error } = await sb.rpc('join_or_create_zupee_ludo', {
+        p_match_type: matchType,
+        p_entry_fee: matchType === 'paid' ? Number(fee) : 0,
+        p_max_players: Number(maxPlayers) === 4 ? 4 : 2,
         p_with_bot: Boolean(withBot),
-        p_win_tokens: lState.pubWinTokens,
+        p_duration_sec: Number(durationSec) || 300,
       });
       if (error) throw error;
       if (data?.resumed) showToast('Resuming your active Ludo match!', 'info');
@@ -503,12 +551,12 @@
   window.createFriendsLudoRoom = async function () {
     if (!requireLogin('create a Ludo room')) return;
     try {
-      const { data, error } = await sb.rpc('create_friend_ludo_room_v2', {
+      const { data, error } = await sb.rpc('create_friend_zupee_room', {
         p_max_players: lState.frPlayers,
         p_match_type: lState.frType,
         p_entry_fee: lState.frType === 'paid' ? lState.frFee : 0,
-        p_title: lState.frType === 'paid' ? `Friends Ludo (${lState.frFee} C)` : 'Friends Ludo (Free)',
-        p_win_tokens: lState.frWinTokens,
+        p_title: lState.frType === 'paid' ? `Friends Supreme (${lState.frFee} C)` : 'Friends Ludo Supreme',
+        p_duration_sec: lState.frDuration || 300,
       });
       if (error) throw error;
       await syncAllData();
@@ -527,8 +575,9 @@
 
   window.joinLudoWithCode = async function (roomCode) {
     if (!requireLogin('join Ludo room')) return;
-    if (!document.getElementById('ludoArenaRoot')) {
-      openOverlay('LUDO ARENA', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
+    document.body.classList.add('sz-ludo-open');
+    if (!document.getElementById('ludoArenaRoot') || !document.getElementById('overlayScreen')?.classList.contains('open')) {
+      openOverlay('LUDO SUPREME', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
     }
     try {
       const { data, error } = await sb.rpc('join_friend_ludo_room', { p_room_code: String(roomCode || '').trim().toUpperCase() });
@@ -545,13 +594,16 @@
     document.body.classList.add('sz-ludo-open');
     const overlayOpen = document.getElementById('overlayScreen')?.classList.contains('open');
     if (!document.getElementById('ludoArenaRoot') || !overlayOpen) {
-      openOverlay('LUDO ARENA', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
+      openOverlay('LUDO SUPREME', `<div id="ludoArenaRoot"><div class="skel-box" style="height:220px;"></div></div>`);
     }
     clearInterval(lState.tickTimer);
     clearInterval(lState.animTimer);
     if (lState.roomChannel) { try { sb.removeChannel(lState.roomChannel); } catch {} lState.roomChannel = null; }
     lState.activeTableId = null;
+    lState.timeOutSettling = false;
     lState.visualTokens = {};
+    lState.prevScores = {};
+    lState.scorePopText = '';
     lState.lastMsgCount = 0;
     lState.unreadChat = 0;
     await _fetchRoomBundle(roomId);
@@ -571,7 +623,20 @@
     let movedStep = null;
 
     newPlayers.forEach((p) => {
-      const target = Array.isArray(p.tokens) ? p.tokens.map(Number) : [-1, -1, -1, -1];
+      const curScore = Number(p.score) || 0;
+      if (typeof lState.prevScores[p.id] === 'number' && curScore !== lState.prevScores[p.id]) {
+        const diff = curScore - lState.prevScores[p.id];
+        if (diff > 0) {
+          lState.scorePopId++;
+          lState.scorePopText = diff >= 56 ? `${p.display_name.split(' ')[0]} +${diff} HOME! 👑` : `+${diff} pts`;
+        } else if (diff < 0) {
+          lState.scorePopId++;
+          lState.scorePopText = `✂️ CUT ${diff} pts!`;
+        }
+      }
+      lState.prevScores[p.id] = curScore;
+
+      const target = Array.isArray(p.tokens) ? p.tokens.map(Number) : [0, 0, 0, 0];
       const prev = lState.visualTokens[p.id];
       if (!prev) {
         lState.visualTokens[p.id] = [...target];
@@ -579,9 +644,9 @@
       }
       for (let i = 0; i < 4; i++) {
         if (prev[i] !== target[i]) {
-          if (target[i] === -1 && prev[i] >= 0) {
+          if (target[i] <= 0 && prev[i] > 0) {
             _sfx.capture();
-            lState.visualTokens[p.id][i] = -1;
+            lState.visualTokens[p.id][i] = target[i];
           } else if (prev[i] === -1 && target[i] === 0) {
             _sfx.step();
             lState.visualTokens[p.id][i] = 0;
@@ -610,52 +675,52 @@
           clearInterval(lState.animTimer);
           lState.animTimer = null;
         }
-      }, 85);
+      }, 75);
     }
   }
 
   async function _fetchRoomBundle(roomId) {
     if (lState.fetchPromise) return lState.fetchPromise;
     lState.fetchPromise = (async () => {
-    try {
-    const [rRes, tRes, pRes, mRes] = await Promise.all([
-      sb.from('ludo_rooms').select('*').eq('id', roomId).single(),
-      sb.from('ludo_tables').select('*').eq('room_id', roomId).order('round_no').order('table_no'),
-      sb.from('ludo_players').select('*').eq('room_id', roomId).gte('round_no', 1).order('round_no').order('seat_index').order('joined_at'),
-      sb.from('ludo_messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true }).limit(80),
-    ]);
-    if (rRes.error) return;
-    const prevRoomStatus = lState.activeRoom?.status;
-    lState.activeRoom = rRes.data;
-    lState.tables = tRes.data || [];
-    lState.players = pRes.data || [];
-    const nextMsgs = mRes.data || [];
+      try {
+        const [rRes, tRes, pRes, mRes] = await Promise.all([
+          sb.from('ludo_rooms').select('*').eq('id', roomId).single(),
+          sb.from('ludo_tables').select('*').eq('room_id', roomId).order('round_no').order('table_no'),
+          sb.from('ludo_players').select('*').eq('room_id', roomId).gte('round_no', 1).order('round_no').order('seat_index').order('joined_at'),
+          sb.from('ludo_messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true }).limit(80),
+        ]);
+        if (rRes.error) return;
+        const prevRoomStatus = lState.activeRoom?.status;
+        lState.activeRoom = rRes.data;
+        lState.tables = tRes.data || [];
+        lState.players = pRes.data || [];
+        const nextMsgs = mRes.data || [];
 
-    if (lState.lastMsgCount > 0 && nextMsgs.length > lState.lastMsgCount) {
-      const latest = nextMsgs[nextMsgs.length - 1];
-      if (latest && !latest.is_system && latest.user_id !== state.session?.user?.id) {
-        if (!lState.chatOpen) lState.unreadChat++;
-        showToast(`💬 ${latest.sender_name}: ${latest.message}`, 'info');
+        if (lState.lastMsgCount > 0 && nextMsgs.length > lState.lastMsgCount) {
+          const latest = nextMsgs[nextMsgs.length - 1];
+          if (latest && !latest.is_system && latest.user_id !== state.session?.user?.id) {
+            if (!lState.chatOpen) lState.unreadChat++;
+            showToast(`💬 ${latest.sender_name}: ${latest.message}`, 'info');
+          }
+        }
+        lState.messages = nextMsgs;
+        lState.lastMsgCount = nextMsgs.length;
+
+        _syncVisualTokensAndAnimate(lState.players);
+        if (prevRoomStatus === 'playing' && lState.activeRoom?.status === 'completed') {
+          _sfx.win();
+        }
+
+        const uid = state.session?.user?.id;
+        const myTbl = lState.players.find((p) => p.user_id === uid && p.table_id);
+        if (myTbl && !lState.activeTableId) {
+          lState.activeTableId = myTbl.table_id;
+        } else if (!lState.activeTableId && lState.tables.length > 0) {
+          lState.activeTableId = lState.tables[0].id;
+        }
+      } finally {
+        lState.fetchPromise = null;
       }
-    }
-    lState.messages = nextMsgs;
-    lState.lastMsgCount = nextMsgs.length;
-
-    _syncVisualTokensAndAnimate(lState.players);
-    if (prevRoomStatus === 'playing' && lState.activeRoom?.status === 'completed') {
-      _sfx.win();
-    }
-
-    const uid = state.session?.user?.id;
-    const myTbl = lState.players.find((p) => p.user_id === uid && p.table_id);
-    if (myTbl && !lState.activeTableId) {
-      lState.activeTableId = myTbl.table_id;
-    } else if (!lState.activeTableId && lState.tables.length > 0) {
-      lState.activeTableId = lState.tables[0].id;
-    }
-    } finally {
-      lState.fetchPromise = null;
-    }
     })();
     return lState.fetchPromise;
   }
@@ -697,10 +762,7 @@
         const expEl = document.getElementById('ludoWaitExpiry');
         if (room.expires_at) {
           const leftMs = new Date(room.expires_at).getTime() - Date.now();
-          const secs = Math.max(0, Math.ceil(leftMs / 1000));
-          const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-          const ss = String(secs % 60).padStart(2, '0');
-          if (expEl) expEl.textContent = `${mm}:${ss}`;
+          if (expEl) expEl.textContent = _fmtClock(Math.ceil(leftMs / 1000));
           if (leftMs <= -1000 && !lState.botPending) {
             lState.botPending = true;
             try {
@@ -717,20 +779,46 @@
         return;
       }
 
+      if (room.status !== 'playing') return;
+
+      // Update Zupee Match Countdown Timer smoothly (zero DOM rebuild)
+      if (room.match_ends_at) {
+        const matchLeftMs = new Date(room.match_ends_at).getTime() - Date.now();
+        const mSecs = Math.max(0, Math.ceil(matchLeftMs / 1000));
+        const mEl = document.getElementById('zupMatchTimer');
+        if (mEl) {
+          mEl.textContent = `⏱ ${_fmtClock(mSecs)}`;
+          if (mSecs <= 30) {
+            mEl.style.background = 'rgba(239,68,68,0.28)';
+            mEl.style.borderColor = '#ef4444';
+            mEl.style.color = '#fecaca';
+          }
+        }
+        if (matchLeftMs <= 0 && !lState.timeOutSettling) {
+          lState.timeOutSettling = true;
+          try {
+            await sb.rpc('finish_zupee_ludo_on_timeout', { p_room_id: room.id });
+            await _fetchRoomBundle(room.id);
+            await syncAllData();
+            _renderActiveRoom();
+          } catch {} finally { lState.timeOutSettling = false; }
+          return;
+        }
+      }
+
       const tbl = lState.tables.find((t) => t.id === lState.activeTableId);
       if (!tbl || tbl.status !== 'playing') return;
 
-      const cdEl = document.getElementById('ludoTurnTimer');
-      const barEl = document.getElementById('ludoTurnProgress');
-      const msLeft = tbl.turn_deadline_at ? (new Date(tbl.turn_deadline_at).getTime() - Date.now()) : 20000;
-      const secs = Math.max(0, Math.ceil(msLeft / 1000));
-      if (cdEl) cdEl.textContent = `${secs}s`;
-      if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, (secs / 22) * 100))}%`;
+      // Update Circular Turn Ring without replacing DOM
+      const msLeft = tbl.turn_deadline_at ? (new Date(tbl.turn_deadline_at).getTime() - Date.now()) : 15000;
+      const pctLeft = Math.max(0, Math.min(100, (msLeft / 15000) * 100));
+      const activeRing = document.getElementById('zupActiveTurnRing');
+      if (activeRing) activeRing.style.setProperty('--ring-pct', pctLeft.toFixed(1));
 
       const curPlayer = lState.players.find((p) => p.table_id === tbl.id && p.seat_index === tbl.current_seat && !p.is_eliminated);
       if (!curPlayer || lState.botPending) return;
 
-      const shouldAct = curPlayer.is_bot || msLeft <= -500;
+      const shouldAct = curPlayer.is_bot || msLeft <= -400;
       if (shouldAct) {
         lState.botPending = true;
         try {
@@ -743,7 +831,7 @@
           _renderActiveRoom();
         } catch {} finally { lState.botPending = false; }
       }
-    }, 850);
+    }, 450);
   }
 
   function _renderActiveRoom(boardOnly = false) {
@@ -792,38 +880,6 @@
     }
   }
 
-  function _renderVoiceBarHtml(roomId) {
-    const peerIds = Object.keys(lState.peers);
-    return `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:11px;background:rgba(15,23,42,0.9);border:1px solid ${lState.voiceActive ? 'rgba(16,185,129,0.55)' : 'var(--border-subtle)'};">
-        <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-          <span style="font-size:15px;">${lState.voiceActive ? '🎙️' : '🎧'}</span>
-          <div style="min-width:0;">
-            <div class="font-bold" style="font-size:11px;">${lState.voiceActive ? `Voice Live (${peerIds.length + 1})` : 'Voice Chat'}</div>
-            <div style="font-size:9.5px;color:var(--text-muted);">${lState.voiceActive ? 'Tap peer badge to mute' : 'Talk with players'}</div>
-          </div>
-        </div>
-        <div style="display:flex;gap:5px;flex-shrink:0;">
-          <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:11px;" onclick="toggleLudoSfx()" title="Game Sound">${lState.sfxOn ? '🔔' : '🔕'}</button>
-          ${lState.voiceActive ? `
-            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;border-color:${lState.voiceMuted ? 'rgba(239,68,68,0.5)' : 'rgba(16,185,129,0.5)'};color:${lState.voiceMuted ? '#fca5a5' : '#6ee7b7'};" onclick="toggleLudoVoiceMute()">${lState.voiceMuted ? 'Mic Off' : 'Mic On'}</button>
-            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;" onclick="toggleLudoVoiceDeafen()">${lState.voiceDeafened ? '🔇' : '🔊'}</button>
-            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;color:#fca5a5;" onclick="leaveLudoVoice()">End</button>
-          ` : `
-            <button type="button" class="btn-purple" style="padding:4px 10px;font-size:10.5px;" onclick="joinLudoVoice('${escJs(roomId)}')">🎙️ Join</button>
-          `}
-        </div>
-      </div>
-      ${lState.voiceActive && peerIds.length > 0 ? `
-        <div style="display:flex;flex-wrap:wrap;gap:5px;">
-          ${peerIds.map((pid) => {
-            const pObj = lState.peers[pid];
-            return `<button type="button" onclick="togglePeerMute('${escJs(pid)}')" class="chip" style="cursor:pointer;border-color:${pObj.mutedByMe ? 'rgba(239,68,68,0.45)' : 'rgba(16,185,129,0.45)'};color:${pObj.mutedByMe ? '#fca5a5' : '#a7f3d0'};">${pObj.mutedByMe ? '🔇' : '🔊'} ${esc(pObj.name || 'Player')}</button>`;
-          }).join('')}
-        </div>` : ''}
-    `;
-  }
-
   function _formatAdaptiveSplitLabel(n, totalPool) {
     if (totalPool <= 0 || n < 2) return '';
     const estNet = Math.floor(totalPool * 0.9);
@@ -840,29 +896,26 @@
     const friends = window.getAcceptedFriendsList ? window.getAcceptedFriendsList() : [];
     const invitableFriends = friends.filter((f) => !joined.some((j) => j.user_id === f.user_id));
     const secsLeft = room.expires_at ? Math.max(0, Math.ceil((new Date(room.expires_at).getTime() - Date.now()) / 1000)) : 600;
-    const mm = String(Math.floor(secsLeft / 60)).padStart(2, '0');
-    const ss = String(secsLeft % 60).padStart(2, '0');
     const splitPreview = room.entry_fee > 0 ? _formatAdaptiveSplitLabel(joined.length, room.entry_fee * joined.length) : '';
+    const durMins = Math.round(Number(room.duration_sec || 300) / 60);
 
     root.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:11px;">
-        <div class="card" style="background:linear-gradient(135deg,#1e1b4b,#064e3b);border-color:rgba(251,191,36,0.4);padding:14px;">
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="card" style="background:linear-gradient(135deg,#2e1065,#064e3b);border-color:rgba(251,191,36,0.45);padding:13px;">
           <div class="flex-between gap-8">
             <div>
-              <span class="game-tag">${esc(room.visibility.toUpperCase())} • ${room.entry_fee === 0 ? 'FREE' : `${room.entry_fee} C ENTRY`} • ${Number(room.win_tokens) === 2 ? '⚡ 2 PAWNS' : '👑 4 PAWNS'}</span>
+              <span class="game-tag">${esc(room.visibility.toUpperCase())} • ${room.entry_fee === 0 ? 'FREE' : `${room.entry_fee} C`} • ⏱ ${durMins}m ZUPEE</span>
               <div style="font-size:17px;font-weight:900;margin-top:6px;">${esc(room.title)}</div>
-              <div class="text-xs text-muted mt-6">${joined.length} / ${room.max_players} Joined • Auto-refund in <strong id="ludoWaitExpiry">${mm}:${ss}</strong></div>
+              <div class="text-xs text-muted mt-6">${joined.length} / ${room.max_players} Joined • Auto-refund in <strong id="ludoWaitExpiry">${_fmtClock(secsLeft)}</strong></div>
               ${splitPreview ? `<div class="text-xs text-gold mt-6">${splitPreview}</div>` : ''}
             </div>
             <button type="button" class="match-id-pill" style="font-size:14px;padding:8px 12px;" onclick="copyText('${escJs(room.room_code)}', 'Room Code ${escJs(room.room_code)} copied!')">${esc(room.room_code)} 📋</button>
           </div>
           <div style="display:flex;gap:8px;margin-top:12px;">
-            ${isHost && joined.length >= 2 ? `<button type="button" class="btn-primary" style="flex:1;" onclick="startFriendsLudoNow('${escJs(room.id)}')">🚀 Start Match Now (${joined.length}P)</button>` : ''}
+            ${isHost && joined.length >= 2 ? `<button type="button" class="btn-primary" style="flex:1;" onclick="startFriendsLudoNow('${escJs(room.id)}')">🚀 Start Zupee Match (${joined.length}P)</button>` : ''}
             <button type="button" class="btn-ghost" style="color:#fca5a5;border-color:rgba(239,68,68,0.4);" onclick="leaveWaitingLudo('${escJs(room.id)}')">Leave${room.entry_fee > 0 ? ' &amp; Refund' : ''}</button>
           </div>
         </div>
-
-        ${_renderVoiceBarHtml(room.id)}
 
         <div class="card" style="padding:11px;">
           <div class="text-xs font-bold text-muted" style="margin-bottom:8px;">PLAYERS IN LOBBY (${joined.length}/${room.max_players})</div>
@@ -896,6 +949,40 @@
     `;
   }
 
+  function _renderPodHtml(player, colorIdx, isTurn, pctLeft, isLeader, myUid) {
+    if (!player) {
+      return `<div class="sz-zup-pod is-empty">Open Seat</div>`;
+    }
+    const cm = COLOR_META[colorIdx % 4];
+    const skipsUsed = Math.min(3, Math.max(0, Number(player.missed_turns) || 0));
+    const isMe = player.user_id && player.user_id === myUid;
+    return `
+      <div class="sz-zup-pod" style="
+        border-color:${isTurn ? cm.hex : isMe ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.08)'};
+        background:${isTurn ? cm.light : 'rgba(22,22,36,0.92)'};
+        box-shadow:${isTurn ? `0 0 12px ${cm.light}` : 'none'};
+        opacity:${player.is_eliminated ? '0.4' : '1'};
+      ">
+        <div ${isTurn ? 'id="zupActiveTurnRing"' : ''} class="sz-zup-ring" style="--ring-col:${cm.hex};--ring-pct:${isTurn ? pctLeft.toFixed(1) : 100};">
+          <div class="sz-zup-ring-inner" style="background:linear-gradient(135deg,${cm.gradA},${cm.gradB});">
+            ${esc((player.display_name || 'P')[0].toUpperCase())}
+          </div>
+        </div>
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+            <span style="font-size:11px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isLeader ? '🥇 ' : ''}${esc(player.display_name)}</span>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:2px;">
+            <span style="font-size:11px;font-weight:900;color:#fde047;">${player.is_eliminated ? 'OUT' : `${Number(player.score) || 0} pts`}</span>
+            <div class="sz-zup-skips" title="Missed turn lives (3 = Out)">
+              ${[0, 1, 2].map((i) => `<span class="sz-zup-skip-dot ${i < skipsUsed ? 'used' : ''}"></span>`).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function _renderPlayingOrCompletedHtml(root, room) {
     const uid = state.session?.user?.id;
     const tbl = lState.tables.find((t) => t.id === lState.activeTableId) || lState.tables[0];
@@ -903,19 +990,13 @@
     const me = tPlayers.find((p) => p.user_id === uid);
     const curPlayer = tbl ? tPlayers.find((p) => p.seat_index === tbl.current_seat && !p.is_eliminated) : null;
     const isMyTurn = Boolean(tbl && tbl.status === 'playing' && me && curPlayer && me.id === curPlayer.id && !me.is_eliminated);
-    const msLeft = tbl?.turn_deadline_at ? Math.max(0, Math.ceil((new Date(tbl.turn_deadline_at).getTime() - Date.now()) / 1000)) : 20;
-    const pctLeft = Math.max(0, Math.min(100, (msLeft / 22) * 100));
+    const msLeft = tbl?.turn_deadline_at ? Math.max(0, new Date(tbl.turn_deadline_at).getTime() - Date.now()) : 15000;
+    const pctLeft = Math.max(0, Math.min(100, (msLeft / 15000) * 100));
 
-    const bracketHtml = lState.tables.length > 1 ? `
-      <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
-        ${lState.tables.map((t) => `
-          <button type="button" onclick="selectLudoTable('${escJs(t.id)}')" style="
-            padding:5px 10px;border-radius:999px;font-size:10.5px;font-weight:800;white-space:nowrap;flex-shrink:0;
-            background:${t.id === tbl?.id ? 'linear-gradient(135deg,var(--orange-start),var(--orange-end))' : 'var(--bg-card)'};
-            border:1px solid ${t.id === tbl?.id ? 'var(--orange-start)' : 'var(--border-subtle)'};
-            color:#fff;
-          ">Board ${t.table_no} (${t.status === 'completed' ? 'Done' : 'Live'})</button>`).join('')}
-      </div>` : '';
+    const matchSecsLeft = room.match_ends_at
+      ? Math.max(0, Math.ceil((new Date(room.match_ends_at).getTime() - Date.now()) / 1000))
+      : Number(room.duration_sec || 300);
+    const thMeta = BOARD_THEMES[lState.boardTheme] || BOARD_THEMES.zupee;
 
     const allRanked = [...lState.players]
       .filter((p) => Number(p.round_no) === 1)
@@ -923,34 +1004,26 @@
         if (room.status === 'completed') return (a.rank_pos || 99) - (b.rank_pos || 99);
         return (Number(b.score) || 0) - (Number(a.score) || 0);
       });
-    const winGoal = Number(room.win_tokens) === 2 ? 2 : 4;
-    const thMeta = BOARD_THEMES[lState.boardTheme] || BOARD_THEMES.obsidian;
+    const topScore = allRanked[0] ? Number(allRanked[0].score || 0) : 0;
 
-    const standingsHtml = (room.status === 'completed' || lState.tables.length > 1) ? `
-      <div class="card" style="padding:10px 11px;">
-        <div class="flex-between" style="margin-bottom:6px;">
-          <span class="text-xs font-bold text-muted">${room.status === 'completed' ? '🏆 FINAL STANDINGS (1, 2, 3, 4...)' : '📊 LIVE MATCH STANDINGS'}</span>
-          <span class="text-xs text-muted">${allRanked.length} Players</span>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:5px;">
-          ${allRanked.map((p, idx) => {
-            const rk = room.status === 'completed' ? (p.rank_pos || idx + 1) : (idx + 1);
-            return `
-              <div class="flex-between text-xs" style="background:var(--bg-app);padding:6px 9px;border-radius:9px;border:1px solid ${rk <= 4 && p.prize_won > 0 ? 'rgba(16,185,129,0.45)' : 'var(--border-subtle)'};">
-                <div><strong>#${rk}</strong> ${esc(p.display_name)} ${p.user_id === uid ? '<span class="text-gold">(You)</span>' : ''}</div>
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span class="text-muted">${Number(p.score) || 0} pts</span>
-                  ${Number(p.prize_won) > 0 ? `<span class="text-green font-bold">+${p.prize_won} C</span>` : ''}
-                </div>
-              </div>`;
-          }).join('')}
-        </div>
+    // Map players to exact board corners: Top-Left=0(Red), Top-Right=1(Green), Bottom-Left=3(Blue), Bottom-Right=2(Yellow)
+    const pByColor = {};
+    tPlayers.forEach((p) => { pByColor[p.color_index % 4] = p; });
+
+    const bracketHtml = lState.tables.length > 1 ? `
+      <div style="display:flex;gap:5px;overflow-x:auto;padding-bottom:1px;">
+        ${lState.tables.map((t) => `
+          <button type="button" onclick="selectLudoTable('${escJs(t.id)}')" style="
+            padding:4px 9px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;flex-shrink:0;
+            background:${t.id === tbl?.id ? 'linear-gradient(135deg,#fbbf24,#f59e0b)' : 'var(--bg-card)'};
+            color:${t.id === tbl?.id ? '#111827' : '#fff'};
+          ">Board ${t.table_no}</button>`).join('')}
       </div>` : '';
 
     let bannerHtml = '';
     if (room.status === 'cancelled') {
       bannerHtml = `
-        <div class="card" style="background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.4);text-align:center;">
+        <div class="card" style="background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.4);text-align:center;padding:12px;">
           <div style="font-size:15px;font-weight:900;">Room Expired / Cancelled</div>
           <div class="text-xs text-muted mt-6">Any paid entry fee was automatically refunded to your wallet.</div>
           <button type="button" class="btn-primary mt-10" style="width:100%;" onclick="exitCompletedLudo()">Back to Ludo Lobby</button>
@@ -963,84 +1036,98 @@
         `<span style="position:absolute;top:0;left:${12 + idx * 19}%;width:8px;height:12px;border-radius:2px;background:${col};animation:szConfettiFall ${1.3 + idx * 0.2}s ease-out infinite;"></span>`
       ).join('');
       bannerHtml = `
-        <div class="card" style="position:relative;overflow:hidden;background:linear-gradient(135deg,${iWonPrize ? '#065f46,#047857' : '#312e81,#1e1b4b'});border-color:${iWonPrize ? '#34d399' : '#a78bfa'};text-align:center;">
+        <div class="card" style="position:relative;overflow:hidden;background:linear-gradient(135deg,${iWonPrize ? '#065f46,#047857' : '#2e1065,#1e1b4b'});border-color:${iWonPrize ? '#34d399' : '#fbbf24'};text-align:center;padding:14px;">
           ${iWonPrize ? confetti : ''}
           <div style="position:relative;z-index:2;">
-            <div style="font-size:30px;">🏆</div>
-            <div style="font-size:17px;font-weight:900;">${myRow?.rank_pos === 1 ? 'VICTORY! YOU FINISHED #1!' : iWonPrize ? `YOU FINISHED #${myRow.rank_pos} (+${myRow.prize_won} C)!` : `${esc(topWinner?.display_name || 'Champion')} Finished #1!`}</div>
-            <div class="text-xs mt-6" style="color:#fde68a;">${room.prize_pool > 0 ? `${room.prize_pool} C Prize Pool automatically credited!` : 'Official win recorded on Ludo Leaderboard!'}</div>
-            <button type="button" class="btn-primary mt-10" style="width:100%;" onclick="exitCompletedLudo()">Play Again / Lobby</button>
+            <div style="font-size:28px;">🏆</div>
+            <div style="font-size:16.5px;font-weight:900;">${myRow?.rank_pos === 1 ? 'ZUPEE CHAMPION! YOU RANKED #1!' : iWonPrize ? `YOU FINISHED #${myRow.rank_pos} (+${myRow.prize_won} C)!` : `${esc(topWinner?.display_name || 'Champion')} Ranked #1 (${topWinner?.score || 0} pts)!`}</div>
+            <div class="text-xs mt-6" style="color:#fde68a;">${room.prize_pool > 0 ? `${room.prize_pool} C Prize Pool automatically credited!` : 'Official score recorded on ScrimZone Leaderboard!'}</div>
+            <div style="display:flex;gap:8px;margin-top:10px;">
+              <button type="button" class="btn-primary" style="flex:1;" onclick="exitCompletedLudo()">Play Again</button>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="padding:10px 11px;">
+          <div class="flex-between" style="margin-bottom:6px;">
+            <span class="text-xs font-bold text-gold">🏆 FINAL ZUPEE STANDINGS</span>
+            <span class="text-xs text-muted">${allRanked.length} Players</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${allRanked.map((p, idx) => {
+              const rk = p.rank_pos || idx + 1;
+              return `
+                <div class="flex-between text-xs" style="background:var(--bg-app);padding:6px 9px;border-radius:9px;border:1px solid ${rk === 1 ? 'rgba(251,191,36,0.5)' : 'var(--border-subtle)'};">
+                  <div><strong>#${rk}</strong> ${esc(p.display_name)} ${p.user_id === uid ? '<span class="text-gold">(You)</span>' : ''}</div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="font-bold" style="color:#fde047;">${Number(p.score) || 0} pts</span>
+                    ${Number(p.prize_won) > 0 ? `<span class="text-green font-bold">+${p.prize_won} C</span>` : ''}
+                  </div>
+                </div>`;
+            }).join('')}
           </div>
         </div>`;
     }
 
+    const peerIds = Object.keys(lState.peers);
+
     root.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        <div class="flex-between gap-8">
-          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-            <span class="font-black" style="font-size:13px;">${esc(room.title)}</span>
-            <span class="match-id-pill">${esc(room.room_code)}</span>
-            <span class="badge-mode" title="Pawns needed Home to win">${winGoal === 2 ? '⚡ 2 Home Wins' : '👑 4 Home Wins'}</span>
-            ${room.prize_pool > 0 ? `<span class="badge-mode">🏆 ${room.prize_pool} C</span>` : ''}
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <!-- Slim Zupee Top Control Strip -->
+        <div class="flex-between gap-6">
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button type="button" class="btn-ghost" style="padding:4px 7px;font-size:10.5px;" onclick="openZupeeRulesModal()" title="Zupee Rules">?</button>
+            <button type="button" class="btn-ghost" style="padding:4px 7px;font-size:10.5px;" onclick="toggleLudoSfx()" title="Sound">${lState.sfxOn ? '🔔' : '🔕'}</button>
+            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;" onclick="cycleLudoBoardTheme()" title="Switch Theme">🎨 ${esc(thMeta.label.split(' ')[0])}</button>
           </div>
-          <div style="display:flex;gap:5px;">
-            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;" onclick="cycleLudoBoardTheme()" title="Switch Board Theme">🎨 ${esc(thMeta.label.split(' ')[0])}</button>
-            <button type="button" class="btn-ghost" style="padding:4px 9px;font-size:10.5px;position:relative;" onclick="toggleLudoChatDrawer()">
-              💬 Chat ${lState.unreadChat > 0 ? `<span style="background:#ef4444;color:#fff;border-radius:999px;padding:0 5px;font-size:9px;margin-left:3px;">${lState.unreadChat}</span>` : ''}
+          ${room.status === 'playing' ? `
+            <div id="zupMatchTimer" style="
+              padding:4px 11px;border-radius:999px;font-size:12px;font-weight:900;letter-spacing:0.4px;
+              background:${matchSecsLeft <= 30 ? 'rgba(239,68,68,0.28)' : 'rgba(251,191,36,0.16)'};
+              border:1.5px solid ${matchSecsLeft <= 30 ? '#ef4444' : 'rgba(251,191,36,0.55)'};
+              color:${matchSecsLeft <= 30 ? '#fecaca' : '#fde047'};
+            ">⏱ ${_fmtClock(matchSecsLeft)}</div>` : `<span class="match-id-pill">${esc(room.room_code)}</span>`}
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button type="button" class="btn-ghost" style="padding:4px 7px;font-size:10.5px;position:relative;" onclick="toggleLudoChatDrawer()">
+              💬 ${lState.unreadChat > 0 ? `<span style="background:#ef4444;color:#fff;border-radius:999px;padding:0 4px;font-size:8.5px;">${lState.unreadChat}</span>` : ''}
             </button>
+            <button type="button" class="btn-ghost" style="padding:4px 7px;font-size:10.5px;border-color:${lState.voiceActive ? '#10b981' : 'var(--border-subtle)'};color:${lState.voiceActive ? '#6ee7b7' : '#fff'};" onclick="${lState.voiceActive ? 'leaveLudoVoice()' : `joinLudoVoice('${escJs(room.id)}')`}" title="Voice Chat">${lState.voiceActive ? `🎙️${peerIds.length + 1}` : '🎧'}</button>
             ${tbl && tbl.status === 'playing' && me && !me.is_eliminated
-              ? `<button type="button" class="btn-ghost" style="padding:4px 9px;font-size:10.5px;color:#fca5a5;" onclick="forfeitActiveLudo('${escJs(tbl.id)}')">Forfeit</button>`
-              : `<button type="button" class="btn-ghost" style="padding:4px 9px;font-size:10.5px;" onclick="exitCompletedLudo()">Lobby</button>`}
+              ? `<button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;color:#fca5a5;" onclick="forfeitActiveLudo('${escJs(tbl.id)}')">Exit</button>`
+              : `<button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;" onclick="exitCompletedLudo()">Lobby</button>`}
           </div>
         </div>
 
         ${bracketHtml}
         ${bannerHtml}
-        ${_renderVoiceBarHtml(room.id)}
-
+        ${lState.voiceActive ? _renderVoicePeerStrip() : ''}
         ${lState.chatOpen ? _renderLudoChatBoxHtml(room.id, tbl?.id || null, false) : ''}
 
-        ${tbl ? `
-          <!-- Pro Player HUD Strip -->
-          <div style="display:grid;grid-template-columns:repeat(${Math.max(2, tPlayers.length)},1fr);gap:6px;">
-            ${tPlayers.map((p) => {
-              const cm = COLOR_META[p.color_index % 4];
-              const isTurn = tbl.status === 'playing' && curPlayer && curPlayer.id === p.id;
-              const finishedCnt = (Array.isArray(p.tokens) ? p.tokens : []).filter((v) => Number(v) === 56).length;
-              return `
-                <div style="
-                  padding:7px 6px;border-radius:12px;background:${isTurn ? cm.light : 'var(--bg-card)'};
-                  border:1.5px solid ${isTurn ? cm.hex : 'var(--border-subtle)'};
-                  box-shadow:${isTurn ? `0 0 14px ${cm.light}` : 'none'};
-                  opacity:${p.is_eliminated ? '0.42' : '1'};position:relative;overflow:hidden;
-                ">
-                  <div style="display:flex;align-items:center;gap:5px;justify-content:center;">
-                    <span style="width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,${cm.gradA},${cm.gradB});display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:900;color:#fff;flex-shrink:0;">${esc((p.display_name || 'P')[0].toUpperCase())}</span>
-                    <span style="font-size:11px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.display_name)}</span>
-                  </div>
-                  <div style="font-size:9.5px;color:var(--text-secondary);margin-top:3px;text-align:center;">
-                    ${p.is_eliminated ? 'Out' : p.rank_pos === 1 ? '🏆 #1' : `🏠 ${finishedCnt}/${winGoal} • ${Number(p.score) || 0}p${isTurn ? ` • <strong id="ludoTurnTimer" style="color:#fde047;">${msLeft}s</strong>` : ''}`}
-                  </div>
-                  ${isTurn ? `<div style="position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,0.1);"><div id="ludoTurnProgress" style="height:100%;width:${pctLeft}%;background:${cm.hex};transition:width 0.8s linear;"></div></div>` : ''}
-                </div>`;
-            }).join('')}
+        ${tbl && room.status === 'playing' ? `
+          <!-- Top Corner Pods (Red TL, Green TR) -->
+          <div class="sz-zup-pod-row">
+            ${_renderPodHtml(pByColor[0], 0, Boolean(curPlayer && pByColor[0]?.id === curPlayer.id), pctLeft, Boolean(pByColor[0] && topScore > 0 && Number(pByColor[0].score) === topScore), uid)}
+            ${_renderPodHtml(pByColor[1], 1, Boolean(curPlayer && pByColor[1]?.id === curPlayer.id), pctLeft, Boolean(pByColor[1] && topScore > 0 && Number(pByColor[1].score) === topScore), uid)}
           </div>
 
-          <!-- 3D-Styled Interactive 15x15 Ludo Board -->
+          <!-- 15x15 Zupee Ludo Board -->
           <div id="szLudoBoardSlot">
             ${_renderLudoBoardSvg(tbl, tPlayers, me, isMyTurn)}
           </div>
 
-          <!-- Pro Dice & Action Tray -->
-          <div class="card" style="padding:10px 13px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(135deg,#1e1b2e,#141422);border-color:${isMyTurn ? 'rgba(251,191,36,0.55)' : 'var(--border-subtle)'};">
+          <!-- Bottom Corner Pods (Blue BL, Yellow BR) -->
+          <div class="sz-zup-pod-row">
+            ${_renderPodHtml(pByColor[3], 3, Boolean(curPlayer && pByColor[3]?.id === curPlayer.id), pctLeft, Boolean(pByColor[3] && topScore > 0 && Number(pByColor[3].score) === topScore), uid)}
+            ${_renderPodHtml(pByColor[2], 2, Boolean(curPlayer && pByColor[2]?.id === curPlayer.id), pctLeft, Boolean(pByColor[2] && topScore > 0 && Number(pByColor[2].score) === topScore), uid)}
+          </div>
+
+          <!-- Compact Zupee Dice & Action Bar -->
+          <div class="card" style="padding:8px 12px;max-width:390px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,#1e1b4b,#141424);border-color:${isMyTurn ? 'rgba(251,191,36,0.6)' : 'var(--border-subtle)'};">
             <div style="min-width:0;flex:1;">
-              <div class="text-xs font-black" style="color:#fde68a;">${esc(tbl.last_event || 'Roll the dice!')}</div>
-              <div class="text-xs text-muted mt-6" style="font-size:10.5px;">
-                ${tbl.status !== 'playing'
-                  ? 'Table finished!'
-                  : isMyTurn
-                    ? (tbl.turn_phase === 'roll' ? '👉 Your Turn! Tap the Dice to roll.' : `🎯 Rolled ${tbl.dice_value}! Tap any glowing pawn.`)
-                    : `⏳ ${esc(curPlayer?.display_name || 'Opponent')}'s turn...`}
+              <div class="text-xs font-black" style="color:#fde68a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(tbl.last_event || 'All pawns open — roll!')}</div>
+              <div style="font-size:10.5px;color:var(--text-secondary);margin-top:2px;">
+                ${isMyTurn
+                  ? (tbl.turn_phase === 'roll' ? '👉 Your Turn! Tap Dice to roll' : `🎯 Rolled ${tbl.dice_value}! Tap a glowing pawn`)
+                  : `⏳ ${esc(curPlayer?.display_name || 'Opponent')}'s turn...`}
               </div>
             </div>
             <button type="button" onclick="rollMyLudoDice('${escJs(tbl.id)}')"
@@ -1050,15 +1137,34 @@
               ${_renderDiceFaceSvg(tbl.dice_value || 6)}
             </button>
           </div>
-        ` : ''}
-
-        ${standingsHtml}
+        ` : (tbl && room.status === 'completed' ? `
+          <div id="szLudoBoardSlot">
+            ${_renderLudoBoardSvg(tbl, tPlayers, me, false)}
+          </div>` : '')}
       </div>
     `;
   }
 
+  function _renderVoicePeerStrip() {
+    const peerIds = Object.keys(lState.peers);
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 9px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.4);">
+        <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:10.5px;font-weight:800;color:#6ee7b7;">🎙️ Live (${peerIds.length + 1})</span>
+          ${peerIds.map((pid) => {
+            const pObj = lState.peers[pid];
+            return `<button type="button" onclick="togglePeerMute('${escJs(pid)}')" class="chip" style="padding:2px 6px;font-size:9.5px;cursor:pointer;">${pObj.mutedByMe ? '🔇' : '🔊'} ${esc(pObj.name || 'P')}</button>`;
+          }).join('')}
+        </div>
+        <div style="display:flex;gap:4px;flex-shrink:0;">
+          <button type="button" class="btn-ghost" style="padding:3px 7px;font-size:10px;" onclick="toggleLudoVoiceMute()">${lState.voiceMuted ? 'Mic Off' : 'Mic On'}</button>
+          <button type="button" class="btn-ghost" style="padding:3px 7px;font-size:10px;" onclick="toggleLudoVoiceDeafen()">${lState.voiceDeafened ? '🔇' : '🔊'}</button>
+        </div>
+      </div>`;
+  }
+
   function _renderLudoBoardSvg(tbl, tPlayers, me, isMyTurn) {
-    const th = BOARD_THEMES[lState.boardTheme] || BOARD_THEMES.obsidian;
+    const th = BOARD_THEMES[lState.boardTheme] || BOARD_THEMES.zupee;
     const cells = [];
     for (let r = 0; r < 15; r++) {
       for (let c = 0; c < 15; c++) {
@@ -1077,7 +1183,6 @@
         else if (r === 8 && c === 13) { fill = '#f59e0b'; label = '★'; labelCol = '#ffffff'; }
         else if (r === 13 && c === 6) { fill = '#3b82f6'; label = '★'; labelCol = '#ffffff'; }
 
-        // Entry arrows into home stretch
         if (r === 7 && c === 0) { label = '➜'; labelCol = '#dc2626'; }
         else if (r === 0 && c === 7) { label = '⬇'; labelCol = '#059669'; }
         else if (r === 7 && c === 14) { label = '⬅'; labelCol = '#d97706'; }
@@ -1099,7 +1204,7 @@
     const coordMap = {};
     tPlayers.forEach((p) => {
       if (p.is_eliminated) return;
-      const toks = lState.visualTokens[p.id] || (Array.isArray(p.tokens) ? p.tokens : [-1, -1, -1, -1]);
+      const toks = lState.visualTokens[p.id] || (Array.isArray(p.tokens) ? p.tokens : [0, 0, 0, 0]);
       toks.forEach((pos, idx) => {
         const [rr, cc] = _getTokenRowCol(p.color_index, Number(pos), idx);
         const key = `${rr.toFixed(1)},${cc.toFixed(1)}`;
@@ -1115,15 +1220,19 @@
         const { p, pos, idx, rr, cc } = item;
         const cIdx = p.color_index % 4;
         const canMove = Boolean(isMyTurn && me && me.id === p.id && tbl.turn_phase === 'move' && _isTokenLegal(pos, tbl.dice_value));
-        const dx = count > 1 ? ((gi % 2 === 0 ? -1 : 1) * 1.8) : 0;
-        const dy = count > 2 ? (gi < 2 ? -1.8 : 1.8) : 0;
+        let dx = 0, dy = 0, sc = 1.0;
+        if (count === 2) { dx = gi === 0 ? -2.0 : 2.0; sc = 0.78; }
+        else if (count >= 3) {
+          const offsets = [[-2.1, -2.1], [2.1, -2.1], [-2.1, 2.1], [2.1, 2.1]];
+          const slot = offsets[gi % 4];
+          dx = slot[0]; dy = slot[1]; sc = 0.68;
+        }
         const cx = cc * 10 + 5 + dx;
         const cy = rr * 10 + 5 + dy;
-        const sc = count > 1 ? 0.8 : 1.0;
 
         tokenEls.push(`
           <g transform="translate(${cx},${cy}) scale(${sc})" ${canMove ? `onclick="moveMyLudoToken('${escJs(tbl.id)}',${idx})" style="cursor:pointer;"` : ''}>
-            ${canMove ? `<circle class="sz-pawn-halo" cx="0" cy="0" r="5.6" fill="rgba(253,224,71,0.22)" stroke="#fde047" stroke-width="1.4" />` : ''}
+            ${canMove ? `<circle class="sz-pawn-halo" cx="0" cy="0" r="5.6" fill="rgba(253,224,71,0.26)" stroke="#fde047" stroke-width="1.4" />` : ''}
             <ellipse cx="0" cy="2.9" rx="3.4" ry="1.4" fill="rgba(0,0,0,0.42)" />
             <path d="M 0 -4.8 C 2.7 -4.8 4.1 -2.2 3.3 0.6 C 2.8 2.2 1.8 3.2 0 3.2 C -1.8 3.2 -2.8 2.2 -3.3 0.6 C -4.1 -2.2 -2.7 -4.8 0 -4.8 Z" fill="url(#szPawnGrad${cIdx})" stroke="#ffffff" stroke-width="0.95" />
             <circle cx="-0.9" cy="-2.2" r="1.1" fill="rgba(255,255,255,0.65)" />
@@ -1133,8 +1242,13 @@
       });
     });
 
+    const popHtml = lState.scorePopText
+      ? `<div key="${lState.scorePopId}" class="sz-zup-pop">${esc(lState.scorePopText)}</div>`
+      : '';
+
     return `
       <div class="sz-ludo-board-frame" style="background:${th.frameBg};border-color:${th.frameBorder};">
+        ${popHtml}
         <svg viewBox="0 0 150 150" style="width:100%;height:auto;display:block;border-radius:12px;">
           <defs>
             ${COLOR_META.map((cm, idx) => `
@@ -1152,36 +1266,32 @@
           <!-- 4 Corner Luxury Yards -->
           <rect x="0" y="0" width="60" height="60" fill="url(#szBaseGrad0)" stroke="#1e293b" stroke-width="0.6" />
           <rect x="8" y="8" width="44" height="44" rx="8" fill="${th.yardInner}" stroke="${th.yardStroke}" stroke-width="0.8" />
-          <circle cx="20" cy="20" r="6.3" fill="#fee2e2" stroke="#ef4444" stroke-width="1" /><circle cx="40" cy="20" r="6.3" fill="#fee2e2" stroke="#ef4444" stroke-width="1" />
-          <circle cx="20" cy="40" r="6.3" fill="#fee2e2" stroke="#ef4444" stroke-width="1" /><circle cx="40" cy="40" r="6.3" fill="#fee2e2" stroke="#ef4444" stroke-width="1" />
+          <text x="30" y="32" text-anchor="middle" font-size="6.2" fill="#ef4444" font-weight="900" opacity="0.28">OPEN</text>
 
           <rect x="90" y="0" width="60" height="60" fill="url(#szBaseGrad1)" stroke="#1e293b" stroke-width="0.6" />
           <rect x="98" y="8" width="44" height="44" rx="8" fill="${th.yardInner}" stroke="${th.yardStroke}" stroke-width="0.8" />
-          <circle cx="110" cy="20" r="6.3" fill="#d1fae5" stroke="#10b981" stroke-width="1" /><circle cx="130" cy="20" r="6.3" fill="#d1fae5" stroke="#10b981" stroke-width="1" />
-          <circle cx="110" cy="40" r="6.3" fill="#d1fae5" stroke="#10b981" stroke-width="1" /><circle cx="130" cy="40" r="6.3" fill="#d1fae5" stroke="#10b981" stroke-width="1" />
+          <text x="120" y="32" text-anchor="middle" font-size="6.2" fill="#10b981" font-weight="900" opacity="0.28">OPEN</text>
 
           <rect x="90" y="90" width="60" height="60" fill="url(#szBaseGrad2)" stroke="#1e293b" stroke-width="0.6" />
           <rect x="98" y="98" width="44" height="44" rx="8" fill="${th.yardInner}" stroke="${th.yardStroke}" stroke-width="0.8" />
-          <circle cx="110" cy="110" r="6.3" fill="#fef3c7" stroke="#f59e0b" stroke-width="1" /><circle cx="130" cy="110" r="6.3" fill="#fef3c7" stroke="#f59e0b" stroke-width="1" />
-          <circle cx="110" cy="130" r="6.3" fill="#fef3c7" stroke="#f59e0b" stroke-width="1" /><circle cx="130" cy="130" r="6.3" fill="#fef3c7" stroke="#f59e0b" stroke-width="1" />
+          <text x="120" y="122" text-anchor="middle" font-size="6.2" fill="#d97706" font-weight="900" opacity="0.28">OPEN</text>
 
           <rect x="0" y="90" width="60" height="60" fill="url(#szBaseGrad3)" stroke="#1e293b" stroke-width="0.6" />
           <rect x="8" y="98" width="44" height="44" rx="8" fill="${th.yardInner}" stroke="${th.yardStroke}" stroke-width="0.8" />
-          <circle cx="20" cy="110" r="6.3" fill="#dbeafe" stroke="#3b82f6" stroke-width="1" /><circle cx="40" cy="110" r="6.3" fill="#dbeafe" stroke="#3b82f6" stroke-width="1" />
-          <circle cx="20" cy="130" r="6.3" fill="#dbeafe" stroke="#3b82f6" stroke-width="1" /><circle cx="40" cy="130" r="6.3" fill="#dbeafe" stroke="#3b82f6" stroke-width="1" />
+          <text x="30" y="122" text-anchor="middle" font-size="6.2" fill="#3b82f6" font-weight="900" opacity="0.28">OPEN</text>
 
           <!-- Track & Home Stretches -->
           ${cells.join('')}
 
-          <!-- Center Home Goal Triangles -->
+          <!-- Center Home Goal Triangles (+56 Pts) -->
           <polygon points="60,60 75,75 60,90" fill="url(#szBaseGrad0)" stroke="#1e293b" stroke-width="0.6" />
           <polygon points="60,60 90,60 75,75" fill="url(#szBaseGrad1)" stroke="#1e293b" stroke-width="0.6" />
           <polygon points="90,60 90,90 75,75" fill="url(#szBaseGrad2)" stroke="#1e293b" stroke-width="0.6" />
           <polygon points="60,90 90,90 75,75" fill="url(#szBaseGrad3)" stroke="#1e293b" stroke-width="0.6" />
-          <circle cx="75" cy="75" r="6.5" fill="${th.centerFill}" stroke="${th.centerStroke}" stroke-width="1.2" />
-          <text x="75" y="77.2" text-anchor="middle" font-size="6.2">👑</text>
+          <circle cx="75" cy="75" r="7" fill="${th.centerFill}" stroke="${th.centerStroke}" stroke-width="1.2" />
+          <text x="75" y="76.5" text-anchor="middle" font-size="4.4" fill="#fde047" font-weight="900">+56</text>
 
-          <!-- Animated 3D Tokens -->
+          <!-- Animated Open-Start Tokens -->
           ${tokenEls.join('')}
         </svg>
       </div>
@@ -1192,7 +1302,7 @@
     const uid = state.session?.user?.id;
     const msgs = (lState.messages || []).slice(-35);
     return `
-      <div class="card" style="padding:10px 11px;display:flex;flex-direction:column;gap:8px;background:#121521;border-color:rgba(167,139,250,0.35);">
+      <div class="card" style="padding:9px 10px;display:flex;flex-direction:column;gap:7px;background:#121521;border-color:rgba(167,139,250,0.35);">
         <div class="flex-between">
           <span class="text-xs font-bold text-muted">💬 ROOM CHAT</span>
           <div style="display:flex;gap:4px;">
@@ -1202,7 +1312,7 @@
             ${!alwaysOpen ? `<button type="button" onclick="toggleLudoChatDrawer()" style="padding:2px 6px;border-radius:6px;font-size:10px;background:rgba(255,255,255,0.08);color:#fff;">✕</button>` : ''}
           </div>
         </div>
-        <div id="ludoChatList" class="sz-wa-bg" style="max-height:125px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:8px;">
+        <div id="ludoChatList" class="sz-wa-bg" style="max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:8px;">
           ${msgs.length === 0
             ? `<div class="text-xs text-muted">Say hi to players in this room...</div>`
             : msgs.map((m) => `
@@ -1252,7 +1362,7 @@
     try {
       const { data, error } = await sb.rpc('move_ludo_token', { p_table_id: tableId, p_token_index: tokenIdx });
       if (error) throw error;
-      if (data?.won) await syncAllData();
+      if (data?.won || data?.time_up) await syncAllData();
       await _fetchRoomBundle(lState.activeRoom.id);
       _renderActiveRoom();
     } catch (err) {
@@ -1286,7 +1396,7 @@
   };
 
   window.forfeitActiveLudo = async function (tableId) {
-    if (!confirm('Forfeit this Ludo match? You will be eliminated from this table.')) return;
+    if (!confirm('Exit this Ludo match? Your opponents may win the match.')) return;
     try {
       const { error } = await sb.rpc('forfeit_ludo_match', { p_table_id: tableId });
       if (error) throw error;
@@ -1294,7 +1404,7 @@
       await _fetchRoomBundle(lState.activeRoom.id);
       _renderActiveRoom();
     } catch (err) {
-      showToast(err.message || 'Could not forfeit.', 'error');
+      showToast(err.message || 'Could not exit.', 'error');
     }
   };
 
@@ -1310,7 +1420,7 @@
       const room = lState.activeRoom;
       await sb.rpc('send_friend_dm_v2', {
         p_friend_user_id: friendUserId,
-        p_message: `🎲 Join my Ludo Room ${roomCode}!`,
+        p_message: `🎲 Join my Ludo Supreme Room ${roomCode}!`,
         p_invite_room_code: roomCode,
         p_tour_id: null,
       });
@@ -1362,7 +1472,7 @@
     try {
       lState.localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
     } catch {
-      return showToast('Microphone permission denied. Enable mic access to use Voice Chat.', 'error');
+      return showToast('Microphone permission denied.', 'error');
     }
 
     lState.voiceActive = true;
@@ -1370,7 +1480,7 @@
     lState.voiceDeafened = false;
 
     const myName = state.profile?.full_name || state.profile?.in_game_name || 'Player';
-    const chan = sb.channel(`sz-ludo-voice-${roomId}`, { config: { broadcast: { self: false } } });
+    const chan = sb.channel(`sz-ludo-voice-${roomId}`);
     lState.voiceChannel = chan;
 
     chan
@@ -1488,34 +1598,30 @@
     lState.voiceChannel = null;
     Object.keys(lState.peers).forEach(_closePeer);
     if (lState.localStream) {
-      lState.localStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+      lState.localStream.getTracks().forEach((tr) => tr.stop());
       lState.localStream = null;
     }
     lState.voiceActive = false;
-    lState.voiceMuted = false;
-    lState.voiceDeafened = false;
-    if (!silent) {
-      showToast('Left Voice Chat.', 'info');
-      _renderActiveRoom();
-    }
+    if (!silent) _renderActiveRoom();
   }
 
-  window.leaveLudoVoice = function () { _leaveVoiceChat(false); };
+  window.leaveLudoVoice = function () { _leaveVoiceChat(false); showToast('Left Voice Chat.', 'info'); };
   window.toggleLudoVoiceMute = function () {
+    if (!lState.localStream) return;
     lState.voiceMuted = !lState.voiceMuted;
-    if (lState.localStream) lState.localStream.getAudioTracks().forEach((t) => { t.enabled = !lState.voiceMuted; });
+    lState.localStream.getAudioTracks().forEach((tr) => { tr.enabled = !lState.voiceMuted; });
     _renderActiveRoom();
   };
   window.toggleLudoVoiceDeafen = function () {
     lState.voiceDeafened = !lState.voiceDeafened;
-    Object.values(lState.peers).forEach((p) => { if (p.audioEl) p.audioEl.muted = lState.voiceDeafened || p.mutedByMe; });
+    Object.values(lState.peers).forEach((p) => { p.audioEl.muted = lState.voiceDeafened || p.mutedByMe; });
     _renderActiveRoom();
   };
   window.togglePeerMute = function (peerId) {
     const p = lState.peers[peerId];
     if (!p) return;
     p.mutedByMe = !p.mutedByMe;
-    if (p.audioEl) p.audioEl.muted = lState.voiceDeafened || p.mutedByMe;
+    p.audioEl.muted = lState.voiceDeafened || p.mutedByMe;
     _renderActiveRoom();
   };
 })();

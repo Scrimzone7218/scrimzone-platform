@@ -744,22 +744,22 @@
             </div>
           </div>
         </div>
-        <button type="button" class="btn-primary" style="padding:12px;" onclick="launchLobbyInviteToFriend('${escJs(fr.user_id)}', 'free', 0, 2)">⚡ Quick Ludo Lobby (2 Pawns • Free)</button>
-        <button type="button" class="btn-purple" style="padding:12px;" onclick="launchLobbyInviteToFriend('${escJs(fr.user_id)}', 'free', 0, 4)">🎲 Friends Ludo Lobby (Up to 12P • Free)</button>
-        <button type="button" class="btn-ghost" style="padding:12px;border-color:rgba(251,191,36,0.45);color:#fde047;" onclick="launchLobbyInviteToFriend('${escJs(fr.user_id)}', 'paid', 10, 4)">💎 Paid Ludo Lobby (10 C Entry)</button>
+        <button type="button" class="btn-primary" style="padding:12px;" onclick="launchLobbyInviteToFriend('${escJs(fr.user_id)}', 'free', 0, 180)">⚡ 3m Blitz Zupee Ludo (Free)</button>
+        <button type="button" class="btn-purple" style="padding:12px;" onclick="launchLobbyInviteToFriend('${escJs(fr.user_id)}', 'free', 0, 300)">⏱️ 5m Friends Ludo Supreme (Free)</button>
+        <button type="button" class="btn-ghost" style="padding:12px;border-color:rgba(251,191,36,0.45);color:#fde047;" onclick="launchLobbyInviteToFriend('${escJs(fr.user_id)}', 'paid', 10, 300)">💎 5m Paid Ludo Supreme (10 C)</button>
         <button type="button" class="btn-ghost" style="padding:12px;" onclick="openShareMatchPicker('dm','${escJs(fr.user_id)}')">🎮 Share BGMI / Free Fire Match</button>
       </div>
     `;
   }
 
-  window.launchLobbyInviteToFriend = async function (friendUserId, matchType, fee, winTokens) {
+  window.launchLobbyInviteToFriend = async function (friendUserId, matchType, fee, durationSec) {
     try {
-      const { data, error } = await sb.rpc('create_friend_ludo_room_v2', {
+      const { data, error } = await sb.rpc('create_friend_zupee_room', {
         p_max_players: 12,
         p_match_type: matchType,
         p_entry_fee: fee,
-        p_title: matchType === 'paid' ? `Squad Ludo (${fee} C)` : 'Squad Friends Ludo',
-        p_win_tokens: winTokens,
+        p_title: matchType === 'paid' ? `Friends Supreme (${fee} C)` : 'Friends Ludo Supreme',
+        p_duration_sec: durationSec || 300,
       });
       if (error) throw error;
       await sb.rpc('send_friend_dm_v2', {
@@ -991,12 +991,12 @@
     const grp = fState.groups.find((g) => g.id === groupId);
     if (!grp) return;
     try {
-      const { data, error } = await sb.rpc('create_friend_ludo_room_v2', {
+      const { data, error } = await sb.rpc('create_friend_zupee_room', {
         p_max_players: 12,
         p_match_type: 'free',
         p_entry_fee: 0,
-        p_title: `${grp.name} Ludo`,
-        p_win_tokens: 4,
+        p_title: `${grp.name} Supreme`,
+        p_duration_sec: 300,
       });
       if (error) throw error;
       await sb.rpc('send_group_message', {
