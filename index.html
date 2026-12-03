@@ -1190,124 +1190,220 @@
       border-top-left-radius: 3px;
     }
 
-    /* ===== ZUPEE LUDO SUPREME ARENA STYLES ===== */
-    .sz-ludo-board-frame {
+    /* ===== PLAY STORE ZUPEE LUDO EXACT UI STYLES ===== */
+    body.sz-ludo-open #overlayScreen .overlay-header {
+      display: none !important;
+    }
+    body.sz-ludo-open #overlayBody {
+      padding: 0 !important;
+      overflow-y: auto !important;
+      background: #04135e;
+    }
+    .sz-ludo-home-card {
+      position: relative;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background-color: #031978;
+      background-image: url('/assets/ludo-home-card.jpg');
+      background-size: cover;
+      background-position: 14% center;
+      border: 1.5px solid rgba(59, 130, 246, 0.55);
+      min-height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 12px 12px 12px 46%;
+      box-shadow: 0 8px 22px rgba(2, 20, 100, 0.55);
+      transition: transform 0.16s ease;
+      text-align: center;
+    }
+    .sz-ludo-home-card:active { transform: scale(0.96); }
+    .sz-ludo-home-right {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
       width: 100%;
-      max-width: min(352px, 44vh);
-      margin: 0 auto;
-      padding: 5px;
-      border-radius: 16px;
-      background: linear-gradient(145deg, #3b2d54, #141221);
-      border: 2px solid rgba(251, 191, 36, 0.55);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      z-index: 2;
+    }
+    .sz-ludo-home-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.2px;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .sz-ludo-home-play {
+      background: #f7e200;
+      color: #4a1259;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 6px 14px;
+      border-radius: 999px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+      white-space: nowrap;
+    }
+    /* Play Store Lobby */
+    .sz-ps-lobby-wrap {
+      min-height: 100%;
+      background: linear-gradient(180deg, #04135e 0%, #0b2da6 240px, #f0f2f7 240px);
+      display: flex;
+      flex-direction: column;
+    }
+    .sz-ps-lobby-hero {
+      padding: 12px 14px 0;
+      background: radial-gradient(circle at 50% 10%, rgba(56, 189, 248, 0.24), transparent 60%), linear-gradient(180deg, #04135e 0%, #0b2ea8 100%);
       position: relative;
       overflow: hidden;
     }
-    .sz-zup-pod-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 7px;
-      max-width: 390px;
-      width: 100%;
-      margin: 0 auto;
-    }
-    .sz-zup-pod {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 5px 8px;
-      border-radius: 12px;
-      background: rgba(24, 24, 38, 0.92);
-      border: 1.5px solid rgba(255, 255, 255, 0.08);
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-      min-width: 0;
-    }
-    .sz-zup-pod.is-empty {
-      opacity: 0.22;
-      justify-content: center;
-      font-size: 10px;
-      color: var(--text-muted);
-    }
-    .sz-zup-ring {
-      width: 34px;
-      height: 34px;
-      border-radius: 999px;
-      padding: 2.5px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      background: conic-gradient(var(--ring-col, #fbbf24) calc(var(--ring-pct, 100) * 1%), rgba(255, 255, 255, 0.12) 0);
-    }
-    .sz-zup-ring-inner {
-      width: 100%;
-      height: 100%;
-      border-radius: 999px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-      font-weight: 900;
-      color: #fff;
-      background: #141422;
-    }
-    .sz-zup-skips {
-      display: flex;
-      gap: 3px;
-      align-items: center;
-    }
-    .sz-zup-skip-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: #22c55e;
-    }
-    .sz-zup-skip-dot.used {
-      background: #ef4444;
-      opacity: 0.75;
-    }
-    .sz-zup-pop {
-      position: absolute;
-      left: 50%;
-      top: 46%;
-      transform: translate(-50%, -50%);
-      background: linear-gradient(135deg, #fbbf24, #f97316);
+    .sz-ps-lobby-sheet {
+      flex: 1;
+      background: #f0f2f7;
+      border-radius: 22px 22px 0 0;
+      margin-top: -14px;
+      position: relative;
+      z-index: 3;
+      padding: 18px 14px 36px;
       color: #111827;
-      font-size: 13px;
-      font-weight: 900;
-      padding: 4px 12px;
-      border-radius: 999px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
-      pointer-events: none;
-      z-index: 12;
-      animation: szScorePop 1.15s ease-out forwards;
     }
-    @keyframes szScorePop {
-      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.8); }
-      20% { opacity: 1; transform: translate(-50%, -55%) scale(1.1); }
-      100% { opacity: 0; transform: translate(-50%, -140%) scale(0.95); }
+    .sz-ps-tcard {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+      margin-bottom: 12px;
     }
-    .sz-ludo-dice-box {
-      width: 52px;
-      height: 52px;
+    /* Spotlight Royal Blue BG (VS & Winner) */
+    .sz-ps-royal-bg {
+      min-height: 100%;
+      background-color: #092678;
+      background-image:
+        radial-gradient(ellipse 65% 52% at 50% 0%, rgba(125, 211, 252, 0.34), transparent 72%),
+        repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.03) 0 18px, transparent 18px 36px),
+        linear-gradient(180deg, #092b8c 0%, #061b5e 100%);
+      color: #ffffff;
+    }
+    /* Sky Blue Game Board BG */
+    .sz-ps-sky-bg {
+      min-height: 100%;
+      background-color: #36a1f7;
+      background-image:
+        radial-gradient(ellipse 80% 42% at 50% 0%, rgba(255, 255, 255, 0.45), transparent 65%),
+        linear-gradient(180deg, #6dc4ff 0%, #319cf7 45%, #238ded 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px 8px 16px;
+      position: relative;
+      overflow: hidden;
+    }
+    .sz-ps-board-card {
+      width: min(95vw, 404px);
+      margin: 0 auto;
+      background: #ffffff;
       border-radius: 13px;
-      background: linear-gradient(145deg, #ffffff, #e2e8f0);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 -3px 0 #cbd5e1, inset 0 2px 0 #ffffff;
+      padding: 4px;
+      box-shadow: 0 10px 28px rgba(7, 46, 118, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.65);
+      position: relative;
+    }
+    .sz-ps-dice-box {
+      width: 54px;
+      height: 54px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 2px solid rgba(59, 130, 246, 0.45);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2), inset 0 -3px 0 #e2e8f0;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       position: relative;
-      transition: transform 0.16s ease, box-shadow 0.2s ease;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     }
-    .sz-ludo-dice-box.my-roll {
-      box-shadow: 0 0 0 3px #fbbf24, 0 0 20px rgba(251, 191, 36, 0.6), inset 0 -3px 0 #cbd5e1;
-      animation: szDiceReady 1.2s infinite ease-in-out;
+    .sz-ps-dice-box.my-roll {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 3px #22c55e, 0 0 18px rgba(34, 197, 94, 0.72), inset 0 -3px 0 #e2e8f0;
+      animation: szDiceReady 1.05s infinite ease-in-out;
     }
-    .sz-ludo-dice-box.rolling {
-      animation: szDiceTumble 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+    .sz-ps-dice-box.rolling {
+      animation: szDiceTumble 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
     }
-    .sz-ludo-dice-box:disabled { opacity: 0.55; cursor: default; animation: none; }
+    .sz-ps-dice-box:disabled { opacity: 0.78; cursor: default; animation: none; }
+    .sz-ps-avatar-ring {
+      width: 52px;
+      height: 52px;
+      border-radius: 999px;
+      padding: 3px;
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+      position: relative;
+      flex-shrink: 0;
+    }
+    .sz-ps-avatar-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #1e3a8a, #0f172a);
+      border: 2px solid #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 900;
+      color: #ffffff;
+      overflow: hidden;
+    }
+    .sz-ps-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.56);
+      z-index: 90;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      animation: szFadeIn 0.18s ease-out;
+    }
+    .sz-ps-drawer-card {
+      width: 100%;
+      max-width: 480px;
+      background: #ffffff;
+      border-radius: 22px 22px 0 0;
+      padding: 20px 18px 28px;
+      color: #0f172a;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.3);
+      position: relative;
+      animation: szSlideUp 0.22s ease-out;
+    }
+    .sz-ps-switch {
+      display: inline-flex;
+      background: #cbd5e1;
+      border-radius: 999px;
+      padding: 3px;
+      width: 106px;
+      cursor: pointer;
+    }
+    .sz-ps-switch span {
+      flex: 1;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 0;
+      border-radius: 999px;
+      color: #334155;
+      transition: all 0.16s ease;
+    }
+    .sz-ps-switch span.active {
+      background: #0f172a;
+      color: #ffffff;
+    }
+    @keyframes szFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes szSlideUp { from { transform: translateY(36px); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes szHourglassTurn {
+      0%, 40% { transform: rotate(0deg); }
+      55%, 90% { transform: rotate(180deg); }
+      100% { transform: rotate(360deg); }
+    }
     @keyframes szDiceReady {
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.06); }
@@ -1320,17 +1416,13 @@
       100% { transform: rotate(0deg) scale(1); }
     }
     @keyframes szPawnPulse {
-      0%, 100% { transform: scale(1); opacity: 0.95; }
-      50% { transform: scale(1.18); opacity: 0.45; }
+      0%, 100% { transform: scale(1); opacity: 0.96; }
+      50% { transform: scale(1.18); opacity: 0.5; }
     }
     .sz-pawn-halo {
       transform-box: fill-box;
       transform-origin: center;
-      animation: szPawnPulse 0.9s infinite ease-in-out;
-    }
-    @keyframes szConfettiFall {
-      0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
-      100% { transform: translateY(140px) rotate(360deg); opacity: 0; }
+      animation: szPawnPulse 0.85s infinite ease-in-out;
     }
   </style>
 </head>
@@ -2766,8 +2858,17 @@
             : `<div class="games-grid">
                 ${state.gameCards.map((g) => {
                   const isLudo = String(g.game_type || '').toUpperCase() === 'LUDO';
-                  const liveCount = isLudo ? (state.ludoLiveCount || 0) : getTournamentsForGameCard(g).length;
-                  const liveLabel = isLudo ? (liveCount > 0 ? `${liveCount} Live` : 'Auto Live') : `${liveCount} Live`;
+                  if (isLudo) {
+                    return `
+                      <button class="sz-ludo-home-card" onclick="openGameMatches('${g.id}')" aria-label="Ludo Play Now">
+                        <div class="sz-ludo-home-right">
+                          <div class="sz-ludo-home-title">Ludo</div>
+                          <span class="sz-ludo-home-play">Play Now</span>
+                        </div>
+                      </button>`;
+                  }
+                  const liveCount = getTournamentsForGameCard(g).length;
+                  const liveLabel = `${liveCount} Live`;
                   const iconSvg = SVG[g.icon_key] || SVG.crosshair;
                   const bgStyle = g.image_url
                     ? `background-image:linear-gradient(180deg, rgba(12,12,20,0.4), rgba(12,12,20,0.85)), url('${esc(g.image_url)}');`
@@ -2778,7 +2879,7 @@
                         <div class="game-art-pattern"></div>
                         <div class="game-badge-row">
                           <span class="game-tag">${esc(g.tag)}</span>
-                          <span class="game-live-count ${!isLudo && liveCount === 0 ? 'zero' : ''}">${liveLabel}</span>
+                          <span class="game-live-count ${liveCount === 0 ? 'zero' : ''}">${liveLabel}</span>
                         </div>
                         <div class="game-svg-wrap" style="color:${esc(g.accent_color || '#fbbf24')};">${iconSvg}</div>
                       </div>
@@ -6464,6 +6565,6 @@
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
   <script src="/friends-arena.js?v=7"></script>
-  <script src="/ludo-arena.js?v=6"></script>
+  <script src="/ludo-arena.js?v=7"></script>
 </body>
 </html>
