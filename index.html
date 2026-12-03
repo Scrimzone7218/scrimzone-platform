@@ -1201,18 +1201,20 @@
     }
     .sz-ludo-home-card {
       position: relative;
+      grid-column: span 2;
+      order: 3;
       border-radius: var(--radius-md);
       overflow: hidden;
       background-color: #031978;
       background-image: url('/assets/ludo-home-card.jpg');
       background-size: cover;
-      background-position: 14% center;
+      background-position: left center;
       border: 1.5px solid rgba(59, 130, 246, 0.55);
       min-height: 120px;
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      padding: 12px 12px 12px 46%;
+      padding: 14px 20px 14px 48%;
       box-shadow: 0 8px 22px rgba(2, 20, 100, 0.55);
       transition: transform 0.16s ease;
       text-align: center;
@@ -1222,25 +1224,25 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
       width: 100%;
       z-index: 2;
     }
     .sz-ludo-home-title {
-      font-size: 16px;
+      font-size: 20px;
       font-weight: 900;
       color: #ffffff;
-      letter-spacing: 0.2px;
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      letter-spacing: 0.3px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.48);
     }
     .sz-ludo-home-play {
       background: #f7e200;
       color: #4a1259;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 900;
-      padding: 6px 14px;
+      padding: 8px 28px;
       border-radius: 999px;
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
       white-space: nowrap;
     }
     /* Play Store Lobby */
@@ -1284,8 +1286,9 @@
         linear-gradient(180deg, #092b8c 0%, #061b5e 100%);
       color: #ffffff;
     }
-    /* Sky Blue Game Board BG */
+    /* Sky Blue Game Board BG (single-screen fit) */
     .sz-ps-sky-bg {
+      height: 100%;
       min-height: 100%;
       background-color: #36a1f7;
       background-image:
@@ -1294,23 +1297,56 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 10px 8px 16px;
+      padding: 6px 8px 10px;
       position: relative;
       overflow: hidden;
     }
     .sz-ps-board-card {
-      width: min(95vw, 404px);
+      width: min(94vw, 50vh, 388px);
       margin: 0 auto;
       background: #ffffff;
       border-radius: 13px;
       padding: 4px;
       box-shadow: 0 10px 28px rgba(7, 46, 118, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.65);
       position: relative;
+      flex-shrink: 0;
+    }
+    .sz-ps-dice-bubble {
+      position: relative;
+      padding: 4px;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.6);
+      background: rgba(255, 255, 255, 0.24);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .sz-ps-dice-bubble.is-active-turn {
+      border-color: #4ade80;
+      box-shadow: 0 0 14px rgba(74, 222, 128, 0.5);
+    }
+    .sz-ps-dice-bubble.tail-left::after {
+      content: '';
+      position: absolute;
+      left: -8px;
+      top: 50%;
+      transform: translateY(-50%);
+      border-width: 6px 8px 6px 0;
+      border-style: solid;
+      border-color: transparent rgba(255, 255, 255, 0.72) transparent transparent;
+    }
+    .sz-ps-dice-bubble.tail-right::after {
+      content: '';
+      position: absolute;
+      right: -8px;
+      top: 50%;
+      transform: translateY(-50%);
+      border-width: 6px 0 6px 8px;
+      border-style: solid;
+      border-color: transparent transparent transparent rgba(255, 255, 255, 0.72);
     }
     .sz-ps-dice-box {
-      width: 54px;
-      height: 54px;
-      border-radius: 12px;
+      width: 48px;
+      height: 48px;
+      border-radius: 11px;
       background: #ffffff;
       border: 2px solid rgba(59, 130, 246, 0.45);
       box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2), inset 0 -3px 0 #e2e8f0;
@@ -1323,7 +1359,7 @@
     }
     .sz-ps-dice-box.my-roll {
       border-color: #22c55e;
-      box-shadow: 0 0 0 3px #22c55e, 0 0 18px rgba(34, 197, 94, 0.72), inset 0 -3px 0 #e2e8f0;
+      box-shadow: 0 0 0 3px #22c55e, 0 0 16px rgba(34, 197, 94, 0.75), inset 0 -3px 0 #e2e8f0;
       animation: szDiceReady 1.05s infinite ease-in-out;
     }
     .sz-ps-dice-box.rolling {
@@ -1331,8 +1367,8 @@
     }
     .sz-ps-dice-box:disabled { opacity: 0.78; cursor: default; animation: none; }
     .sz-ps-avatar-ring {
-      width: 52px;
-      height: 52px;
+      width: 48px;
+      height: 48px;
       border-radius: 999px;
       padding: 3px;
       background: linear-gradient(135deg, #fbbf24, #d97706);
@@ -1419,7 +1455,13 @@
       0%, 100% { transform: scale(1); opacity: 0.96; }
       50% { transform: scale(1.18); opacity: 0.5; }
     }
+    @keyframes szCutSpark {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-15deg); }
+      25% { opacity: 1; transform: translate(-50%, -65%) scale(1.18) rotate(6deg); }
+      100% { opacity: 0; transform: translate(-50%, -120%) scale(0.95) rotate(0deg); }
+    }
     .sz-pawn-halo {
+      pointer-events: none;
       transform-box: fill-box;
       transform-origin: center;
       animation: szPawnPulse 0.85s infinite ease-in-out;
@@ -6565,6 +6607,6 @@
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
   <script src="/friends-arena.js?v=7"></script>
-  <script src="/ludo-arena.js?v=9"></script>
+  <script src="/ludo-arena.js?v=10"></script>
 </body>
 </html>

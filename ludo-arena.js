@@ -97,12 +97,21 @@
     try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
   }
   const _sfx = {
-    roll() { [250, 340, 290, 420].forEach((f, i) => _tone(f, 0.04, 'triangle', 0.065, i * 0.038)); _vib(18); },
-    step() { _tone(580, 0.035, 'sine', 0.055); _vib(10); },
-    capture() { _tone(340, 0.12, 'sawtooth', 0.08); _tone(165, 0.18, 'sawtooth', 0.08, 0.08); _vib([30, 25, 45]); },
-    home() { [523, 659, 784].forEach((f, i) => _tone(f, 0.13, 'triangle', 0.08, i * 0.065)); _vib(35); },
-    win() { [523, 659, 784, 1046].forEach((f, i) => _tone(f, 0.24, 'triangle', 0.1, i * 0.095)); _vib([40, 30, 60]); },
-    miss() { _tone(220, 0.14, 'sine', 0.08); _tone(170, 0.2, 'sine', 0.08, 0.11); _vib([35, 35]); },
+    roll() {
+      [220, 310, 260, 380, 440].forEach((f, i) => _tone(f, 0.036, 'triangle', 0.06, i * 0.032));
+      _vib(18);
+    },
+    step() { _tone(620, 0.032, 'sine', 0.055); _tone(930, 0.025, 'triangle', 0.025, 0.01); _vib(10); },
+    six() { [523, 659, 784].forEach((f, i) => _tone(f, 0.09, 'triangle', 0.065, i * 0.045)); _vib(25); },
+    capture() {
+      _tone(420, 0.09, 'sawtooth', 0.09);
+      _tone(240, 0.14, 'sawtooth', 0.09, 0.06);
+      _tone(140, 0.2, 'triangle', 0.1, 0.14);
+      _vib([35, 25, 55]);
+    },
+    home() { [523, 659, 784, 1046].forEach((f, i) => _tone(f, 0.14, 'triangle', 0.085, i * 0.06)); _vib(40); },
+    win() { [523, 659, 784, 1046, 1318].forEach((f, i) => _tone(f, 0.25, 'triangle', 0.1, i * 0.09)); _vib([45, 30, 70]); },
+    miss() { _tone(240, 0.13, 'sine', 0.08); _tone(165, 0.22, 'sine', 0.085, 0.1); _vib([35, 35]); },
   };
   function _syncMusicLoop() {
     if (_musicTimer) { clearInterval(_musicTimer); _musicTimer = null; }
@@ -146,6 +155,8 @@
     // Miss popup state
     missPopup: null, // { seat, count, name, expiresAt }
     missBanner: null, // { text, expiresAt }
+    cutSpark: null, // { text, expiresAt }
+    waitingUntil: 0,
     lastSeenEvent: '',
     lastSeenTurnKey: '',
     lastPosByPlayer: {},
@@ -410,7 +421,7 @@
         return `
           <g style="cursor:${canClick ? 'pointer' : 'default'};" ${canClick ? `onclick="moveMyLudoToken(${tIdx})"` : ''}>
             ${_render3DPawnSvg(cx, cy, cIdx, scale, canClick)}
-            ${canClick ? `<circle cx="${cx}" cy="${cy}" r="0.56" fill="transparent"/>` : ''}
+            ${canClick ? `<circle cx="${cx}" cy="${cy}" r="${group.length > 1 ? 0.28 : 0.56}" fill="transparent"/>` : ''}
           </g>
         `;
       }).join('');
@@ -468,21 +479,67 @@
       </svg>
     </span>`;
 
-    // 3D perspective board SVG peeking up below blue hero
+    // 3D tilted LUDO SVG emblem (Play Store style)
+    const ludoWordmarkSvg = `
+      <svg viewBox="0 0 112 34" width="96" height="29" style="display:block;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.45));">
+        <defs>
+          <linearGradient id="psLudoTxt" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#7dd3fc"/>
+            <stop offset="55%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#0284c7"/>
+          </linearGradient>
+        </defs>
+        <text x="56" y="27" text-anchor="middle" font-size="27" font-weight="900" font-style="italic" letter-spacing="1.5"
+          fill="#0f172a" stroke="#1e3a8a" stroke-width="4" stroke-linejoin="round" transform="translate(0,2)">LUDO</text>
+        <text x="56" y="27" text-anchor="middle" font-size="27" font-weight="900" font-style="italic" letter-spacing="1.5"
+          fill="url(#psLudoTxt)" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round">LUDO</text>
+      </svg>`;
+
+    // Rich 3D perspective board peeking up below blue hero
     const perspectiveBoardSvg = `
-      <div style="width:94%;max-width:340px;margin:6px auto 0;height:66px;overflow:hidden;display:flex;justify-content:center;">
-        <svg viewBox="0 0 300 90" width="320" height="84" style="display:block;">
-          <polygon points="45,8 255,8 295,88 5,88" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
-          <polygon points="50,12 128,12 115,44 26,44" fill="#1474db"/>
-          <polygon points="172,12 250,12 274,44 185,44" fill="#e53935"/>
-          <polygon points="22,49 112,49 98,84 10,84" fill="#f8b90e"/>
-          <polygon points="188,49 278,49 290,84 202,84" fill="#109c44"/>
-          <ellipse cx="68" cy="66" rx="26" ry="12" fill="#ffffff"/>
-          <ellipse cx="234" cy="66" rx="26" ry="12" fill="#ffffff"/>
-          <polygon points="118,46 182,46 150,24" fill="#e53935" opacity="0.9"/>
-          <polygon points="118,46 182,46 150,72" fill="#f8b90e" opacity="0.9"/>
+      <div style="width:94%;max-width:348px;margin:4px auto 0;height:68px;overflow:hidden;display:flex;justify-content:center;">
+        <svg viewBox="0 0 320 96" width="340" height="90" style="display:block;">
+          <polygon points="44,6 276,6 316,94 4,94" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+          <!-- Track grids -->
+          <polygon points="128,6 192,6 202,94 118,94" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+          <polygon points="24,38 296,38 306,58 14,58" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+          <!-- 4 Yards -->
+          <polygon points="48,10 128,10 116,42 28,42" fill="#1474db"/>
+          <polygon points="192,10 272,10 292,42 204,42" fill="#e53935"/>
+          <polygon points="22,52 114,52 100,90 8,90" fill="#f8b90e"/>
+          <polygon points="206,52 298,52 312,90 220,90" fill="#109c44"/>
+          <!-- Home stretch highlights -->
+          <polygon points="150,14 170,14 174,40 146,40" fill="#e53935" opacity="0.85"/>
+          <polygon points="145,54 175,54 180,90 140,90" fill="#f8b90e" opacity="0.88"/>
+          <polygon points="56,43 128,43 124,52 50,52" fill="#1474db" opacity="0.85"/>
+          <polygon points="192,43 264,43 270,52 196,52" fill="#109c44" opacity="0.85"/>
+          <!-- White score circles -->
+          <ellipse cx="66" cy="70" rx="28" ry="13" fill="#ffffff" stroke="rgba(0,0,0,0.12)" stroke-width="1"/>
+          <ellipse cx="254" cy="70" rx="28" ry="13" fill="#ffffff" stroke="rgba(0,0,0,0.12)" stroke-width="1"/>
+          <!-- Center home -->
+          <polygon points="126,41 194,41 160,26" fill="#e53935"/>
+          <polygon points="126,41 194,41 198,54 122,54" fill="#ffffff" opacity="0.25"/>
+          <polygon points="122,54 198,54 160,72" fill="#f8b90e"/>
         </svg>
       </div>`;
+
+    const superQuickBadge = `<span style="display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:900;font-style:italic;color:#0f172a;letter-spacing:0.2px;">
+      <span>SUPER<br style="line-height:0.8">QUICK</span>
+      <svg viewBox="0 0 28 24" width="24" height="20">
+        <path d="M2 8 H10 M1 12 H9 M3 16 H10" stroke="#f97316" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="18" cy="12" r="8" fill="#fff7ed" stroke="#f97316" stroke-width="2"/>
+        <path d="M18 8 V12 L21 14" fill="none" stroke="#ea580c" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </span>`;
+
+    const quickBadge = `<span style="display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:900;font-style:italic;color:#0f172a;letter-spacing:0.2px;">
+      <span>QUICK</span>
+      <svg viewBox="0 0 28 24" width="24" height="20">
+        <path d="M2 8 H10 M1 12 H9 M3 16 H10" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="18" cy="12" r="8" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
+        <path d="M18 8 V12 L21 14" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </span>`;
 
     ob.innerHTML = `
       <div class="sz-ps-lobby-wrap" id="psLobbyScroll">
@@ -492,8 +549,8 @@
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
               <span>Ludo</span>
             </button>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size:21px;font-weight:900;letter-spacing:0.6px;color:#38bdf8;text-shadow:0 2px 0 #1d4ed8,0 4px 10px rgba(0,0,0,0.45);font-style:italic;">LUDO</span>
+            <div style="display:flex;align-items:center;gap:5px;">
+              ${ludoWordmarkSvg}
               ${miniBoard}
             </div>
             <div style="background:#ffffff;color:#1e3a8a;border-radius:999px;padding:5px 13px;font-size:12px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,0.22);">
@@ -518,13 +575,11 @@
 
           <!-- CARD 1: SUPER QUICK (Power-up Game) -->
           <div class="sz-ps-tcard">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 14px 4px;border-bottom:1px solid #f1f5f9;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;border-bottom:1px solid #f1f5f9;">
               <span style="font-size:11px;font-weight:800;color:#475569;display:inline-flex;align-items:center;gap:4px;">
                 👥 ${lState.slotBaseA}+
               </span>
-              <span style="font-size:10px;font-weight:900;font-style:italic;color:#0f172a;display:inline-flex;align-items:center;gap:4px;letter-spacing:0.2px;">
-                SUPER QUICK <span style="font-size:13px;">⏱️</span>
-              </span>
+              ${superQuickBadge}
             </div>
             <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <div>
@@ -545,13 +600,11 @@
 
           <!-- CARD 2: QUICK -->
           <div class="sz-ps-tcard">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 14px 4px;border-bottom:1px solid #f1f5f9;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;border-bottom:1px solid #f1f5f9;">
               <span style="font-size:11px;font-weight:800;color:#475569;display:inline-flex;align-items:center;gap:4px;">
                 👥 ${lState.slotBaseB}+
               </span>
-              <span style="font-size:10px;font-weight:900;font-style:italic;color:#0f172a;display:inline-flex;align-items:center;gap:4px;letter-spacing:0.2px;">
-                QUICK <span style="font-size:13px;">⏱️</span>
-              </span>
+              ${quickBadge}
             </div>
             <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <div>
@@ -725,32 +778,40 @@
       ? `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:26;background:linear-gradient(90deg,transparent,rgba(37,99,235,0.94),transparent);color:#ffffff;padding:8px 26px;font-size:14px;font-weight:900;white-space:nowrap;text-shadow:0 2px 6px rgba(0,0,0,0.45);pointer-events:none;">❤️ ${esc(lState.missBanner.text)}</div>`
       : '';
 
+    const waitingHtml = lState.waitingUntil > Date.now()
+      ? `<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:24;background:#ffffff;border:2px solid #2563eb;border-radius:10px;padding:12px 26px;font-size:14px;font-weight:900;color:#1e3a8a;box-shadow:0 12px 28px rgba(0,0,0,0.32);white-space:nowrap;">Waiting for Players</div>`
+      : '';
+
+    const cutSparkHtml = lState.cutSpark && lState.cutSpark.expiresAt > Date.now()
+      ? `<div style="position:absolute;top:48%;left:50%;z-index:27;background:linear-gradient(135deg,#fbbf24,#ef4444);color:#ffffff;border:2px solid #ffffff;border-radius:999px;padding:7px 20px;font-size:15px;font-weight:900;white-space:nowrap;box-shadow:0 8px 22px rgba(239,68,68,0.55);pointer-events:none;animation:szCutSpark 1.1s ease-out forwards;">💥 ${esc(lState.cutSpark.text)}</div>`
+      : '';
+
     ob.innerHTML = `
       <div class="sz-ps-sky-bg">
         <!-- TOP BAR -->
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 6px 6px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button onclick="openSettingsDrawer()" aria-label="Settings" style="width:34px;height:34px;border-radius:999px;background:#0b4ea2;border:2px solid rgba(255,255,255,0.45);color:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,0.2);">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:2px 4px;">
+          <div style="display:flex;align-items:center;gap:7px;">
+            <button onclick="openSettingsDrawer()" aria-label="Settings" style="width:32px;height:32px;border-radius:999px;background:#0b4ea2;border:2px solid rgba(255,255,255,0.45);color:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,0.2);">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
             </button>
-            <div style="width:34px;height:34px;border-radius:999px;background:#ffffff;border:2px solid #93c5fd;display:flex;align-items:center;justify-content:center;color:#16a34a;box-shadow:0 3px 8px rgba(0,0,0,0.12);" title="Connected">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>
+            <div style="width:32px;height:32px;border-radius:999px;background:#ffffff;border:2px solid #93c5fd;display:flex;align-items:center;justify-content:center;color:#16a34a;box-shadow:0 3px 8px rgba(0,0,0,0.12);" title="Connected">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>
             </div>
           </div>
 
-          <div id="psMatchTimer" style="background:#ffffff;border:2px solid #93c5fd;border-radius:999px;padding:4px 16px;font-family:ui-monospace,monospace;font-size:16px;font-weight:900;color:#0f3a96;display:inline-flex;align-items:center;gap:6px;box-shadow:0 3px 10px rgba(0,0,0,0.12);">
-            <span style="font-size:15px;">⏱</span><span>${mm}:${ss}</span>
+          <div id="psMatchTimer" style="background:#ffffff;border:2px solid #93c5fd;border-radius:999px;padding:3px 14px;font-family:ui-monospace,monospace;font-size:15px;font-weight:900;color:#0f3a96;display:inline-flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(0,0,0,0.12);">
+            <span style="font-size:14px;">⏱</span><span>${mm}:${ss}</span>
           </div>
 
-          <div style="width:76px;"></div>
+          <div style="width:72px;"></div>
         </div>
 
         <!-- TOP-RIGHT OPPONENT DOCK -->
-        <div style="width:min(95vw,404px);margin:2px auto 0;display:flex;flex-direction:column;align-items:flex-end;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div style="position:relative;padding:4px;border-radius:14px;border:2px solid ${oppDiceActive ? '#ffffff' : 'rgba(255,255,255,0.45)'};background:rgba(255,255,255,0.18);">
+        <div style="width:min(94vw,50vh,388px);margin:0 auto;display:flex;flex-direction:column;align-items:flex-end;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="sz-ps-dice-bubble tail-right ${oppDiceActive ? 'is-active-turn' : ''}">
               <button disabled class="sz-ps-dice-box" style="opacity:${oppDiceActive ? 1 : 0.72};">
-                ${_renderDiceSvg(oppDiceActive ? (table.dice_value || 5) : 5, 34)}
+                ${_renderDiceSvg(oppDiceActive ? (table.dice_value || 5) : 5, 32)}
               </button>
             </div>
             <div style="position:relative;">
@@ -760,7 +821,7 @@
               ${oppPlayer?.is_eliminated ? `<div style="position:absolute;top:-5px;right:-6px;background:#0f172a;color:#facc15;font-size:8px;font-weight:900;padding:2px 6px;border-radius:999px;border:1px solid #fff;">LEFT</div>` : ''}
             </div>
           </div>
-          <div style="background:#0c4ca3;color:#ffffff;font-size:11px;font-weight:800;padding:3px 14px;border-radius:8px 8px 0 0;margin-top:4px;box-shadow:0 2px 6px rgba(0,0,0,0.16);">
+          <div style="background:#0c4ca3;color:#ffffff;font-size:10.5px;font-weight:800;padding:2px 12px;border-radius:8px 8px 0 0;margin-top:3px;box-shadow:0 2px 6px rgba(0,0,0,0.16);">
             ${esc(oppPlayer?.display_name || 'Player 2')}
           </div>
         </div>
@@ -768,36 +829,38 @@
         <!-- FULL-WIDTH EDGE-TO-EDGE BOARD -->
         <div class="sz-ps-board-card">
           ${_renderBoardSvg(table, players, myPlayer)}
+          ${waitingHtml}
           ${missBannerHtml}
+          ${cutSparkHtml}
         </div>
 
         <!-- BOTTOM-LEFT PLAYER DOCK -->
-        <div style="width:min(95vw,404px);margin:0 auto 4px;display:flex;flex-direction:column;align-items:flex-start;">
-          <div style="background:#0c4ca3;color:#ffffff;font-size:11px;font-weight:800;padding:3px 14px;border-radius:0 0 8px 8px;margin-bottom:6px;box-shadow:0 2px 6px rgba(0,0,0,0.16);">
+        <div style="width:min(94vw,50vh,388px);margin:0 auto;display:flex;flex-direction:column;align-items:flex-start;">
+          <div style="background:#0c4ca3;color:#ffffff;font-size:10.5px;font-weight:800;padding:2px 12px;border-radius:0 0 8px 8px;margin-bottom:4px;box-shadow:0 2px 6px rgba(0,0,0,0.16);">
             ${esc(myPlayer?.display_name || 'You')}
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
+          <div style="display:flex;align-items:center;gap:12px;">
             <button onclick="openMyLudoProfile()" aria-label="My Profile" style="background:none;border:none;padding:0;cursor:pointer;">
               <div class="sz-ps-avatar-ring">
                 <div class="sz-ps-avatar-inner">${_renderDockAvatar(myPlayer, true, esc)}</div>
               </div>
             </button>
 
-            <div style="padding:4px;border-radius:14px;border:2px solid ${isMyRoll ? '#4ade80' : 'rgba(255,255,255,0.45)'};background:rgba(255,255,255,0.2);">
+            <div class="sz-ps-dice-bubble tail-left ${isMyRoll ? 'is-active-turn' : ''}">
               <button id="psMyDiceBtn" class="sz-ps-dice-box ${isMyRoll ? 'my-roll' : ''} ${lState.rolling ? 'rolling' : ''}"
                 ${isMyRoll && !lState.rolling ? '' : 'disabled'} onclick="rollMyLudoDice('${table.id}')">
-                ${_renderDiceSvg((table.current_seat === myPlayer?.seat_index && table.dice_value) ? table.dice_value : 5, 36)}
+                ${_renderDiceSvg((table.current_seat === myPlayer?.seat_index && table.dice_value) ? table.dice_value : 5, 32)}
               </button>
             </div>
 
             ${isSuperQuick ? `
-              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;">
-                <button onclick="rerollMyLudoDice('${table.id}')" ${canReroll ? '' : 'disabled'}
-                  style="width:42px;height:42px;border-radius:999px;border:none;background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.42)'};color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;cursor:${canReroll ? 'pointer' : 'default'};box-shadow:0 3px 10px rgba(0,0,0,0.2);">
+              <div style="display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;">
+                <button onclick="rerollMyLudoDice('${table.id}')" ${canReroll ? '' : 'disabled'} aria-label="Free Reroll"
+                  style="width:38px;height:38px;border-radius:999px;border:2px solid rgba(255,255,255,0.45);background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.45)'};color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;cursor:${canReroll ? 'pointer' : 'default'};box-shadow:0 3px 10px rgba(0,0,0,0.2);">
                   ↻
                 </button>
-                <span style="background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.5)'};color:#ffffff;font-size:8.5px;font-weight:900;padding:2px 7px;border-radius:6px;white-space:nowrap;">
-                  🪙 FREE ${rerollsLeft > 0 ? `(${rerollsLeft})` : ''}
+                <span style="background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.65)'};color:#ffffff;font-size:8.5px;font-weight:900;padding:1.5px 7px;border-radius:6px;white-space:nowrap;border:1px solid rgba(255,255,255,0.28);">
+                  🪙 FREE (${rerollsLeft})
                 </span>
               </div>
             ` : ''}
@@ -918,12 +981,36 @@
     ob.innerHTML = `
       <div class="sz-ps-royal-bg" style="display:flex;flex-direction:column;justify-content:space-between;padding:44px 16px 24px;min-height:100%;">
         <div>
-          <!-- Golden Crown + Red 3D Ribbon -->
-          <div style="text-align:center;position:relative;margin-bottom:-14px;z-index:3;">
-            <div style="font-size:42px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.45));">👑</div>
-            <div style="display:inline-block;margin-top:-6px;background:linear-gradient(180deg,#ef4444,#b91c1c);color:#ffffff;font-size:18px;font-weight:900;padding:7px 42px;border-radius:6px;box-shadow:0 6px 16px rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.22);">
-              ${ribbonText}
-            </div>
+          <!-- Golden Ruby Crown + 3D Folded-Tail Red Ribbon -->
+          <div style="text-align:center;position:relative;margin-bottom:-18px;z-index:3;">
+            <svg viewBox="0 0 240 105" width="210" height="92" style="display:block;margin:0 auto;filter:drop-shadow(0 5px 12px rgba(0,0,0,0.45));">
+              <defs>
+                <linearGradient id="psCrownG" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fef08a"/>
+                  <stop offset="55%" stop-color="#f59e0b"/>
+                  <stop offset="100%" stop-color="#b45309"/>
+                </linearGradient>
+                <linearGradient id="psRibbonG" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#f87171"/>
+                  <stop offset="50%" stop-color="#dc2626"/>
+                  <stop offset="100%" stop-color="#991b1b"/>
+                </linearGradient>
+              </defs>
+              <!-- Crown -->
+              <path d="M84 48 L74 20 L101 34 L120 12 L139 34 L166 20 L156 48 Z" fill="url(#psCrownG)" stroke="#fde68a" stroke-width="1.5" stroke-linejoin="round"/>
+              <circle cx="74" cy="18" r="4" fill="#fde047"/>
+              <circle cx="120" cy="10" r="4.5" fill="#fde047"/>
+              <circle cx="166" cy="18" r="4" fill="#fde047"/>
+              <polygon points="120,28 126,35 120,42 114,35" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
+              <!-- Ribbon folded tails -->
+              <polygon points="18,62 56,56 56,88 18,92 30,77" fill="#7f1d1d"/>
+              <polygon points="222,62 184,56 184,88 222,92 210,77" fill="#7f1d1d"/>
+              <polygon points="44,54 56,56 56,88 44,82" fill="#450a0a"/>
+              <polygon points="196,54 184,56 184,88 196,82" fill="#450a0a"/>
+              <!-- Main ribbon banner -->
+              <rect x="44" y="46" width="152" height="36" rx="5" fill="url(#psRibbonG)" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+              <text x="120" y="70" text-anchor="middle" font-size="18" font-weight="900" fill="#ffffff">${ribbonText}</text>
+            </svg>
           </div>
 
           <!-- Blue Translucent Standings Card -->
@@ -989,7 +1076,7 @@
     const newTables = tRes.data || [];
     const activeTable = newTables.find((t) => t.id === lState.selectedTableId) || newTables[0];
 
-    // Check MISS|seat|count|name event from backend
+    // Check MISS / CUT events from backend
     if (activeTable && activeTable.last_event && activeTable.last_event !== lState.lastSeenEvent) {
       lState.lastSeenEvent = activeTable.last_event;
       if (activeTable.last_event.startsWith('MISS|')) {
@@ -1000,6 +1087,9 @@
         lState.missPopup = { seat: seatNum, count: cntNum, name: mName, expiresAt: Date.now() + 3400 };
         lState.missBanner = { text: ord, expiresAt: Date.now() + 2000 };
         _sfx.miss();
+      } else if (activeTable.last_event.includes('CUT ')) {
+        lState.cutSpark = { text: 'CUT! Points Wiped!', expiresAt: Date.now() + 1400 };
+        _sfx.capture();
       }
     }
 
@@ -1134,12 +1224,13 @@
         }
         if (remT <= 0) _maybeRunBotOrTimeout();
       }
-      // Auto-dismiss expired miss popups cleanly
-      if ((lState.missPopup && Date.now() >= lState.missPopup.expiresAt) || (lState.missBanner && Date.now() >= lState.missBanner.expiresAt)) {
-        if (lState.missPopup && Date.now() >= lState.missPopup.expiresAt) lState.missPopup = null;
-        if (lState.missBanner && Date.now() >= lState.missBanner.expiresAt) lState.missBanner = null;
-        _renderCurrentView();
-      }
+      // Auto-dismiss expired popups/banners/waiting card cleanly
+      let needRender = false;
+      if (lState.waitingUntil && Date.now() >= lState.waitingUntil) { lState.waitingUntil = 0; needRender = true; }
+      if (lState.missPopup && Date.now() >= lState.missPopup.expiresAt) { lState.missPopup = null; needRender = true; }
+      if (lState.missBanner && Date.now() >= lState.missBanner.expiresAt) { lState.missBanner = null; needRender = true; }
+      if (lState.cutSpark && Date.now() >= lState.cutSpark.expiresAt) { lState.cutSpark = null; needRender = true; }
+      if (needRender) _renderCurrentView();
     }, 250);
   }
 
@@ -1261,6 +1352,7 @@
         const rid = rpcRoomId || await startRpc();
         _clearPreFlow();
         if (rid) {
+          lState.waitingUntil = Date.now() + 1100;
           await _fetchRoomState(rid);
           _subscribeRoom(rid);
           _syncMusicLoop();
@@ -1285,6 +1377,7 @@
       const { data, error } = await sb.rpc('roll_ludo_dice', { p_table_id: tableId });
       if (error) throw error;
       if (data?.triple_six) toast('Three 6s in a row — turn skipped!', 'info');
+      else if (Number(data?.dice) === 6) _sfx.six();
       await _fetchRoomState(lState.activeRoom.id);
     } catch (e) { toast(e.message || 'Roll failed.', 'error'); }
     finally { lState.rolling = false; _renderCurrentView(); }
