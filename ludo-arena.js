@@ -164,7 +164,26 @@
     animating: false,
     botBusy: false,
     timeoutBusy: false,
+    myStats: { played: 0, won: 0, lost: 0 },
   };
+
+  async function _refreshMyStats(renderAfter = false) {
+    const { sb, uid } = _app();
+    if (!sb || !uid) return;
+    try {
+      const { data } = await sb
+        .from('ludo_players')
+        .select('rank_pos, ludo_rooms!inner(status, winner_user_id)')
+        .eq('user_id', uid)
+        .eq('ludo_rooms.status', 'completed')
+        .limit(100);
+      const rows = data || [];
+      const played = rows.length;
+      const won = rows.filter((r) => Number(r.rank_pos) === 1 || r.ludo_rooms?.winner_user_id === uid).length;
+      lState.myStats = { played, won, lost: Math.max(0, played - won) };
+      if (renderAfter && lState.profileOpen) _renderCurrentView();
+    } catch {}
+  }
 
   function _app() {
     const _sb = typeof sb !== 'undefined' ? sb : window._sb;
@@ -467,7 +486,6 @@
     if (!ob) return;
     const remSec = Math.max(0, lState.lobbyCountdown);
     const slotStr = `00m ${String(remSec).padStart(2, '0')}s`;
-    const activeResume = (_app().st?.myLudoRooms || []).find((r) => r.status === 'waiting' || r.status === 'playing');
 
     // Mini 4-color badge next to LUDO header
     const miniBoard = `<span style="width:28px;height:28px;border-radius:999px;background:#fff;padding:4px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.3);">
@@ -561,16 +579,6 @@
         </div>
 
         <div class="sz-ps-lobby-sheet">
-          ${activeResume ? `
-            <div onclick="openLudoRoomById('${activeResume.id}')" style="background:linear-gradient(135deg,#0f3a96,#1d4ed8);color:#fff;border-radius:14px;padding:11px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 6px 16px rgba(29,78,216,0.25);">
-              <div>
-                <div style="font-size:10px;font-weight:800;color:#93c5fd;text-transform:uppercase;">Live Match Running</div>
-                <div style="font-size:13px;font-weight:900;margin-top:1px;">${esc(activeResume.title || 'Ludo Match')}</div>
-              </div>
-              <span style="background:#facc15;color:#111827;font-size:11px;font-weight:900;padding:6px 12px;border-radius:999px;">Rejoin &rarr;</span>
-            </div>
-          ` : ''}
-
           <div style="font-size:16px;font-weight:900;color:#0f172a;margin-bottom:12px;">Tournaments</div>
 
           <!-- CARD 1: SUPER QUICK (Power-up Game) -->
@@ -911,11 +919,10 @@
   }
 
   function _renderMyProfileModal(myPlayer) {
-    const { myProfile, st, uid, esc } = _app();
-    const past = (st?.myLudoRooms || []).filter((r) => r.status === 'completed');
-    const played = past.length;
-    const won = past.filter((r) => Number(r.my_rank) === 1 || r.winner_user_id === uid).length;
-    const lost = Math.max(0, played - won);
+    const { myProfile, esc } = _app();
+    const played = Number(lState.myStats?.played || 0);
+    const won = Number(lState.myStats?.won || 0);
+    const lost = Number(lState.myStats?.lost || 0);
     const name = esc(myPlayer?.display_name || myProfile?.in_game_name || myProfile?.full_name || 'Player');
     const init = esc((myPlayer?.display_name || 'P').charAt(0).toUpperCase());
 
@@ -1253,6 +1260,7 @@
     }, 1000);
 
     const { sb, uid } = _app();
+    if (sb && uid) _refreshMyStats(false);
     if (sb && uid && !lState.activeRoom && !lState.preFlow) {
       const { data: openMem } = await sb
         .from('ludo_players')
@@ -1276,16 +1284,6 @@
     await _fetchRoomState(roomId);
     _subscribeRoom(roomId);
     _syncMusicLoop();
-  };
-
-  window.joinLudoWithCode = async function (code) {
-    const { sb, uid, toast, openAuth } = _app();
-    if (!uid) { openAuth?.('login'); return; }
-    try {
-      const { data, error } = await sb.rpc('join_friend_ludo_room', { p_room_code: String(code || '').trim().toUpperCase() });
-      if (error) throw error;
-      await window.openLudoRoomById(data.room_id);
-    } catch (e) { toast(e.message || 'Could not join room.', 'error'); }
   };
 
   // Exact Play Store Join -> Game Joined -> Game starting in... -> Spotlight VS -> Board!
@@ -1414,7 +1412,7 @@
   // ---- POPUPS & SETTINGS ----
   window.openSettingsDrawer = function () { lState.settingsOpen = true; _renderCurrentView(); };
   window.closeSettingsDrawer = function () { lState.settingsOpen = false; _renderCurrentView(); };
-  window.openMyLudoProfile = function () { lState.profileOpen = true; _renderCurrentView(); };
+  window.openMyLudoProfile = function () { lState.profileOpen = true; _renderCurrentView(); _refreshMyStats(true); };
   window.closeMyLudoProfile = function () { lState.profileOpen = false; _renderCurrentView(); };
   window.dismissMissPopup = function () { lState.missPopup = null; _renderCurrentView(); };
   window.togglePsMusic = function () { lState.musicOn = !lState.musicOn; _syncMusicLoop(); _renderCurrentView(); };

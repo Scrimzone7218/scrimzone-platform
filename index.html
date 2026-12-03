@@ -1078,116 +1078,9 @@
     .font-bold { font-weight: 700; }
     .font-black { font-weight: 900; }
 
-    /* ===== FLOATING FRIENDS ORB (DRAGGABLE + FREE PLACEMENT + TUCK) ===== */
-    .sz-friend-fab {
-      position: fixed;
-      z-index: 82;
-      width: 54px;
-      height: 54px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, #10b981, #6d28d9);
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      box-shadow: 0 10px 26px rgba(16, 185, 129, 0.38), 0 4px 12px rgba(0, 0, 0, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      cursor: grab;
-      touch-action: none;
-      user-select: none;
-      transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s ease, opacity 0.22s ease;
-    }
-    .sz-friend-fab svg,
-    .sz-friend-fab-badge,
-    .sz-friend-fab-online { pointer-events: none; }
-    body.sz-friends-modal-open .sz-friend-fab,
-    body.sz-ludo-open .sz-friend-fab {
-      opacity: 0 !important;
-      pointer-events: none !important;
-    }
     body.sz-ludo-open .toast-wrap {
       top: auto;
       bottom: 18px;
-    }
-    .sz-friend-fab:active { cursor: grabbing; transform: scale(0.94); }
-    .sz-friend-fab.is-dragging { transition: none !important; transform: scale(1.07); }
-    .sz-friend-fab.tucked-left { transform: translateX(-62%); opacity: 0.78; }
-    .sz-friend-fab.tucked-right { transform: translateX(62%); opacity: 0.78; }
-    .sz-friend-fab-ring {
-      position: absolute;
-      inset: -5px;
-      border-radius: 999px;
-      border: 2px solid rgba(16, 185, 129, 0.55);
-      animation: szFabPulse 2.1s infinite ease-out;
-      pointer-events: none;
-    }
-    .sz-friend-fab-badge {
-      position: absolute;
-      top: -3px;
-      right: -3px;
-      min-width: 19px;
-      height: 19px;
-      padding: 0 5px;
-      border-radius: 999px;
-      background: #ef4444;
-      border: 2px solid #09090d;
-      color: #fff;
-      font-size: 10px;
-      font-weight: 900;
-      display: none;
-      align-items: center;
-      justify-content: center;
-    }
-    .sz-friend-fab-online {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      width: 13px;
-      height: 13px;
-      border-radius: 999px;
-      background: #22c55e;
-      border: 2px solid #09090d;
-      box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
-      display: none;
-    }
-    @keyframes szFabPulse {
-      0% { transform: scale(0.95); opacity: 0.85; }
-      75% { transform: scale(1.26); opacity: 0; }
-      100% { transform: scale(1.26); opacity: 0; }
-    }
-
-    /* ===== WHATSAPP x BATTLE ROYALE LOBBY FRIENDS STYLES ===== */
-    .sz-online-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      background: #22c55e;
-      border: 2px solid #161622;
-      box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
-    }
-    .sz-wa-bg {
-      background-color: #0b141a;
-      background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-      background-size: 14px 14px;
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 14px;
-    }
-    .sz-wa-bubble {
-      max-width: 82%;
-      padding: 8px 11px;
-      border-radius: 13px;
-      position: relative;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-    }
-    .sz-wa-bubble.me {
-      align-self: flex-end;
-      background: linear-gradient(135deg, #005c4b, #064e3b);
-      border-top-right-radius: 3px;
-    }
-    .sz-wa-bubble.them {
-      align-self: flex-start;
-      background: #202c33;
-      border-top-left-radius: 3px;
     }
 
     /* ===== PLAY STORE ZUPEE LUDO EXACT UI STYLES ===== */
@@ -1631,8 +1524,6 @@
       leaderboardTab: 'fulltime',
       leaderboardMetric: 'coins',
       leaderboardGame: 'ALL',
-      myLudoRooms: [],
-      ludoLiveCount: 0,
       historyMatchStatus: 'ALL',
       openGameCardId: null,
       openContestStatus: null,
@@ -1644,7 +1535,6 @@
       userRealtimeUid: null,
       syncInFlight: null,
       syncPendingAgain: false,
-      lastFriendsSyncAt: 0,
 
       session: null,
       profile: null,
@@ -2048,8 +1938,6 @@
       if (closeBtn) closeBtn.style.display = 'flex';
       teardownSupportRealtime();
       teardownCommunityRealtime();
-      if (window.teardownFriendsChat) window.teardownFriendsChat();
-      document.body.classList.remove('sz-friends-modal-open');
       document.getElementById('modalBackdrop').classList.remove('open');
     }
 
@@ -2245,43 +2133,8 @@
           state.withdrawals = wdRes.data || [];
           state.claimedTaskIds = (claimsRes.data || []).map((c) => c.task_id);
           state.supportTickets = ticketsRes.data || [];
-
-          try {
-            const [ludoLiveRes, myLudoRes] = await Promise.all([
-              sb.from('ludo_rooms').select('id', { count: 'exact', head: true }).in('status', ['waiting', 'playing']),
-              sb.from('ludo_players')
-                .select('room_id, round_no, rank_pos, score, prize_won, is_eliminated, joined_at, ludo_rooms!inner(id,room_code,title,match_type,entry_fee,prize_pool,max_players,win_tokens,duration_sec,status,winner_user_id,created_at,completed_at)')
-                .eq('user_id', uid)
-                .order('joined_at', { ascending: false })
-                .limit(50),
-            ]);
-            state.ludoLiveCount = ludoLiveRes?.count || 0;
-            const ludoMap = new Map();
-            (myLudoRes?.data || []).forEach((r) => {
-              if (!r.ludo_rooms) return;
-              const prev = ludoMap.get(r.room_id);
-              if (!prev || Number(r.round_no || 0) >= Number(prev.round_no || 0)) {
-                ludoMap.set(r.room_id, r);
-              }
-            });
-            state.myLudoRooms = Array.from(ludoMap.values())
-              .map((r) => ({
-                ...r.ludo_rooms,
-                my_prize_won: Number(r.prize_won) || 0,
-                my_rank_pos: Number(r.rank_pos) || 0,
-                my_score: Number(r.score) || 0,
-                my_eliminated: Boolean(r.is_eliminated),
-              }))
-              .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-          } catch {}
-          if (window.refreshFriendsBundle && (Date.now() - (state.lastFriendsSyncAt || 0) > 20000)) {
-            state.lastFriendsSyncAt = Date.now();
-            window.refreshFriendsBundle(true);
-          }
-          if (window.setupFriendsRealtime) window.setupFriendsRealtime();
           _syncUserRealtimeChannel(uid);
         } else {
-          state.lastFriendsSyncAt = 0;
           _syncUserRealtimeChannel(null);
           state.notifications = [];
           state.roomCredsMap = {};
@@ -2294,8 +2147,6 @@
           state.supportTickets = [];
           state.myReferrals = [];
           state.myCommunityBan = null;
-          state.myLudoRooms = [];
-          state.ludoLiveCount = 0;
         }
 
         renderCurrentView();
@@ -2865,12 +2716,7 @@
         <section>
           <div class="section-header">
             <h2 class="section-title">My Contests</h2>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <button type="button" class="text-xs font-bold" style="color:#6ee7b7;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);padding:3px 9px;border-radius:999px;" onclick="openFriendsModal()">
-                👥 Friends <span data-friends-badge style="display:none;background:#ef4444;color:#fff;border-radius:999px;padding:0 5px;font-size:9px;margin-left:3px;">0</span>
-              </button>
-              <button type="button" class="text-xs font-bold" style="color:#c4b5fd;" onclick="switchTab('history')">History &rarr;</button>
-            </div>
+            <button type="button" class="text-xs font-bold" style="color:#c4b5fd;" onclick="switchTab('history')">History &rarr;</button>
           </div>
           <div class="contest-strip">
             <button class="contest-pill-btn ${upcomingCount > 0 ? 'has-items' : ''}" onclick="openContestModal('Upcoming')">
@@ -4501,54 +4347,8 @@
           if (msf === 'LIVE') return t.status === 'Ongoing' || t.status === 'Under Review';
           return String(t.status || '').toUpperCase() === msf;
         });
-        const myLudo = (state.myLudoRooms || []).filter((lr) => {
-          if (msf === 'ALL') return true;
-          if (msf === 'UPCOMING') return lr.status === 'waiting';
-          if (msf === 'LIVE') return lr.status === 'playing';
-          if (msf === 'COMPLETED') return lr.status === 'completed' || lr.status === 'cancelled';
-          return true;
-        });
-        const ludoCardsHtml = myLudo.map((lr) => {
-          const iWonRank1 = lr.status === 'completed' && (lr.my_rank_pos === 1 || (lr.winner_user_id && lr.winner_user_id === state.profile?.id));
-          const iWonPrize = lr.status === 'completed' && !iWonRank1 && lr.my_prize_won > 0;
-          const isActive = lr.status === 'waiting' || lr.status === 'playing';
-          const isCancelled = lr.status === 'cancelled';
-          let resultHtml = '';
-          if (iWonRank1) {
-            resultHtml = `<div class="font-bold text-green mt-6">🏆 #1 WON${lr.my_prize_won > 0 ? ` +${lr.my_prize_won} C` : ''}</div>`;
-          } else if (iWonPrize) {
-            resultHtml = `<div class="font-bold text-green mt-6">🏅 #${lr.my_rank_pos || 2} WON +${lr.my_prize_won} C</div>`;
-          } else if (lr.status === 'completed') {
-            resultHtml = `<div class="font-bold mt-6" style="color:${lr.my_eliminated ? '#fca5a5' : '#94a3b8'};font-size:11px;">${lr.my_rank_pos > 0 ? `#${lr.my_rank_pos} • ${lr.my_score || 0} pts • ` : ''}Lost</div>`;
-          } else if (isCancelled) {
-            resultHtml = `<div class="font-bold mt-6" style="color:#fbbf24;font-size:11px;">${lr.entry_fee > 0 ? 'Auto-Refunded' : 'Expired'}</div>`;
-          }
-          return `
-            <div role="button" tabindex="0" class="card" style="display:flex;flex-direction:column;gap:7px;cursor:pointer;border-color:${isActive ? 'rgba(16,185,129,0.45)' : iWonRank1 || iWonPrize ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle)'};" onclick="openLudoRoomById('${escJs(lr.id)}')">
-              <div class="flex-between gap-8">
-                <div>
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span class="badge-ludo">LUDO</span>
-                    <span class="game-tag">${esc(String(lr.status || '').toUpperCase())}</span>
-                    <span class="match-id-pill">${esc(lr.room_code)}</span>
-                    ${lr.duration_sec ? `<span class="badge-mode">⏱ ${Math.round(Number(lr.duration_sec) / 60)}m</span>` : (Number(lr.win_tokens) === 2 ? `<span class="badge-mode">⚡ 2P</span>` : '')}
-                  </div>
-                  <div class="font-bold mt-6" style="font-size:13px;">${esc(lr.title)}</div>
-                  <div class="text-xs text-muted mt-6">${lr.max_players} Players • ${formatDateTime(lr.created_at)}</div>
-                </div>
-                <div style="text-align:right;flex-shrink:0;">
-                  <div class="text-xs text-muted">Entry: ${lr.entry_fee === 0 ? 'FREE' : `${lr.entry_fee} C`}</div>
-                  ${resultHtml}
-                </div>
-              </div>
-              <div class="flex-between text-xs text-muted" style="padding-top:5px;border-top:1px solid var(--border-subtle);">
-                <span>${isActive ? 'Match Active — Tap to Play' : isCancelled ? 'Room Auto-Closed' : (lr.my_score > 0 ? `Score: ${lr.my_score} pts` : 'Automated Ludo Match')}</span>
-                <span class="font-bold" style="color:#6ee7b7;">${isActive ? 'Resume →' : 'View Result →'}</span>
-              </div>
-            </div>`;
-        }).join('');
 
-        const totalMatchCnt = grouped.length + (state.myLudoRooms || []).length;
+        const totalMatchCnt = grouped.length;
         const statusBarHtml = totalMatchCnt > 0 ? `
           <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;">
             ${[
@@ -4564,7 +4364,7 @@
                 color:${msf === c.k ? '#fff' : 'var(--text-secondary)'};
               ">${c.l}</button>`).join('')}
           </div>` : '';
-        listHtml = statusBarHtml + ludoCardsHtml + (filteredGrouped.length === 0 && myLudo.length === 0
+        listHtml = statusBarHtml + (filteredGrouped.length === 0
           ? `<div class="card text-xs text-muted" style="text-align:center;padding:24px;">No matches in this filter yet.</div>`
           : filteredGrouped.map(({ tournament: t, entries, totalFee, totalWon }) => {
               const hasAdminMsg = Boolean((t.admin_notice || '').trim());
@@ -4647,7 +4447,7 @@
 
       document.getElementById('mainContent').innerHTML = `
         <div class="seg-tabs seg-tabs-3">
-          <button class="seg-btn ${f === 'matches' ? 'active' : ''}" onclick="setHistoryFilter('matches')">Matches (${grouped.length + (state.myLudoRooms || []).length})</button>
+          <button class="seg-btn ${f === 'matches' ? 'active' : ''}" onclick="setHistoryFilter('matches')">Matches (${grouped.length})</button>
           <button class="seg-btn ${f === 'tx' ? 'active' : ''}" onclick="setHistoryFilter('tx')">Coins (${state.transactions.length})</button>
           <button class="seg-btn ${f === 'requests' ? 'active' : ''}" onclick="setHistoryFilter('requests')">Requests (${allReqs.length})</button>
         </div>
@@ -4671,13 +4471,10 @@
       let profileSectionHtml = '';
       if (p) {
         const careerGroups = getMyJoinedMatchesGrouped();
-        const ludoDone = (state.myLudoRooms || []).filter((r) => r.status === 'completed');
-        const ludoWins = ludoDone.filter((r) => r.winner_user_id && r.winner_user_id === p.id).length;
-        const ludoWon = ludoDone.reduce((s, r) => s + (Number(r.my_prize_won) || 0), 0);
-        const careerMatches = careerGroups.length + ludoDone.length;
+        const careerMatches = careerGroups.length;
         const careerKills = (state.myEntries || []).reduce((s, e) => s + (Number(e.kills) || 0), 0);
-        const careerWins = (state.myEntries || []).filter((e) => Number(e.rank_pos) === 1).length + ludoWins;
-        const careerWon = careerGroups.reduce((s, g) => s + (Number(g.totalWon) || 0), 0) + ludoWon;
+        const careerWins = (state.myEntries || []).filter((e) => Number(e.rank_pos) === 1).length;
+        const careerWon = careerGroups.reduce((s, g) => s + (Number(g.totalWon) || 0), 0);
         const kycRaw = String(p.kyc_status || 'Unverified');
         const kycNorm = kycRaw.toLowerCase() === 'verified' ? 'Verified' : kycRaw.toLowerCase() === 'pending' ? 'Pending' : 'Unverified';
         const kycColor = kycNorm === 'Verified' ? '#6ee7b7' : kycNorm === 'Pending' ? '#fde047' : '#94a3b8';
@@ -4788,10 +4585,6 @@
         ${profileSectionHtml}
 
         <div class="menu-list">
-          <button class="menu-item" onclick="openFriendsModal()">
-            <div class="menu-left"><span class="menu-icon-wrap" style="background:rgba(16,185,129,0.2);color:#6ee7b7;">${SVG.user}</span><span>Friends &amp; Direct Chat <span data-friends-badge style="display:none;background:#ef4444;color:#fff;border-radius:999px;padding:1px 6px;font-size:9.5px;margin-left:5px;">0</span></span></div>
-            ${SVG.arrowRight}
-          </button>
           ${isAdminOrStaff ? `
             <button class="menu-item" onclick="window.location.href='/admin.html'">
               <div class="menu-left"><span class="menu-icon-wrap" style="background:rgba(109,40,217,0.22);color:#c4b5fd;">${SVG.bolt}</span><span>Open Admin / Staff Panel</span></div>
@@ -5363,7 +5156,6 @@
             { k: 'BGMI', l: 'BGMI' },
             { k: 'FREE FIRE', l: 'Free Fire' },
             { k: 'CODM', l: 'CODM' },
-            { k: 'LUDO', l: 'Ludo' },
           ].map((g) => `
             <button type="button" onclick="state.leaderboardGame='${g.k}';renderLeaderboardTab()" style="
               padding:5px 11px;border-radius:999px;font-size:10.5px;font-weight:800;white-space:nowrap;flex-shrink:0;
@@ -6605,7 +6397,6 @@
 
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
-  <script src="/friends-arena.js?v=7"></script>
-  <script src="/ludo-arena.js?v=10"></script>
+  <script src="/ludo-arena.js?v=11"></script>
 </body>
 </html>
