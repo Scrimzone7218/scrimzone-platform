@@ -302,8 +302,21 @@
     `;
   }
 
-  function _renderCornerScorePod(colorIdx, player, isCurrentTurn, deadlineAt, myId, esc) {
-    const { x, y } = YARD_CENTER[colorIdx];
+  function _rotPt(x, y, rotSteps) {
+    let rx = x, ry = y;
+    const steps = ((Number(rotSteps) || 0) % 4 + 4) % 4;
+    for (let i = 0; i < steps; i++) {
+      const nx = 15 - ry;
+      const ny = rx;
+      rx = nx;
+      ry = ny;
+    }
+    return [rx, ry];
+  }
+
+  function _renderCornerScorePod(colorIdx, player, isCurrentTurn, deadlineAt, myId, esc, rotSteps = 0) {
+    const baseC = YARD_CENTER[colorIdx];
+    const [x, y] = _rotPt(baseC.x, baseC.y, rotSteps);
     const meta = COLOR_META[colorIdx];
     if (!player) return '';
     const isMe = player.user_id && player.user_id === myId;
@@ -313,7 +326,7 @@
     const score = Number(player.score || 0);
 
     // Turn progress arc around score circle
-    const circ = 2 * Math.PI * 2.15;
+    const circ = 2 * Math.PI * 2.18;
     let dashOffset = circ;
     if (isCurrentTurn && deadlineAt) {
       const rem = Math.max(0, Math.min(15, (new Date(deadlineAt).getTime() - Date.now()) / 1000));
@@ -344,6 +357,9 @@
     const isMyTurn = table && table.status === 'playing' && myPlayer && Number(table.current_seat) === Number(myPlayer.seat_index) && table.turn_phase === 'move';
     const diceVal = Number(table?.dice_value || 0);
     const activePlayer = players.find((p) => Number(p.seat_index) === Number(table?.current_seat));
+    // Always rotate board so current viewer's color sits at Bottom-Left (color_index 3)
+    const myColorIdx = myPlayer ? Number(myPlayer.color_index ?? 3) : 3;
+    const rotSteps = (3 - myColorIdx + 4) % 4;
 
     // Helper: arrow path for 4 outer entries
     function arrowShape(r, c, dir, col) {
@@ -393,29 +409,30 @@
     const pByColor = {};
     players.forEach((p) => { pByColor[Number(p.color_index)] = p; });
 
-    const yards = [
+    const yardBoxes = [
       { idx: 0, x: 0, y: 0 },
       { idx: 1, x: 9, y: 0 },
       { idx: 2, x: 9, y: 9 },
       { idx: 3, x: 0, y: 9 },
     ].map(({ idx, x, y }) => {
       const m = COLOR_META[idx];
-      const pl = pByColor[idx] || null;
-      const isActive = activePlayer && pl && activePlayer.id === pl.id && table?.status === 'playing';
-      return `
-        <rect x="${x}" y="${y}" width="6" height="6" rx="0.45" fill="${m.hex}" stroke="#d5dbe6" stroke-width="0.05"/>
-        ${_renderCornerScorePod(idx, pl, isActive, table?.turn_deadline_at, uid, esc)}
-      `;
+      return `<rect x="${x}" y="${y}" width="6" height="6" rx="0.45" fill="${m.hex}" stroke="#d5dbe6" stroke-width="0.05"/>`;
     }).join('');
 
-    // Center 4-triangle home + white House icon
+    const scorePods = [0, 1, 2, 3].map((idx) => {
+      const pl = pByColor[idx] || null;
+      const isActive = activePlayer && pl && activePlayer.id === pl.id && table?.status === 'playing';
+      return _renderCornerScorePod(idx, pl, isActive, table?.turn_deadline_at, uid, esc, rotSteps);
+    }).join('');
+
+    // Center 4-triangle home + upright white House icon
     const centerHome = `
       <polygon points="6,6 9,6 7.5,7.5" fill="${COLOR_META[1].hex}" stroke="#ffffff" stroke-width="0.05"/>
       <polygon points="9,6 9,9 7.5,7.5" fill="${COLOR_META[2].hex}" stroke="#ffffff" stroke-width="0.05"/>
       <polygon points="9,9 6,9 7.5,7.5" fill="${COLOR_META[3].hex}" stroke="#ffffff" stroke-width="0.05"/>
       <polygon points="6,9 6,6 7.5,7.5" fill="${COLOR_META[0].hex}" stroke="#ffffff" stroke-width="0.05"/>
-      <path d="M7.5 6.95 L8.02 7.38 L8.02 7.92 L7.65 7.92 L7.65 7.58 L7.35 7.58 L7.35 7.92 L6.98 7.92 L6.98 7.38 Z" fill="#f1f5f9" stroke="#475569" stroke-width="0.05"/>
     `;
+    const centerHouse = `<path d="M7.5 6.95 L8.02 7.38 L8.02 7.92 L7.65 7.92 L7.65 7.58 L7.35 7.58 L7.35 7.92 L6.98 7.92 L6.98 7.38 Z" fill="#f1f5f9" stroke="#475569" stroke-width="0.05"/>`;
 
     // Gather all tokens to stack cleanly
     const cellGroups = {};
@@ -437,7 +454,7 @@
       return group.map((item, sIdx) => {
         const { pl, cIdx, tIdx, pos } = item;
         const [r, c] = _coordForToken(cIdx, pos, tIdx, group.length, sIdx);
-        const cx = c + 0.5, cy = r + 0.5;
+        const [cx, cy] = _rotPt(c + 0.5, r + 0.5, rotSteps);
         const canClick = isMyTurn && pl.id === myPlayer.id && !lState.moving && !lState.animating && ((pos < 0 && diceVal === 6) || (pos >= 0 && pos + diceVal <= 56));
         const scale = group.length > 1 ? 0.66 : 0.96;
         return `
@@ -465,10 +482,14 @@
     return `
       <svg viewBox="0 0 15 15" style="width:100%;height:auto;display:block;border-radius:10px;overflow:hidden;user-select:none;">
         <defs>${pinDefs}</defs>
-        ${cells}
-        ${arrows}
-        ${yards}
-        ${centerHome}
+        <g transform="rotate(${rotSteps * 90} 7.5 7.5)">
+          ${cells}
+          ${arrows}
+          ${yardBoxes}
+          ${centerHome}
+        </g>
+        ${centerHouse}
+        ${scorePods}
         ${pawnsSvg}
       </svg>
     `;
@@ -734,6 +755,55 @@
     `;
   }
 
+  function _renderWaitingRoom(room) {
+    const { esc, fmt } = _app();
+    const ob = document.getElementById('overlayBody');
+    if (!ob) return;
+    const joinedCnt = lState.players.length || 1;
+    const maxP = Number(room.max_players) || 2;
+    const isPaid = room.match_type === 'paid' && Number(room.entry_fee) > 0;
+    let remWait = 180;
+    if (room.expires_at) {
+      remWait = Math.max(0, Math.ceil((new Date(room.expires_at).getTime() - Date.now()) / 1000));
+    }
+    const wm = String(Math.floor(remWait / 60)).padStart(2, '0');
+    const ws = String(remWait % 60).padStart(2, '0');
+
+    ob.innerHTML = `
+      <div class="sz-ps-royal-bg" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 18px;min-height:100%;text-align:center;">
+        <div style="width:100%;max-width:340px;background:rgba(15,23,42,0.82);border:1.5px solid rgba(96,165,250,0.45);border-radius:20px;padding:24px 18px;box-shadow:0 14px 36px rgba(0,0,0,0.4);">
+          <div style="font-size:34px;margin-bottom:8px;">⏳</div>
+          <div style="font-size:18px;font-weight:900;color:#ffffff;">Finding Opponent...</div>
+          <div style="font-size:12px;color:#bfdbfe;margin-top:4px;">${esc(room.title || 'Ludo Match')} • Room <strong>${esc(room.room_code || '')}</strong></div>
+
+          <div style="display:flex;justify-content:center;gap:10px;margin:16px 0;">
+            <span style="background:rgba(59,130,246,0.22);border:1px solid #60a5fa;color:#fff;font-size:12px;font-weight:800;padding:5px 12px;border-radius:999px;">
+              👥 ${joinedCnt} / ${maxP} Joined
+            </span>
+            ${isPaid ? `<span style="background:rgba(16,185,129,0.22);border:1px solid #34d399;color:#6ee7b7;font-size:12px;font-weight:800;padding:5px 12px;border-radius:999px;">Entry: C ${fmt(room.entry_fee)}</span>` : ''}
+          </div>
+
+          <div id="psWaitTimer" style="font-family:ui-monospace,monospace;font-size:14px;font-weight:900;color:#fde047;margin-bottom:14px;">
+            Auto-refund if unmatched in ${wm}:${ws}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${lState.players.map((pl) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.08);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:800;color:#fff;">
+                <span>✓ ${esc(pl.display_name || 'Player')}</span>
+                <span style="color:#4ade80;">Ready</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <button onclick="leaveWaitingLudoRoom('${room.id}')" style="margin-top:18px;width:100%;padding:12px;border-radius:999px;border:none;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#ffffff;font-size:13.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(239,68,68,0.35);">
+            ${isPaid ? `Cancel & Refund C ${fmt(room.entry_fee)}` : 'Leave Lobby'}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   // ---- ACTIVE GAME BOARD (EXACT SKY BLUE PLAY STORE UI) ----
   function _renderActiveGame() {
     const { uid, esc } = _app();
@@ -743,17 +813,31 @@
     if (!room) return _renderLobby();
 
     if (room.status === 'completed') return _renderWinnerScreen(room);
+    if (room.status === 'waiting') return _renderWaitingRoom(room);
+    if (room.status === 'cancelled') {
+      lState.activeRoom = null;
+      return _renderLobby();
+    }
 
     const table = lState.tables.find((t) => t.id === lState.selectedTableId) || lState.tables[0] || null;
     if (!table) return _renderLobby();
 
     const players = lState.players.filter((p) => p.table_id === table.id).sort((a, b) => a.seat_index - b.seat_index);
-    const myPlayer = players.find((p) => p.user_id === uid) || null;
-    const oppPlayer = players.find((p) => p.id !== myPlayer?.id) || players[1] || null;
-    const currentP = players.find((p) => Number(p.seat_index) === Number(table.current_seat));
+    const myPlayer = players.find((p) => p.user_id === uid) || players[0] || null;
+    const pByColor = {};
+    players.forEach((p) => { pByColor[Number(p.color_index)] = p; });
+    const myColorIdx = myPlayer ? Number(myPlayer.color_index ?? 3) : 3;
+    const isMultiOpp = players.length > 2;
+    const tlPlayer = isMultiOpp ? (pByColor[(myColorIdx + 1) % 4] || null) : null;
+    const trPlayer = isMultiOpp
+      ? (pByColor[(myColorIdx + 2) % 4] || null)
+      : (players.find((p) => p.id !== myPlayer?.id) || players[1] || null);
+    const brPlayer = isMultiOpp ? (pByColor[(myColorIdx + 3) % 4] || null) : null;
+
+    const oppPlayer = trPlayer;
     const isMyRoll = table.status === 'playing' && myPlayer && Number(table.current_seat) === Number(myPlayer.seat_index) && table.turn_phase === 'roll';
     const isMyMove = table.status === 'playing' && myPlayer && Number(table.current_seat) === Number(myPlayer.seat_index) && table.turn_phase === 'move';
-    const oppDiceActive = table.status === 'playing' && oppPlayer && Number(table.current_seat) === Number(oppPlayer.seat_index);
+    const isSeatTurn = (pl) => Boolean(table.status === 'playing' && pl && Number(table.current_seat) === Number(pl.seat_index));
     const rerollsLeft = Number(myPlayer?.free_rerolls_left || 0);
     const canReroll = isMyMove && rerollsLeft > 0 && !lState.rolling && !lState.moving;
     const isSuperQuick = String(room.title || '').toLowerCase().includes('super') || Number(room.duration_sec || 150) <= 150;
@@ -770,8 +854,10 @@
     let missPopupHtml = '';
     if (lState.missPopup && lState.missPopup.expiresAt > Date.now()) {
       const m = lState.missPopup;
-      const isOpp = oppPlayer && Number(m.seat) === Number(oppPlayer.seat_index);
-      const posStyle = isOpp ? 'top:116px;right:14px;' : 'bottom:116px;left:14px;';
+      const isTL = tlPlayer && Number(m.seat) === Number(tlPlayer.seat_index);
+      const isTR = trPlayer && Number(m.seat) === Number(trPlayer.seat_index);
+      const isBR = brPlayer && Number(m.seat) === Number(brPlayer.seat_index);
+      const posStyle = isTL ? 'top:116px;left:14px;' : isTR ? 'top:116px;right:14px;' : isBR ? 'bottom:116px;right:14px;' : 'bottom:116px;left:14px;';
       missPopupHtml = `
         <div style="position:absolute;${posStyle}z-index:25;background:#ffffff;border-radius:12px;padding:10px 12px;box-shadow:0 10px 26px rgba(15,23,42,0.32);min-width:174px;color:#0f172a;border:1px solid #e2e8f0;animation:szFadeIn 0.16s ease-out;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
@@ -808,6 +894,30 @@
       ? `<div style="position:absolute;top:48%;left:50%;z-index:27;background:linear-gradient(135deg,#fbbf24,#ef4444);color:#ffffff;border:2px solid #ffffff;border-radius:999px;padding:7px 20px;font-size:15px;font-weight:900;white-space:nowrap;box-shadow:0 8px 22px rgba(239,68,68,0.55);pointer-events:none;animation:szCutSpark 1.1s ease-out forwards;">💥 ${esc(lState.cutSpark.text)}</div>`
       : '';
 
+    const _renderMiniOppDock = (pl, alignRight) => {
+      if (!pl) return '<div></div>';
+      const active = isSeatTurn(pl);
+      const diceShown = active ? (table.dice_value || 5) : 5;
+      const avatarEl = `<div style="position:relative;">
+        <div class="sz-ps-avatar-ring">
+          <div class="sz-ps-avatar-inner">${_renderDockAvatar(pl, false, esc)}</div>
+        </div>
+        ${pl.is_eliminated ? `<div style="position:absolute;top:-5px;right:-6px;background:#0f172a;color:#facc15;font-size:8px;font-weight:900;padding:2px 6px;border-radius:999px;border:1px solid #fff;">LEFT</div>` : ''}
+      </div>`;
+      const diceEl = `<div class="sz-ps-dice-bubble ${alignRight ? 'tail-right' : 'tail-left'} ${active ? 'is-active-turn' : ''}">
+        <button disabled class="sz-ps-dice-box" style="opacity:${active ? 1 : 0.72};">${_renderDiceSvg(diceShown, 32)}</button>
+      </div>`;
+      return `
+        <div style="display:flex;flex-direction:column;align-items:${alignRight ? 'flex-end' : 'flex-start'};">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${alignRight ? `${diceEl}${avatarEl}` : `${avatarEl}${diceEl}`}
+          </div>
+          <div style="background:#0c4ca3;color:#ffffff;font-size:10.5px;font-weight:800;padding:2px 10px;border-radius:8px 8px 0 0;margin-top:3px;box-shadow:0 2px 6px rgba(0,0,0,0.16);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            ${esc(pl.display_name || 'Player')}
+          </div>
+        </div>`;
+    };
+
     ob.innerHTML = `
       <div class="sz-ps-sky-bg">
         <!-- TOP BAR -->
@@ -828,24 +938,10 @@
           <div style="width:72px;"></div>
         </div>
 
-        <!-- TOP-RIGHT OPPONENT DOCK -->
-        <div style="width:min(94vw,50vh,388px);margin:0 auto;display:flex;flex-direction:column;align-items:flex-end;">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <div class="sz-ps-dice-bubble tail-right ${oppDiceActive ? 'is-active-turn' : ''}">
-              <button disabled class="sz-ps-dice-box" style="opacity:${oppDiceActive ? 1 : 0.72};">
-                ${_renderDiceSvg(oppDiceActive ? (table.dice_value || 5) : 5, 32)}
-              </button>
-            </div>
-            <div style="position:relative;">
-              <div class="sz-ps-avatar-ring">
-                <div class="sz-ps-avatar-inner">${_renderDockAvatar(oppPlayer, false, esc)}</div>
-              </div>
-              ${oppPlayer?.is_eliminated ? `<div style="position:absolute;top:-5px;right:-6px;background:#0f172a;color:#facc15;font-size:8px;font-weight:900;padding:2px 6px;border-radius:999px;border:1px solid #fff;">LEFT</div>` : ''}
-            </div>
-          </div>
-          <div style="background:#0c4ca3;color:#ffffff;font-size:10.5px;font-weight:800;padding:2px 12px;border-radius:8px 8px 0 0;margin-top:3px;box-shadow:0 2px 6px rgba(0,0,0,0.16);">
-            ${esc(oppPlayer?.display_name || 'Player 2')}
-          </div>
+        <!-- TOP OPPONENT DOCK(S) -->
+        <div style="width:min(94vw,50vh,388px);margin:0 auto;display:flex;align-items:flex-end;justify-content:${isMultiOpp ? 'space-between' : 'flex-end'};gap:8px;">
+          ${isMultiOpp ? _renderMiniOppDock(tlPlayer, false) : ''}
+          ${_renderMiniOppDock(trPlayer, true)}
         </div>
 
         <!-- FULL-WIDTH EDGE-TO-EDGE BOARD -->
@@ -856,37 +952,54 @@
           ${cutSparkHtml}
         </div>
 
-        <!-- BOTTOM-LEFT PLAYER DOCK -->
-        <div style="width:min(94vw,50vh,388px);margin:0 auto;display:flex;flex-direction:column;align-items:flex-start;">
-          <div style="background:#0c4ca3;color:#ffffff;font-size:10.5px;font-weight:800;padding:2px 12px;border-radius:0 0 8px 8px;margin-bottom:4px;box-shadow:0 2px 6px rgba(0,0,0,0.16);">
-            ${esc(myPlayer?.display_name || 'You')}
-          </div>
-          <div style="display:flex;align-items:center;gap:12px;">
-            <button onclick="openMyLudoProfile()" aria-label="My Profile" style="background:none;border:none;padding:0;cursor:pointer;">
-              <div class="sz-ps-avatar-ring">
-                <div class="sz-ps-avatar-inner">${_renderDockAvatar(myPlayer, true, esc)}</div>
-              </div>
-            </button>
-
-            <div class="sz-ps-dice-bubble tail-left ${isMyRoll ? 'is-active-turn' : ''}">
-              <button id="psMyDiceBtn" class="sz-ps-dice-box ${isMyRoll ? 'my-roll' : ''} ${lState.rolling ? 'rolling' : ''}"
-                ${isMyRoll && !lState.rolling ? '' : 'disabled'} onclick="rollMyLudoDice('${table.id}')">
-                ${_renderDiceSvg((table.current_seat === myPlayer?.seat_index && table.dice_value) ? table.dice_value : 5, 32)}
-              </button>
+        <!-- BOTTOM PLAYER DOCK (+ BOTTOM-RIGHT OPPONENT IN 4P) -->
+        <div style="width:min(94vw,50vh,388px);margin:0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+          <div style="display:flex;flex-direction:column;align-items:flex-start;">
+            <div style="background:#0c4ca3;color:#ffffff;font-size:10.5px;font-weight:800;padding:2px 12px;border-radius:0 0 8px 8px;margin-bottom:4px;box-shadow:0 2px 6px rgba(0,0,0,0.16);">
+              ${esc(myPlayer?.display_name || 'You')}
             </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <button onclick="openMyLudoProfile()" aria-label="My Profile" style="background:none;border:none;padding:0;cursor:pointer;">
+                <div class="sz-ps-avatar-ring">
+                  <div class="sz-ps-avatar-inner">${_renderDockAvatar(myPlayer, true, esc)}</div>
+                </div>
+              </button>
 
-            ${isSuperQuick ? `
-              <div style="display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;">
-                <button onclick="rerollMyLudoDice('${table.id}')" ${canReroll ? '' : 'disabled'} aria-label="Free Reroll"
-                  style="width:38px;height:38px;border-radius:999px;border:2px solid rgba(255,255,255,0.45);background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.45)'};color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;cursor:${canReroll ? 'pointer' : 'default'};box-shadow:0 3px 10px rgba(0,0,0,0.2);">
-                  ↻
+              <div class="sz-ps-dice-bubble tail-left ${isMyRoll ? 'is-active-turn' : ''}">
+                <button id="psMyDiceBtn" class="sz-ps-dice-box ${isMyRoll ? 'my-roll' : ''} ${lState.rolling ? 'rolling' : ''}"
+                  ${isMyRoll && !lState.rolling ? '' : 'disabled'} onclick="rollMyLudoDice('${table.id}')">
+                  ${_renderDiceSvg((table.current_seat === myPlayer?.seat_index && table.dice_value) ? table.dice_value : 5, 32)}
                 </button>
-                <span style="background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.65)'};color:#ffffff;font-size:8.5px;font-weight:900;padding:1.5px 7px;border-radius:6px;white-space:nowrap;border:1px solid rgba(255,255,255,0.28);">
-                  🪙 FREE (${rerollsLeft})
-                </span>
               </div>
-            ` : ''}
+
+              ${isSuperQuick ? `
+                <div style="display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;">
+                  <button onclick="rerollMyLudoDice('${table.id}')" ${canReroll ? '' : 'disabled'} aria-label="Free Reroll"
+                    style="width:38px;height:38px;border-radius:999px;border:2px solid rgba(255,255,255,0.45);background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.45)'};color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;cursor:${canReroll ? 'pointer' : 'default'};box-shadow:0 3px 10px rgba(0,0,0,0.2);">
+                    ↻
+                  </button>
+                  <span style="background:${canReroll ? '#1d4ed8' : 'rgba(29,78,216,0.65)'};color:#ffffff;font-size:8.5px;font-weight:900;padding:1.5px 7px;border-radius:6px;white-space:nowrap;border:1px solid rgba(255,255,255,0.28);">
+                    🪙 FREE (${rerollsLeft})
+                  </span>
+                </div>
+              ` : ''}
+            </div>
           </div>
+
+          ${isMultiOpp && brPlayer ? `
+            <div style="display:flex;flex-direction:column;align-items:flex-end;">
+              <div style="background:#0c4ca3;color:#ffffff;font-size:10.5px;font-weight:800;padding:2px 10px;border-radius:0 0 8px 8px;margin-bottom:4px;box-shadow:0 2px 6px rgba(0,0,0,0.16);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                ${esc(brPlayer.display_name || 'Player 4')}
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="sz-ps-dice-bubble tail-right ${isSeatTurn(brPlayer) ? 'is-active-turn' : ''}">
+                  <button disabled class="sz-ps-dice-box" style="opacity:${isSeatTurn(brPlayer) ? 1 : 0.72};">${_renderDiceSvg(isSeatTurn(brPlayer) ? (table.dice_value || 5) : 5, 32)}</button>
+                </div>
+                <div class="sz-ps-avatar-ring">
+                  <div class="sz-ps-avatar-inner">${_renderDockAvatar(brPlayer, false, esc)}</div>
+                </div>
+              </div>
+            </div>` : ''}
         </div>
 
         ${missPopupHtml}
@@ -1166,7 +1279,7 @@
   async function _maybeRunBotOrTimeout() {
     const { sb, uid } = _app();
     if (!sb || !uid || !lState.activeRoom || lState.activeRoom.status !== 'playing') return;
-    if (lState.preFlow) return;
+    if (lState.preFlow || lState.animating) return;
 
     if (lState.activeRoom.match_ends_at && Date.now() >= new Date(lState.activeRoom.match_ends_at).getTime()) {
       if (!lState.timeoutBusy) {
@@ -1221,8 +1334,23 @@
     }, 3000);
 
     lState.tickTimer = setInterval(() => {
-      if (!_ludoOverlayOpen() || !lState.activeRoom || lState.activeRoom.status !== 'playing' || lState.preFlow) return;
+      if (!_ludoOverlayOpen() || !lState.activeRoom || lState.preFlow) return;
       const room = lState.activeRoom;
+      if (room.status === 'waiting') {
+        const wEl = document.getElementById('psWaitTimer');
+        if (wEl && room.expires_at) {
+          const remW = Math.max(0, Math.ceil((new Date(room.expires_at).getTime() - Date.now()) / 1000));
+          const wm = String(Math.floor(remW / 60)).padStart(2, '0');
+          const ws = String(remW % 60).padStart(2, '0');
+          wEl.textContent = `Auto-refund if unmatched in ${wm}:${ws}`;
+          if (remW <= 0) {
+            const { sb } = _app();
+            if (sb) sb.rpc('sync_ludo_lobby').then(() => _fetchRoomState(room.id)).catch(() => {});
+          }
+        }
+        return;
+      }
+      if (room.status !== 'playing') return;
       // Match timer update
       if (room.match_ends_at) {
         const rem = Math.max(0, Math.ceil((new Date(room.match_ends_at).getTime() - Date.now()) / 1000));
@@ -1321,7 +1449,7 @@
         .from('ludo_players')
         .select('room_id, ludo_rooms!inner(id, status, created_at)')
         .eq('user_id', uid)
-        .in('ludo_rooms.status', ['playing'])
+        .in('ludo_rooms.status', ['waiting', 'playing'])
         .order('joined_at', { ascending: false })
         .limit(1);
       if (openMem && openMem[0]?.room_id) {
@@ -1354,6 +1482,46 @@
     const dur = preset ? (Number(preset.duration_sec) || 150) : (variantOrId === 'super_quick' ? 150 : 180);
     const useBot = matchType === 'free' && lState.botFallbackEnabled !== false;
     const city = OPP_CITIES[Math.floor(Math.random() * OPP_CITIES.length)];
+
+    lState.lastPosByPlayer = {};
+    lState.animPos = {};
+    lState.lastSeenEvent = '';
+    lState.missPopup = null;
+    lState.missBanner = null;
+    lState.cutSpark = null;
+
+    if (matchType === 'paid') {
+      try {
+        const { data, error } = await sb.rpc('join_or_create_zupee_ludo', {
+          p_match_type: 'paid',
+          p_entry_fee: entryFee,
+          p_max_players: maxPlayers,
+          p_with_bot: false,
+          p_duration_sec: dur,
+        });
+        if (error) throw error;
+        const rid = data?.room_id;
+        if (!rid) throw new Error('Could not join room.');
+        await _fetchRoomState(rid, true);
+        _subscribeRoom(rid);
+        const opp = lState.players.find((p) => p.user_id !== uid);
+        if (lState.activeRoom?.status === 'playing' && opp) {
+          lState.preFlow = { phase: 'connecting', sec: 1, oppName: opp.display_name || 'Player 2', oppCity: city, roomId: rid, spinIdx: 0 };
+          _renderCurrentView();
+          setTimeout(() => {
+            _clearPreFlow();
+            _syncMusicLoop();
+            _renderCurrentView();
+          }, 1200);
+        } else {
+          _syncMusicLoop();
+          _renderCurrentView();
+        }
+      } catch (err) {
+        toast(err.message || 'Could not join paid Ludo table.', 'error');
+      }
+      return;
+    }
 
     lState.preFlow = { phase: 'joined', sec: 3, oppName: 'Win1764', oppCity: city, roomId: null, spinIdx: 0 };
     _renderCurrentView();
@@ -1422,6 +1590,24 @@
     }, 250);
   };
 
+  window.leaveWaitingLudoRoom = async function (roomId) {
+    const { sb, toast, syncAll } = _app();
+    if (!sb || !roomId) return;
+    try {
+      const { error } = await sb.rpc('leave_waiting_ludo_room', { p_room_id: roomId });
+      if (error) throw error;
+      if (lState.channel) { try { sb.removeChannel(lState.channel); } catch {} lState.channel = null; }
+      if (lState.pollTimer) { clearInterval(lState.pollTimer); lState.pollTimer = null; }
+      if (lState.tickTimer) { clearInterval(lState.tickTimer); lState.tickTimer = null; }
+      lState.activeRoom = null;
+      lState.players = [];
+      lState.tables = [];
+      await syncAll(true);
+      _renderCurrentView();
+      toast('Left waiting lobby.', 'info');
+    } catch (e) { toast(e.message || 'Could not leave waiting lobby.', 'error'); }
+  };
+
   window.cancelPreFlow = function () {
     _clearPreFlow();
     _renderCurrentView();
@@ -1453,6 +1639,7 @@
       const { data, error } = await sb.rpc('reroll_ludo_dice', { p_table_id: tableId });
       if (error) throw error;
       if (data?.triple_six) toast('Three 6s in a row — turn skipped!', 'info');
+      else if (Number(data?.dice) === 6) _sfx.six();
       await _fetchRoomState(lState.activeRoom.id);
     } catch (e) { toast(e.message || 'Re-roll failed.', 'error'); }
     finally { lState.rolling = false; _renderCurrentView(); }
