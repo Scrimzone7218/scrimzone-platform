@@ -156,15 +156,19 @@
   };
 
   function _app() {
-    const sb = window._sb;
-    const uid = window._appState?.user?.id || null;
-    const toast = window._showToast || function (m) { console.log(m); };
-    const esc = window._esc || ((s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
-    const fmt = window._fmtCoins || ((n) => Number(n || 0).toLocaleString('en-IN'));
-    const syncAll = window._syncAllData || (async () => {});
-    const myProfile = window._appState?.profile || null;
-    const myCoinVal = typeof window._getWalletCoins === 'function' ? window._getWalletCoins() : Number(myProfile?.coins_balance || 0);
-    return { sb, uid, toast, esc, fmt, syncAll, myProfile, myCoinVal };
+    const _sb = typeof sb !== 'undefined' ? sb : window._sb;
+    const _st = typeof state !== 'undefined' ? state : (window._appState || {});
+    const uid = _st.session?.user?.id || _st.user?.id || null;
+    const toast = typeof showToast === 'function' ? showToast : (window._showToast || function (m) { console.log(m); });
+    const _esc = typeof esc === 'function' ? esc : ((s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+    const syncAll = typeof syncAllData === 'function' ? syncAllData : (window._syncAllData || (async () => {}));
+    const myProfile = _st.profile || null;
+    const myCoinVal = typeof getTotalCoins === 'function'
+      ? getTotalCoins()
+      : (Number(myProfile?.coins_deposited || 0) + Number(myProfile?.coins_winning || 0) + Number(myProfile?.coins_bonus || 0));
+    const openAuth = typeof openAuthModal === 'function' ? openAuthModal : window.openAuthModal;
+    return { sb: _sb, st: _st, uid, toast, esc: _esc, fmt, syncAll, myProfile, myCoinVal, openAuth };
   }
 
   function _clearPreFlow() {
@@ -181,8 +185,9 @@
     if (lState.pollTimer) { clearInterval(lState.pollTimer); lState.pollTimer = null; }
     if (lState.tickTimer) { clearInterval(lState.tickTimer); lState.tickTimer = null; }
     if (lState.lobbySlotTimer) { clearInterval(lState.lobbySlotTimer); lState.lobbySlotTimer = null; }
-    if (lState.channel && window._sb) {
-      try { window._sb.removeChannel(lState.channel); } catch {}
+    const { sb: _sbInst } = _app();
+    if (lState.channel && _sbInst) {
+      try { _sbInst.removeChannel(lState.channel); } catch {}
       lState.channel = null;
     }
     lState.activeRoom = null;
@@ -451,7 +456,7 @@
     if (!ob) return;
     const remSec = Math.max(0, lState.lobbyCountdown);
     const slotStr = `00m ${String(remSec).padStart(2, '0')}s`;
-    const activeResume = (window._appState?.myLudoRooms || []).find((r) => r.status === 'waiting' || r.status === 'playing');
+    const activeResume = (_app().st?.myLudoRooms || []).find((r) => r.status === 'waiting' || r.status === 'playing');
 
     // Mini 4-color badge next to LUDO header
     const miniBoard = `<span style="width:28px;height:28px;border-radius:999px;background:#fff;padding:4px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.3);">
@@ -843,8 +848,8 @@
   }
 
   function _renderMyProfileModal(myPlayer) {
-    const { myProfile, uid, esc } = _app();
-    const past = (window._appState?.myLudoRooms || []).filter((r) => r.status === 'completed');
+    const { myProfile, st, uid, esc } = _app();
+    const past = (st?.myLudoRooms || []).filter((r) => r.status === 'completed');
     const played = past.length;
     const won = past.filter((r) => Number(r.my_rank) === 1 || r.winner_user_id === uid).length;
     const lost = Math.max(0, played - won);
@@ -1183,8 +1188,8 @@
   };
 
   window.joinLudoWithCode = async function (code) {
-    const { sb, uid, toast } = _app();
-    if (!uid) { window.openAuthModal?.('login'); return; }
+    const { sb, uid, toast, openAuth } = _app();
+    if (!uid) { openAuth?.('login'); return; }
     try {
       const { data, error } = await sb.rpc('join_ludo_room_by_code', { p_room_code: String(code || '').trim().toUpperCase() });
       if (error) throw error;
@@ -1194,8 +1199,8 @@
 
   // Exact Play Store Join -> Game Joined -> Game starting in... -> Spotlight VS -> Board!
   window.playZupeePlayStore = async function (variant) {
-    const { sb, uid, toast } = _app();
-    if (!uid) { window.openAuthModal?.('login', 'Sign in to play Ludo.'); return; }
+    const { sb, uid, toast, openAuth } = _app();
+    if (!uid) { openAuth?.('login', 'Sign in to play Ludo.'); return; }
     const dur = variant === 'super_quick' ? 150 : 180;
     const city = OPP_CITIES[Math.floor(Math.random() * OPP_CITIES.length)];
 
@@ -1336,11 +1341,11 @@
   };
 
   window.exitCompletedLudo = async function () {
-    const { syncAll } = _app();
+    const { sb: _sbInst, syncAll } = _app();
     if (_musicTimer) { clearInterval(_musicTimer); _musicTimer = null; }
     if (lState.pollTimer) { clearInterval(lState.pollTimer); lState.pollTimer = null; }
     if (lState.tickTimer) { clearInterval(lState.tickTimer); lState.tickTimer = null; }
-    if (lState.channel && window._sb) { try { window._sb.removeChannel(lState.channel); } catch {} lState.channel = null; }
+    if (lState.channel && _sbInst) { try { _sbInst.removeChannel(lState.channel); } catch {} lState.channel = null; }
     lState.activeRoom = null;
     lState.players = [];
     lState.tables = [];
