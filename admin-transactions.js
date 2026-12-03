@@ -490,6 +490,34 @@ function renderTransactionsPage(el) {
         </div>
       </div>` : ''}
 
+    <!-- Section Title: Wallet Liability & Immutable Audit Ledger -->
+    ${(() => {
+      const profs = state.profiles || [];
+      const sumDepCoins = profs.reduce((s, p) => s + (Number(p.deposited_coins) || 0), 0);
+      const sumWinCoins = profs.reduce((s, p) => s + (Number(p.winning_coins) || 0), 0);
+      const sumBonCoins = profs.reduce((s, p) => s + (Number(p.bonus_coins) || 0), 0);
+      const ludoComm = (state.ludoRooms || []).reduce((s, r) => s + (Number(r.platform_fee) || 0), 0);
+      const ledgerRows = state.walletLedger || [];
+      const espCount = ledgerRows.filter((x) => x.game_engine === 'ESPORTS').length;
+      const ludoCount = ledgerRows.filter((x) => x.game_engine === 'LUDO').length;
+      const walCount = ledgerRows.filter((x) => x.game_engine === 'WALLET').length;
+      return `
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 15px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase;">IMMUTABLE WALLET LEDGER</div>
+              <div style="font-size:13px;font-weight:900;color:#1e1b4b;margin-top:2px;">${ledgerRows.length} Audited Entries <span style="font-size:11px;font-weight:700;color:#64748b;">(eSports: ${espCount} • Ludo: ${ludoCount} • Wallet: ${walCount})</span></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="kpi-badge b-blue">Deposited Liability: ₹${sumDepCoins}</span>
+            <span class="kpi-badge b-green">Winning Liability: ₹${sumWinCoins}</span>
+            <span class="kpi-badge b-purple">Bonus Pool: ₹${sumBonCoins}</span>
+            <span class="kpi-badge b-amber">Ludo Commission: ₹${ludoComm}</span>
+          </div>
+        </div>`;
+    })()}
+
     <!-- Section Title: Transactions Overview -->
     <div class="panel-head" style="margin-bottom:10px;">
       <div class="section-heading">Transactions Overview</div>

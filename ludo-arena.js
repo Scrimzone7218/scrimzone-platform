@@ -165,6 +165,10 @@
     botBusy: false,
     timeoutBusy: false,
     myStats: { played: 0, won: 0, lost: 0 },
+    presets: null,
+    ludoCommEnabled: true,
+    ludoCommPct: 10,
+    botFallbackEnabled: true,
   };
 
   async function _refreshMyStats(renderAfter = false) {
@@ -559,13 +563,67 @@
       </svg>
     </span>`;
 
+    const presetList = Array.isArray(lState.presets) && lState.presets.length > 0
+      ? lState.presets
+      : [
+          { id: 'super_quick', title: '2 PLAYERS', variant_key: 'super_quick', match_type: 'free', entry_fee: 0, max_players: 2, duration_sec: 150, badge_text: 'SUPER QUICK', power_up_text: '⚡ Power-up Game!' },
+          { id: 'quick', title: '2 PLAYERS', variant_key: 'quick', match_type: 'free', entry_fee: 0, max_players: 2, duration_sec: 180, badge_text: 'QUICK', power_up_text: '' },
+        ];
+
+    const renderPresetBadge = (p) => {
+      const bText = String(p.badge_text || p.variant_key || 'QUICK').toUpperCase();
+      if (bText.includes('SUPER') || p.variant_key === 'super_quick') return superQuickBadge;
+      if (bText === 'QUICK' && (!p.match_type || p.match_type === 'free')) return quickBadge;
+      return `<span style="display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:900;font-style:italic;color:#0f172a;letter-spacing:0.2px;"><span>${esc(bText)}</span></span>`;
+    };
+
+    const cardsHtml = presetList.map((p, idx) => {
+      const slotNum = idx === 0 ? lState.slotBaseA : (lState.slotBaseB + idx * 3);
+      const isPaid = String(p.match_type || 'free').toLowerCase() === 'paid' && Number(p.entry_fee) > 0;
+      const fee = Number(p.entry_fee) || 0;
+      const nPl = Number(p.max_players) || 2;
+      const commPct = lState.ludoCommEnabled ? Math.min(30, Math.max(0, Number(lState.ludoCommPct) || 0)) : 0;
+      const pool = fee * nPl;
+      const winAmt = Math.max(0, pool - Math.floor((pool * commPct) / 100));
+      const keyArg = esc(String(p.id || p.variant_key || 'super_quick'));
+      const durMins = Math.floor((Number(p.duration_sec) || 150) / 60);
+      const durSecs = (Number(p.duration_sec) || 150) % 60;
+      const durChip = isPaid ? `⏱ ${durMins}m${durSecs ? ` ${durSecs}s` : ''}` : '';
+      return `
+        <div class="sz-ps-tcard">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;border-bottom:1px solid #f1f5f9;">
+            <span style="font-size:11px;font-weight:800;color:#475569;display:inline-flex;align-items:center;gap:4px;">
+              👥 ${slotNum}+
+            </span>
+            ${renderPresetBadge(p)}
+          </div>
+          <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div>
+              <div style="font-size:16px;font-weight:900;color:#0f172a;letter-spacing:0.2px;">${esc(p.title || `${nPl} PLAYERS`)}</div>
+              <div style="font-size:10px;font-weight:700;color:#64748b;margin-top:2px;">${isPaid ? `WIN C ${fmt(winAmt)} • ${durChip}` : '1 WINNER'}</div>
+            </div>
+            <span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:800;white-space:nowrap;">
+              🕒 <span class="ps-slot-timer">${slotStr}</span>
+            </span>
+            <button onclick="playZupeePlayStore('${keyArg}')" style="background:#16a34a;color:#ffffff;border:none;border-radius:999px;padding:9px 18px;font-size:12.5px;font-weight:900;box-shadow:0 3px 10px rgba(22,163,74,0.28);cursor:pointer;white-space:nowrap;">
+              ${isPaid ? `C ${fee}` : 'Play Now'}
+            </button>
+          </div>
+          ${p.power_up_text ? `
+            <div style="background:#fef8e6;padding:6px 14px;font-size:11px;font-weight:800;color:#92400e;display:flex;align-items:center;justify-content:flex-end;gap:4px;border-top:1px solid #fef3c7;">
+              <span>${esc(p.power_up_text)}</span>
+            </div>` : ''}
+        </div>
+      `;
+    }).join('');
+
     ob.innerHTML = `
       <div class="sz-ps-lobby-wrap" id="psLobbyScroll">
         <div class="sz-ps-lobby-hero">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <button onclick="closeOverlay()" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:#ffffff;font-size:15px;font-weight:800;padding:4px 2px;cursor:pointer;">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-              <span>Ludo</span>
+              <span>${esc(lState.card?.name || 'Ludo')}</span>
             </button>
             <div style="display:flex;align-items:center;gap:5px;">
               ${ludoWordmarkSvg}
@@ -581,52 +639,7 @@
         <div class="sz-ps-lobby-sheet">
           <div style="font-size:16px;font-weight:900;color:#0f172a;margin-bottom:12px;">Tournaments</div>
 
-          <!-- CARD 1: SUPER QUICK (Power-up Game) -->
-          <div class="sz-ps-tcard">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;border-bottom:1px solid #f1f5f9;">
-              <span style="font-size:11px;font-weight:800;color:#475569;display:inline-flex;align-items:center;gap:4px;">
-                👥 ${lState.slotBaseA}+
-              </span>
-              ${superQuickBadge}
-            </div>
-            <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <div>
-                <div style="font-size:16px;font-weight:900;color:#0f172a;letter-spacing:0.2px;">2 PLAYERS</div>
-                <div style="font-size:10px;font-weight:700;color:#64748b;margin-top:2px;">1 WINNER</div>
-              </div>
-              <span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:800;white-space:nowrap;">
-                🕒 <span class="ps-slot-timer">${slotStr}</span>
-              </span>
-              <button onclick="playZupeePlayStore('super_quick')" style="background:#16a34a;color:#ffffff;border:none;border-radius:999px;padding:9px 18px;font-size:12.5px;font-weight:900;box-shadow:0 3px 10px rgba(22,163,74,0.28);cursor:pointer;white-space:nowrap;">
-                Play Now
-              </button>
-            </div>
-            <div style="background:#fef8e6;padding:6px 14px;font-size:11px;font-weight:800;color:#92400e;display:flex;align-items:center;justify-content:flex-end;gap:4px;border-top:1px solid #fef3c7;">
-              <span>⚡ Power-up Game!</span>
-            </div>
-          </div>
-
-          <!-- CARD 2: QUICK -->
-          <div class="sz-ps-tcard">
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;border-bottom:1px solid #f1f5f9;">
-              <span style="font-size:11px;font-weight:800;color:#475569;display:inline-flex;align-items:center;gap:4px;">
-                👥 ${lState.slotBaseB}+
-              </span>
-              ${quickBadge}
-            </div>
-            <div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <div>
-                <div style="font-size:16px;font-weight:900;color:#0f172a;letter-spacing:0.2px;">2 PLAYERS</div>
-                <div style="font-size:10px;font-weight:700;color:#64748b;margin-top:2px;">1 WINNER</div>
-              </div>
-              <span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:800;white-space:nowrap;">
-                🕒 <span class="ps-slot-timer">${slotStr}</span>
-              </span>
-              <button onclick="playZupeePlayStore('quick')" style="background:#16a34a;color:#ffffff;border:none;border-radius:999px;padding:9px 18px;font-size:12.5px;font-weight:900;box-shadow:0 3px 10px rgba(22,163,74,0.28);cursor:pointer;white-space:nowrap;">
-                Play Now
-              </button>
-            </div>
-          </div>
+          ${cardsHtml}
 
           <div style="text-align:center;margin-top:26px;">
             <button onclick="document.getElementById('overlayBody')?.scrollTo({top:0,behavior:'smooth'})" style="background:none;border:none;cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;gap:2px;">
@@ -1260,6 +1273,22 @@
     }, 1000);
 
     const { sb, uid } = _app();
+    if (sb) {
+      Promise.all([
+        sb.from('ludo_table_presets').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+        sb.from('app_settings').select('ludo_commission_enabled,ludo_commission_pct,ludo_bot_fallback_enabled').eq('id', 1).maybeSingle(),
+      ]).then(([preRes, cfgRes]) => {
+        if (!preRes?.error && Array.isArray(preRes.data) && preRes.data.length > 0) {
+          lState.presets = preRes.data;
+        }
+        if (cfgRes?.data) {
+          lState.ludoCommEnabled = cfgRes.data.ludo_commission_enabled !== false;
+          lState.ludoCommPct = Number(cfgRes.data.ludo_commission_pct ?? 10);
+          lState.botFallbackEnabled = cfgRes.data.ludo_bot_fallback_enabled !== false;
+        }
+        if (_ludoOverlayOpen() && !lState.activeRoom && !lState.preFlow) _renderCurrentView();
+      }).catch(() => {});
+    }
     if (sb && uid) _refreshMyStats(false);
     if (sb && uid && !lState.activeRoom && !lState.preFlow) {
       const { data: openMem } = await sb
@@ -1287,10 +1316,17 @@
   };
 
   // Exact Play Store Join -> Game Joined -> Game starting in... -> Spotlight VS -> Board!
-  window.playZupeePlayStore = async function (variant) {
+  window.playZupeePlayStore = async function (variantOrId) {
     const { sb, uid, toast, openAuth } = _app();
     if (!uid) { openAuth?.('login', 'Sign in to play Ludo.'); return; }
-    const dur = variant === 'super_quick' ? 150 : 180;
+    const preset = (Array.isArray(lState.presets) ? lState.presets : []).find(
+      (p) => String(p.id) === String(variantOrId) || p.variant_key === variantOrId
+    );
+    const matchType = preset ? String(preset.match_type || 'free').toLowerCase() : 'free';
+    const entryFee = matchType === 'paid' ? Math.max(0, Number(preset?.entry_fee || 0)) : 0;
+    const maxPlayers = Number(preset?.max_players) === 4 ? 4 : 2;
+    const dur = preset ? (Number(preset.duration_sec) || 150) : (variantOrId === 'super_quick' ? 150 : 180);
+    const useBot = matchType === 'free' && lState.botFallbackEnabled !== false;
     const city = OPP_CITIES[Math.floor(Math.random() * OPP_CITIES.length)];
 
     lState.preFlow = { phase: 'joined', sec: 3, oppName: 'Win1764', oppCity: city, roomId: null, spinIdx: 0 };
@@ -1301,10 +1337,10 @@
     const startRpc = () => {
       if (rpcPromise) return rpcPromise;
       rpcPromise = sb.rpc('join_or_create_zupee_ludo', {
-        p_match_type: 'free',
-        p_entry_fee: 0,
-        p_max_players: 2,
-        p_with_bot: true,
+        p_match_type: matchType,
+        p_entry_fee: entryFee,
+        p_max_players: maxPlayers,
+        p_with_bot: useBot,
         p_duration_sec: dur,
       }).then(async ({ data, error }) => {
         if (error) throw error;

@@ -39,13 +39,17 @@ function getDeviceInfo(request) {
 }
 
 async function sbAdminFetch(env, path, options = {}) {
+  const sbUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const secKey = String(env.SUPABASE_SECRET_KEY || '').trim();
   const headers = {
-    apikey: env.SUPABASE_SECRET_KEY,
-    Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}`,
+    apikey: secKey,
     'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
-  const res = await fetch(`${env.SUPABASE_URL}${path}`, {
+  if (secKey && !secKey.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${secKey}`;
+  }
+  const res = await fetch(`${sbUrl}${path}`, {
     ...options,
     headers,
   });
@@ -60,7 +64,10 @@ async function sbAdminFetch(env, path, options = {}) {
 }
 
 async function requireSuperAdmin(request, env) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY || !env.SUPABASE_SECRET_KEY) {
+  const sbUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const pubKey = String(env.SUPABASE_PUBLISHABLE_KEY || '').trim();
+  const secKey = String(env.SUPABASE_SECRET_KEY || '').trim();
+  if (!sbUrl || !pubKey || !secKey) {
     return { error: json({ error: 'Server environment variables are not configured.' }, 500) };
   }
 
@@ -70,9 +77,9 @@ async function requireSuperAdmin(request, env) {
     return { error: json({ error: 'Missing authentication token.' }, 401) };
   }
 
-  const userRes = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+  const userRes = await fetch(`${sbUrl}/auth/v1/user`, {
     headers: {
-      apikey: env.SUPABASE_PUBLISHABLE_KEY,
+      apikey: pubKey,
       Authorization: `Bearer ${token}`,
     },
   });

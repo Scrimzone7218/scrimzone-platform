@@ -452,6 +452,8 @@ function _renderTournamentsTableHtml(filtered) {
                       ${_renderMatchTicketsBtnHtml(t.id, false)}
                       ${!locked && can('tournament_mgmt')
                         ? `<button class="act-pill" style="background:#fef3c7;color:#b45309;" onclick="openResultsForTournament('${t.id}')" title="Manual Scoreboard &amp; Prize Credit">${SZ_SVG.trophy} Results</button>` : ''}
+                      ${can('tournaments_add')
+                        ? `<button class="act-pill" style="background:#eff6ff;color:#2563eb;" onclick="_duplicateTournamentsByIds(['${t.id}'])" title="1-Click Clone Match Schedule">📋 Clone</button>` : ''}
                       ${locked
                         ? `<button class="act-pill" style="background:#f1f5f9;color:#64748b;" onclick="openTournamentForm('${t.id}')" title="Cancelled &amp; Locked">${SZ_SVG.lock} Locked</button>`
                         : (can('tournaments_edit_details') || can('tournaments_room_only') || can('tournaments_status_only'))
@@ -2795,13 +2797,29 @@ function renderTournamentMgmtPage(el) {
           </div>
         </div>` : ''}
 
-      <!-- Clean Manual Scoreboard Table -->
+      <!-- Clean Manual Scoreboard Table (With Inline Proof Viewer — 100% Manual Results) -->
+      ${(() => {
+        const tourAutoId = tour ? getAutoId(tour, state.tournaments) : '';
+        const matchTickets = (state.supportTickets || []).filter((tk) => {
+          if (tk.linked_id && tour && String(tk.linked_id) === String(tour.id)) return true;
+          const hay = `${tk.subject || ''} ${tk.message || ''}`.toLowerCase();
+          return tour && ((tourAutoId && hay.includes(`#${tourAutoId}`)) || (tour.title && hay.includes(tour.title.toLowerCase())));
+        });
+        const ticketsByUser = {};
+        matchTickets.forEach((tk) => {
+          if (!tk.user_id) return;
+          if (!ticketsByUser[tk.user_id]) ticketsByUser[tk.user_id] = [];
+          ticketsByUser[tk.user_id].push(tk);
+        });
+        window._resMatchTicketsCache = ticketsByUser;
+        return `
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Player IGN</th>
               <th>Slot / Group</th>
+              <th>Proof / Ticket</th>
               <th>Kills</th>
               <th>Rank #</th>
               <th>Extra / Rank ₹</th>
@@ -2812,16 +2830,24 @@ function renderTournamentMgmtPage(el) {
           </thead>
           <tbody>
             ${rows.length === 0
-              ? `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:26px;">No players found for this tournament/filter.</td></tr>`
+              ? `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:26px;">No players found for this tournament/filter.</td></tr>`
               : rows.map((r) => {
                   const total = (Number(r.kills) || 0) * perKill + (Number(r.extra_amount) || 0);
                   const disAttr = locked ? 'disabled' : '';
+                  const uTks = ticketsByUser[r.user_id] || [];
+                  const proofTk = uTks.find((x) => x.proof_url) || uTks[0] || null;
                   return `
                     <tr data-entry-id="${r.id}">
                       <td style="color:var(--purple-2);font-weight:800;">${esc(r.in_game_name)}</td>
                       <td style="white-space:nowrap;">
                         <span class="kpi-badge b-purple">${esc(r.slot_label)}</span>
                         ${r.group_name ? `<span class="kpi-badge b-blue" style="margin-left:3px;">${esc(r.group_name)}</span>` : ''}
+                      </td>
+                      <td>
+                        ${proofTk
+                          ? `<button type="button" class="act-pill" style="${proofTk.proof_url ? 'background:#fef3c7;color:#b45309;' : 'background:#eff6ff;color:#2563eb;'}" onclick="openResultProofModal('${escJs(proofTk.id)}','${escJs(r.in_game_name)}','${escJs(r.slot_label)}')">${proofTk.proof_url ? '📸 View Proof' : `🎫 Ticket (${uTks.length})`}</button>`
+                          : `<span style="font-size:10.5px;color:#94a3b8;">—</span>`
+                        }
                       </td>
                       <td><input id="rk-k-${r.id}" type="number" min="0" class="mini-input" ${disAttr} value="${r.kills || 0}" oninput="recalcRes('${r.id}',${perKill})" /></td>
                       <td><input id="rk-r-${r.id}" type="number" min="0" class="mini-input" ${disAttr} value="${r.rank_pos || 0}" oninput="recalcRes('${r.id}',${perKill})" /></td>
@@ -2841,7 +2867,8 @@ function renderTournamentMgmtPage(el) {
             }
           </tbody>
         </table>
-      </div>
+      </div>`;
+      })()}
 
       <!-- Explicit 2-Step Footer: Save Draft vs Credit Prizes -->
       ${tour && !locked && rows.length > 0 ? `
@@ -3161,4 +3188,38 @@ async function saveAndCreditResults(tourId) {
     showToast(err.message || 'Prize credit failed.', 'err');
     if (btn) { btn.disabled = false; btn.textContent = '💰 Save & Credit Prizes'; }
   }
+}
+
+function openResultProofModal(ticketId, ign, slotLabel) {
+  const tk = (state.supportTickets || []).find((t) => String(t.id) === String(ticketId));
+  if (!tk) return showToast('Proof / Ticket not found.', 'err');
+  openCustomModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #f1f5f9;background:#fff;">
+      <div>
+        <div style="font-size:13px;font-weight:900;color:var(--text-dark);">📸 Manual Result Proof Check</div>
+        <div style="font-size:11px;color:#64748b;margin-top:2px;">Player: <strong>${esc(ign || 'Player')}</strong> • Slot: <strong>${esc(slotLabel || '—')}</strong></div>
+      </div>
+      <button type="button" onclick="closeModal()" style="width:28px;height:28px;border-radius:8px;border:none;background:#fee2e2;color:#ef4444;font-weight:800;cursor:pointer;">✕</button>
+    </div>
+    <div class="modal-body" style="padding:16px 18px;gap:12px;background:#fff;">
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;">
+        <div style="font-size:11.5px;font-weight:800;color:#1e1b4b;">${esc(tk.subject || 'Match Proof / Query')}</div>
+        <div style="font-size:12px;color:#475569;margin-top:4px;white-space:pre-wrap;">${esc(tk.message || '')}</div>
+        <div style="font-size:10.5px;color:#94a3b8;margin-top:6px;">Status: ${esc(String(tk.status || 'open').toUpperCase())} • ${fmtDateTime(tk.created_at)}</div>
+      </div>
+      ${tk.proof_url
+        ? `<div style="text-align:center;background:#0f172a;border-radius:10px;padding:10px;">
+             <img src="${esc(tk.proof_url)}" alt="Player Proof" style="max-width:100%;max-height:360px;border-radius:8px;object-fit:contain;" />
+             <div style="margin-top:8px;">
+               <a href="${esc(tk.proof_url)}" target="_blank" rel="noopener" style="color:#93c5fd;font-size:11.5px;font-weight:700;text-decoration:none;">↗ Open Full Resolution Screenshot</a>
+             </div>
+           </div>`
+        : `<div style="text-align:center;padding:18px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;font-size:11.5px;color:#92400e;">No image screenshot attached on this ticket.</div>`
+      }
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn-purple btn-sm btn-outline" onclick="closeModal();navigate('support')">Open Full Ticket ↗</button>
+        <button type="button" class="btn-purple btn-sm" onclick="closeModal()">Done Reviewing</button>
+      </div>
+    </div>
+  `);
 }

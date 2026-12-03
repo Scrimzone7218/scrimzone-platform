@@ -57,6 +57,9 @@ const MENU_ITEMS = [
   { section: '3. MATCHES', hubRoot: true, id: 'tournaments', label: 'Esports Matches', icon: '🏆', sub: 'CREATE MATCHES, SLOTS, ROOM IDS & REFUNDS', perms: ['tournaments_view', 'tournaments_add', 'tournaments_edit_details', 'tournaments_room_only', 'tournaments_status_only', 'tournaments_cancel'] },
   { section: '3. MATCHES', id: 'tournament-mgmt', label: 'Registrations & Results', icon: '🧩', sub: 'GROUPS, PARTICIPANTS & PRIZE DISTRIBUTION', perms: ['tournament_mgmt'] },
 
+  // 3B. STANDALONE LUDO ENGINE HUB
+  { section: '3B. LUDO ENGINE', hubRoot: true, id: 'ludo-engine', label: 'Ludo Engine', icon: '🎲', sub: 'LUDO TABLES, COMMISSION % & LIVE ROOMS', perms: ['games_manage', 'dashboard_view'] },
+
   // 4. FINANCE HUB
   { section: '4. FINANCE', hubRoot: true, id: 'deposits', label: 'Finance Hub', icon: '💰', sub: 'DEPOSITS, WITHDRAWALS & UNIFIED LEDGER', perms: ['deposits_manage'] },
   { section: '4. FINANCE', id: 'withdrawals', label: 'Withdrawals', icon: '💸', sub: 'PROCESS & AUDIT PLAYER PAYOUTS', perms: ['withdrawals_manage', 'bank_transfers_manage'] },
@@ -261,6 +264,11 @@ const state = {
   supportReplyMode: 'reply',
   staffAccounts: [],
   activityLogs: [],
+  ludoRooms: [],
+  ludoRoomsAll: [],
+  ludoPresets: [],
+  walletLedger: [],
+  editingLudoPresetId: null,
 
   realtimeStarted: false,
   realtimeStatus: 'CONNECTING',
@@ -788,12 +796,14 @@ async function syncAllData(notify = false, opts = {}) {
       sb.from('support_canned_replies').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
       sb.from('wallet_transactions').select('*').order('created_at', { ascending: false }).limit(500),
       sb.from('tournament_rooms').select('*').then((r) => r).catch(() => ({ data: [], error: true })),
-      sb.from('ludo_rooms').select('id,status,match_type,entry_fee,prize_pool,platform_fee,completed_at').eq('status', 'completed').order('completed_at', { ascending: false }).limit(500).then((r) => r).catch(() => ({ data: [], error: true })),
+      sb.from('ludo_rooms').select('id,room_code,title,status,match_type,entry_fee,prize_pool,platform_fee,max_players,duration_sec,created_at,completed_at').order('created_at', { ascending: false }).limit(200).then((r) => r).catch(() => ({ data: [], error: true })),
+      sb.from('ludo_table_presets').select('*').order('sort_order', { ascending: true }).then((r) => r).catch(() => ({ data: [], error: true })),
+      sb.from('wallet_ledger').select('*').order('created_at', { ascending: false }).limit(500).then((r) => r).catch(() => ({ data: [], error: true })),
     ];
 
     const [
       setRes, banRes, cardRes, modeRes, tourRes, entRes,
-      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes, wTxnRes, roomRes, ludoRes
+      profRes, depRes, wdRes, taskRes, notRes, comRes, supRes, rewBanRes, comBanRes, comSetRes, supMsgRes, supCanRes, wTxnRes, roomRes, ludoRes, ludoPresetRes, ledgerRes
     ] = await Promise.all(queries);
 
     if (setRes.data) {
@@ -821,7 +831,13 @@ async function syncAllData(notify = false, opts = {}) {
     }
     if (!entRes.error) state.entries = entRes.data || [];
     if (!profRes.error) state.profiles = profRes.data || [];
-    if (!ludoRes?.error) state.ludoRooms = ludoRes.data || [];
+    if (!ludoRes?.error) {
+      const allLudo = ludoRes.data || [];
+      state.ludoRoomsAll = allLudo;
+      state.ludoRooms = allLudo.filter((r) => r.status === 'completed');
+    }
+    if (!ludoPresetRes?.error) state.ludoPresets = ludoPresetRes.data || [];
+    if (!ledgerRes?.error) state.walletLedger = ledgerRes.data || [];
     if (!depRes.error) state.deposits = depRes.data || [];
     if (!wdRes.error) state.withdrawals = wdRes.data || [];
     if (!taskRes.error) state.bonusTasks = taskRes.data || [];
@@ -1064,6 +1080,7 @@ function renderPage() {
     rewards: renderRewardsPage,
     tournaments: renderTournamentsPage,
     'tournament-mgmt': renderTournamentMgmtPage,
+    'ludo-engine': renderLudoEnginePage,
     leaderboard: renderLeaderboardPage,
     users: renderUsersPage,
     community: renderCommunityPage,

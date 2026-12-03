@@ -4419,10 +4419,17 @@
       } else if (f === 'tx') {
         listHtml = state.transactions.length === 0
           ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No coin transactions yet.</div>`
-          : state.transactions.map((tx) => `
+          : state.transactions.map((tx) => {
+              const eng = (window.SzCore && window.SzCore.getTxEngineMeta)
+                ? window.SzCore.getTxEngineMeta(tx)
+                : { label: '💳 Wallet', bg: 'rgba(59,130,246,0.16)', border: 'rgba(96,165,250,0.4)', color: '#93c5fd' };
+              return `
               <div class="card flex-between gap-10">
                 <div style="min-width:0;">
-                  <div class="font-bold" style="font-size:12.5px;">${esc(tx.title)}</div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="font-bold" style="font-size:12.5px;">${esc(tx.title)}</span>
+                    <span style="font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;background:${eng.bg};border:1px solid ${eng.border};color:${eng.color};">${eng.label}</span>
+                  </div>
                   ${tx.remark ? `<div class="text-xs text-gold font-bold mt-6">Reason: ${esc(tx.remark)}</div>` : ''}
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
                     ${tx.ref_code ? `<button type="button" class="match-id-pill" onclick="copyText('#${esc(tx.ref_code)}', 'Transaction ID #${esc(tx.ref_code)} copied!')">TXN #${esc(tx.ref_code)}</button>` : ''}
@@ -4435,7 +4442,8 @@
                   </div>
                   <div class="text-xs text-muted">${esc(tx.status)}</div>
                 </div>
-              </div>`).join('');
+              </div>`;
+            }).join('');
       } else {
         listHtml = allReqs.length === 0
           ? `<div class="card text-xs text-muted" style="text-align:center;padding:28px;">No deposit or withdrawal requests yet.</div>`
@@ -4756,9 +4764,9 @@
             </div>
           </div>
           <div class="wallet-grid">
-            <div class="wallet-box"><div class="font-black text-gold">${p.deposited_coins}</div><div class="text-xs text-muted mt-6">Deposited</div></div>
-            <div class="wallet-box"><div class="font-black text-green">${p.winning_coins}</div><div class="text-xs text-muted mt-6">Winning</div></div>
-            <div class="wallet-box"><div class="font-black" style="color:#c4b5fd;">${p.bonus_coins}</div><div class="text-xs text-muted mt-6">Bonus</div></div>
+            <div class="wallet-box"><div class="font-black text-gold">${p.deposited_coins}</div><div class="text-xs text-muted mt-6">Deposited</div><div style="font-size:9px;color:#94a3b8;margin-top:2px;">Play Only</div></div>
+            <div class="wallet-box"><div class="font-black text-green">${p.winning_coins}</div><div class="text-xs text-muted mt-6">Winning</div><div style="font-size:9px;color:#6ee7b7;margin-top:2px;">Withdrawable</div></div>
+            <div class="wallet-box"><div class="font-black" style="color:#c4b5fd;">${p.bonus_coins}</div><div class="text-xs text-muted mt-6">Bonus</div><div style="font-size:9px;color:#94a3b8;margin-top:2px;">Rewards</div></div>
           </div>
           ${Number(p.pending_recovery) > 0 ? `
             <div style="background:rgba(245,158,11,0.13);border:1px solid rgba(251,191,36,0.45);border-radius:10px;padding:9px 11px;">
@@ -6423,6 +6431,7 @@
 
     window.addEventListener('DOMContentLoaded', initApp);
   </script>
-  <script src="/ludo-arena.js?v=11"></script>
+  <script src="/sz-core.js?v=1"></script>
+  <script src="/ludo-arena.js?v=12"></script>
 </body>
 </html>
