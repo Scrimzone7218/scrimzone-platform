@@ -41,8 +41,16 @@ function getDeviceInfo(request) {
   return `${browser} • ${os}`;
 }
 
+function cleanSbUrl(raw) {
+  const s = String(raw || '').trim();
+  const mdMatch = s.match(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/i);
+  if (mdMatch) return mdMatch[1].replace(/\/+$/, '');
+  const urlMatch = s.match(/https?:\/\/[^\s\])"']+/i);
+  return (urlMatch ? urlMatch[0] : s).replace(/\/+$/, '');
+}
+
 async function sbAdminFetch(env, path, options = {}, fallbackJwt = '') {
-  const sbUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const sbUrl = cleanSbUrl(env.SUPABASE_URL);
   const secKey = String(env.SUPABASE_SECRET_KEY || '').trim();
   const pubKey = String(env.SUPABASE_PUBLISHABLE_KEY || '').trim();
   const headers = {
@@ -85,7 +93,7 @@ async function sbAdminFetch(env, path, options = {}, fallbackJwt = '') {
 }
 
 async function getAuthenticatedUser(request, env) {
-  const sbUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const sbUrl = cleanSbUrl(env.SUPABASE_URL);
   const pubKey = String(env.SUPABASE_PUBLISHABLE_KEY || '').trim();
   const authHeader = request.headers.get('Authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -121,7 +129,7 @@ export async function onRequest(context) {
   }
 
   try {
-    const sbUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const sbUrl = cleanSbUrl(env.SUPABASE_URL);
     const pubKey = String(env.SUPABASE_PUBLISHABLE_KEY || '').trim();
     const secKey = String(env.SUPABASE_SECRET_KEY || '').trim();
 
