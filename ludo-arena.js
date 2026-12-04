@@ -642,16 +642,16 @@
     ob.innerHTML = `
       <div class="sz-ps-lobby-wrap" id="psLobbyScroll">
         <div class="sz-ps-lobby-hero">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <button onclick="closeOverlay()" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:#ffffff;font-size:15px;font-weight:800;padding:4px 2px;cursor:pointer;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;z-index:2;">
+            <button onclick="closeOverlay()" style="position:relative;z-index:5;flex-shrink:0;display:flex;align-items:center;gap:6px;background:none;border:none;color:#ffffff;font-size:15px;font-weight:800;padding:6px 4px;cursor:pointer;">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
               <span>${esc(lState.card?.name || 'Ludo')}</span>
             </button>
-            <div style="display:flex;align-items:center;gap:5px;">
+            <div style="display:flex;align-items:center;gap:5px;pointer-events:none;">
               ${ludoWordmarkSvg}
               ${miniBoard}
             </div>
-            <div style="background:#ffffff;color:#1e3a8a;border-radius:999px;padding:5px 13px;font-size:12px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,0.22);">
+            <div style="background:#ffffff;color:#1e3a8a;border-radius:999px;padding:5px 13px;font-size:12px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,0.22);flex-shrink:0;">
               C ${fmt(myCoinVal)}
             </div>
           </div>
@@ -1452,6 +1452,8 @@
         .from('ludo_players')
         .select('room_id, ludo_rooms!inner(id, status, created_at)')
         .eq('user_id', uid)
+        .eq('is_eliminated', false)
+        .gte('round_no', 1)
         .in('ludo_rooms.status', ['waiting', 'playing'])
         .order('joined_at', { ascending: false })
         .limit(1);
@@ -1679,10 +1681,15 @@
     try {
       const tid = lState.selectedTableId || lState.tables[0]?.id;
       if (!tid) throw new Error('Table not found.');
-      const { error } = await sb.rpc('forfeit_ludo_match', { p_table_id: tid });
+      const { data, error } = await sb.rpc('forfeit_ludo_match', { p_table_id: tid });
       if (error) throw error;
-      await _fetchRoomState(lState.activeRoom.id);
-      await syncAll(true);
+      if (data?.finished) {
+        await _fetchRoomState(lState.activeRoom.id);
+        await syncAll(true);
+      } else {
+        await window.exitCompletedLudo();
+        toast('You left the match.', 'info');
+      }
     } catch (e) { toast(e.message || 'Could not exit game.', 'error'); }
   };
 
