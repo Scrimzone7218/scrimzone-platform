@@ -1272,7 +1272,7 @@
       if (ms.toPos === 56) _sfx.home();
     }
 
-    if (!silent) _renderCurrentView();
+    if (!silent && !lState.settingsOpen) _renderCurrentView();
     _maybeRunBotOrTimeout();
   }
 
@@ -1708,7 +1708,7 @@
     lState.missPopup = null;
     lState.missBanner = null;
     lState.lastSeenEvent = '';
-    await syncAll(true);
     _renderCurrentView();
+    syncAll(true).catch(() => {});
   };
 })();
