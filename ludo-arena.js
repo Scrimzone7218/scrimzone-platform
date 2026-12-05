@@ -155,6 +155,9 @@
     missPopup: null, // { seat, count, name, expiresAt }
     missBanner: null, // { text, expiresAt }
     cutSpark: null, // { text, expiresAt }
+    reactions: {}, // { [seatIndex]: { emoji, expiresAt } }
+    lastReactAt: 0,
+    lastPlayedVariant: null,
     waitingUntil: 0,
     lastSeenEvent: '',
     lastSeenTurnKey: '',
@@ -501,6 +504,12 @@
       return `<img src="${esc(player.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;">`;
     }
     return `<span>${initial}</span>`;
+  }
+
+  function _renderReactionBubble(seatIdx) {
+    const r = lState.reactions && lState.reactions[seatIdx];
+    if (!r || r.expiresAt <= Date.now()) return '';
+    return `<div style="position:absolute;top:-24px;left:50%;background:#ffffff;border:2px solid #93c5fd;border-radius:999px;padding:2px 8px;font-size:16px;line-height:1.2;box-shadow:0 4px 12px rgba(0,0,0,0.28);pointer-events:none;z-index:35;animation:szReactFloat 2.4s ease-out forwards;">${r.emoji}</div>`;
   }
 
   // ---- LOBBY SCREEN (EXACT MEDIA_1796281028037) ----
@@ -899,6 +908,7 @@
       const active = isSeatTurn(pl);
       const diceShown = active ? (table.dice_value || 5) : 5;
       const avatarEl = `<div style="position:relative;">
+        ${_renderReactionBubble(pl.seat_index)}
         <div class="sz-ps-avatar-ring">
           <div class="sz-ps-avatar-inner">${_renderDockAvatar(pl, false, esc)}</div>
         </div>
@@ -935,7 +945,9 @@
             <span style="font-size:14px;">⏱</span><span>${mm}:${ss}</span>
           </div>
 
-          <div style="width:72px;"></div>
+          <div style="display:flex;align-items:center;gap:4px;background:rgba(11,78,162,0.75);border:1.5px solid rgba(255,255,255,0.4);border-radius:999px;padding:2px 5px;box-shadow:0 3px 8px rgba(0,0,0,0.18);">
+            ${['🔥', '👍', '😂', '🍀'].map((em) => `<button type="button" onclick="sendLudoReaction('${em}')" aria-label="React ${em}" style="background:none;border:none;font-size:14px;line-height:1;padding:3px;cursor:pointer;">${em}</button>`).join('')}
+          </div>
         </div>
 
         <!-- TOP OPPONENT DOCK(S) -->
@@ -959,7 +971,8 @@
               ${esc(myPlayer?.display_name || 'You')}
             </div>
             <div style="display:flex;align-items:center;gap:10px;">
-              <button onclick="openMyLudoProfile()" aria-label="My Profile" style="background:none;border:none;padding:0;cursor:pointer;">
+              <button onclick="openMyLudoProfile()" aria-label="My Profile" style="background:none;border:none;padding:0;cursor:pointer;position:relative;">
+                ${_renderReactionBubble(myPlayer?.seat_index)}
                 <div class="sz-ps-avatar-ring">
                   <div class="sz-ps-avatar-inner">${_renderDockAvatar(myPlayer, true, esc)}</div>
                 </div>
@@ -995,7 +1008,8 @@
                 <div class="sz-ps-dice-bubble tail-right ${isSeatTurn(brPlayer) ? 'is-active-turn' : ''}">
                   <button disabled class="sz-ps-dice-box" style="opacity:${isSeatTurn(brPlayer) ? 1 : 0.72};">${_renderDiceSvg(isSeatTurn(brPlayer) ? (table.dice_value || 5) : 5, 32)}</button>
                 </div>
-                <div class="sz-ps-avatar-ring">
+                <div class="sz-ps-avatar-ring" style="position:relative;">
+                  ${_renderReactionBubble(brPlayer.seat_index)}
                   <div class="sz-ps-avatar-inner">${_renderDockAvatar(brPlayer, false, esc)}</div>
                 </div>
               </div>
@@ -1175,9 +1189,14 @@
           </div>
         </div>
 
-        <button onclick="exitCompletedLudo()" style="width:100%;padding:14px;border-radius:999px;border:none;background:linear-gradient(180deg,#ffd43b,#f59f00);color:#3b1e00;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.35);">
-          Go to lobby
-        </button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <button onclick="playAgainCompletedLudo()" style="width:100%;padding:14px 10px;border-radius:999px;border:none;background:linear-gradient(180deg,#ffd43b,#f59f00);color:#3b1e00;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.35);">
+            🔄 Play Again
+          </button>
+          <button onclick="exitCompletedLudo()" style="width:100%;padding:14px 10px;border-radius:999px;border:2px solid rgba(255,255,255,0.45);background:rgba(15,23,42,0.55);color:#ffffff;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.28);">
+            Go to lobby
+          </button>
+        </div>
       </div>
     `;
   }
@@ -1326,6 +1345,18 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_rooms', filter: `id=eq.${roomId}` }, () => _fetchRoomState(roomId))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_tables', filter: `room_id=eq.${roomId}` }, () => _fetchRoomState(roomId))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_players', filter: `room_id=eq.${roomId}` }, () => _fetchRoomState(roomId))
+      .on('broadcast', { event: 'react' }, ({ payload }) => {
+        if (!payload || payload.seat === undefined || !payload.emoji) return;
+        lState.reactions = { ...(lState.reactions || {}), [payload.seat]: { emoji: String(payload.emoji).slice(0, 4), expiresAt: Date.now() + 2500 } };
+        _renderCurrentView();
+        setTimeout(() => {
+          const cur = lState.reactions?.[payload.seat];
+          if (cur && cur.expiresAt <= Date.now()) {
+            delete lState.reactions[payload.seat];
+            _renderCurrentView();
+          }
+        }, 2550);
+      })
       .subscribe();
 
     lState.pollTimer = setInterval(() => {
@@ -1476,6 +1507,7 @@
 
   // Exact Play Store Join -> Game Joined -> Game starting in... -> Spotlight VS -> Board!
   window.playZupeePlayStore = async function (variantOrId) {
+    lState.lastPlayedVariant = variantOrId;
     const { sb, uid, toast, openAuth } = _app();
     if (!uid) { openAuth?.('login', 'Sign in to play Ludo.'); return; }
     const preset = (Array.isArray(lState.presets) ? lState.presets : []).find(
@@ -1693,6 +1725,44 @@
     } catch (e) { toast(e.message || 'Could not exit game.', 'error'); }
   };
 
+  window.sendLudoReaction = function (emoji) {
+    const { uid } = _app();
+    if (!uid || !lState.activeRoom || Date.now() - lState.lastReactAt < 1200) return;
+    const mine = lState.players.find((p) => p.user_id === uid);
+    if (!mine) return;
+    lState.lastReactAt = Date.now();
+    const safeEmoji = ['🔥', '👍', '😂', '🍀'].includes(emoji) ? emoji : '👍';
+    lState.reactions = { ...(lState.reactions || {}), [mine.seat_index]: { emoji: safeEmoji, expiresAt: Date.now() + 2500 } };
+    _renderCurrentView();
+    try {
+      if (lState.channel) {
+        lState.channel.send({ type: 'broadcast', event: 'react', payload: { seat: mine.seat_index, emoji: safeEmoji } });
+      }
+    } catch {}
+    setTimeout(() => {
+      const cur = lState.reactions?.[mine.seat_index];
+      if (cur && cur.expiresAt <= Date.now()) {
+        delete lState.reactions[mine.seat_index];
+        _renderCurrentView();
+      }
+    }, 2550);
+  };
+
+  window.playAgainCompletedLudo = async function () {
+    const prevRoom = lState.activeRoom;
+    let targetVariant = lState.lastPlayedVariant;
+    if (!targetVariant && prevRoom && Array.isArray(lState.presets)) {
+      const matchPreset = lState.presets.find((p) =>
+        String(p.match_type || '').toLowerCase() === String(prevRoom.match_type || '').toLowerCase() &&
+        Number(p.entry_fee || 0) === Number(prevRoom.entry_fee || 0) &&
+        Number(p.max_players || 2) === Number(prevRoom.max_players || 2)
+      );
+      if (matchPreset) targetVariant = matchPreset.id || matchPreset.variant_key;
+    }
+    await window.exitCompletedLudo();
+    await window.playZupeePlayStore(targetVariant || 'super_quick');
+  };
+
   window.exitCompletedLudo = async function () {
     const { sb: _sbInst, syncAll } = _app();
     if (_musicTimer) { clearInterval(_musicTimer); _musicTimer = null; }
@@ -1705,6 +1775,7 @@
     lState.selectedTableId = null;
     lState.lastPosByPlayer = {};
     lState.animPos = {};
+    lState.reactions = {};
     lState.missPopup = null;
     lState.missBanner = null;
     lState.lastSeenEvent = '';
