@@ -655,20 +655,20 @@
 
     ob.innerHTML = `
       <div class="sz-ps-lobby-wrap" id="psLobbyScroll">
-        <div class="sz-ps-lobby-hero">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;z-index:2;">
-            <button onclick="closeOverlay()" style="position:relative;z-index:5;flex-shrink:0;display:flex;align-items:center;gap:6px;background:none;border:none;color:#ffffff;font-size:15px;font-weight:800;padding:6px 4px;cursor:pointer;">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-              <span>${esc(lState.card?.name || 'Ludo')}</span>
-            </button>
-            <div style="display:flex;align-items:center;gap:5px;pointer-events:none;">
-              ${ludoWordmarkSvg}
-              ${miniBoard}
-            </div>
-            <div style="background:#ffffff;color:#1e3a8a;border-radius:999px;padding:5px 13px;font-size:12px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,0.22);flex-shrink:0;">
-              C ${fmt(myCoinVal)}
-            </div>
+        <div style="position:sticky;top:0;z-index:25;background:linear-gradient(180deg,#04135e 0%,#08238c 100%);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 2px 10px rgba(2,10,50,0.35);">
+          <button onclick="closeOverlay()" style="position:relative;z-index:5;flex-shrink:0;display:flex;align-items:center;gap:6px;background:none;border:none;color:#ffffff;font-size:15px;font-weight:800;padding:6px 4px;cursor:pointer;">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>${esc(lState.card?.name || 'Ludo')}</span>
+          </button>
+          <div style="display:flex;align-items:center;gap:5px;pointer-events:none;">
+            ${ludoWordmarkSvg}
+            ${miniBoard}
           </div>
+          <div style="background:#ffffff;color:#1e3a8a;border-radius:999px;padding:5px 13px;font-size:12px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,0.22);flex-shrink:0;">
+            C ${fmt(myCoinVal)}
+          </div>
+        </div>
+        <div class="sz-ps-lobby-hero" style="padding-top:2px;">
           ${perspectiveBoardSvg}
         </div>
 
@@ -1764,7 +1764,12 @@
       if (!_ludoOverlayOpen()) {
         const ludoCard = (st.gameCards || []).find((g) => String(g.game_type || '').toUpperCase() === 'LUDO');
         if (ludoCard && typeof window.openLudoArena === 'function') {
-          await window.openLudoArena(ludoCard, true);
+          await window.openLudoArena(ludoCard, false);
+        } else {
+          document.body.classList.add('sz-ludo-open');
+          const titleEl = document.getElementById('overlayTitle');
+          if (titleEl) titleEl.textContent = 'Ludo';
+          document.getElementById('overlayScreen')?.classList.add('open');
         }
       }
       const { data, error } = await sb.rpc('join_friend_ludo_room', { p_room_code_or_id: code });

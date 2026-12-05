@@ -2598,6 +2598,7 @@ function renderTournamentMgmtPage(el) {
               ? `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:26px;">No registrations found.</td></tr>`
               : filtered.map((e, i) => {
                   const t = getTourById(e.tournament_id);
+                  const locked = _isTourLocked(t);
                   const p = getProfileById(e.user_id);
                   const tId = t ? getAutoId(t, state.tournaments) : '';
                   const pId = p ? getAutoId(p, state.profiles || []) : '';
@@ -2611,7 +2612,7 @@ function renderTournamentMgmtPage(el) {
                       <td>${e.entry_fee_paid} C</td>
                       <td>${e.group_name ? `<span class="kpi-badge b-blue">${esc(e.group_name)}</span>` : '—'}</td>
                       <td style="font-size:11.5px;color:var(--text-muted);">${fmtDateTime(e.created_at)}</td>
-                      <td><button class="btn-purple btn-xs btn-red" onclick="openRemovePlayerModal('${e.id}','${e.tournament_id}')">Remove</button></td>
+                      <td>${!locked ? `<button class="btn-purple btn-xs btn-red" onclick="openRemovePlayerModal('${e.id}','${e.tournament_id}')">Remove</button>` : `<span style="font-size:11px;color:#94a3b8;">Locked</span>`}</td>
                     </tr>`;
                 }).join('')
             }
