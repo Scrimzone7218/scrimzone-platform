@@ -160,6 +160,9 @@
     lastPlayedVariant: null,
     connLost: false,
     onlineBound: false,
+    friendFee: 0,
+    friendPlayers: 2,
+    friendCodeInput: '',
     waitingUntil: 0,
     lastSeenEvent: '',
     lastSeenTurnKey: '',
@@ -674,6 +677,54 @@
 
           ${cardsHtml}
 
+          <div class="sz-ps-tcard" style="margin-top:16px;border-color:#c4b5fd;">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:linear-gradient(135deg,#ede9fe,#f5f3ff);border-bottom:1px solid #e9d5ff;">
+              <div>
+                <div style="font-size:13.5px;font-weight:900;color:#4c1d95;">👥 Play With Friends (Private Room)</div>
+                <div style="font-size:10px;font-weight:700;color:#6d28d9;">Create room &amp; invite friends OR join with Room Code</div>
+              </div>
+            </div>
+            <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${[0, 10, 25, 50, 100].map((fee) => `
+                  <button type="button" onclick="setFriendLudoFee(${fee})" style="
+                    padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;cursor:pointer;
+                    border:1px solid ${lState.friendFee === fee ? '#7c3aed' : '#e2e8f0'};
+                    background:${lState.friendFee === fee ? '#7c3aed' : '#f8fafc'};
+                    color:${lState.friendFee === fee ? '#fff' : '#334155'};
+                  ">${fee === 0 ? 'FREE' : `C ${fee}`}</button>`).join('')}
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="display:flex;gap:6px;">
+                  ${[2, 4].map((np) => `
+                    <button type="button" onclick="setFriendLudoPlayers(${np})" style="
+                      padding:6px 12px;border-radius:9px;font-size:11.5px;font-weight:800;cursor:pointer;
+                      border:1px solid ${lState.friendPlayers === np ? '#16a34a' : '#e2e8f0'};
+                      background:${lState.friendPlayers === np ? '#dcfce7' : '#f8fafc'};
+                      color:${lState.friendPlayers === np ? '#15803d' : '#475569'};
+                    ">${np} Players</button>`).join('')}
+                </div>
+                <button type="button" onclick="createFriendLudoRoom()" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;border:none;border-radius:999px;padding:8px 16px;font-size:12px;font-weight:900;cursor:pointer;">
+                  + Create Room
+                </button>
+              </div>
+              <div style="display:flex;gap:7px;padding-top:8px;border-top:1px dashed #e2e8f0;">
+                <input
+                  id="friendLudoCodeInp"
+                  type="text"
+                  maxlength="12"
+                  value="${esc(lState.friendCodeInput || '')}"
+                  oninput="this.value=this.value.toUpperCase();lState.friendCodeInput=this.value"
+                  placeholder="Enter Room Code"
+                  style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:12px;font-weight:800;font-family:monospace;text-transform:uppercase;color:#0f172a;background:#f8fafc;"
+                />
+                <button type="button" onclick="joinFriendLudoByCode()" style="background:#0f172a;color:#fff;border:none;border-radius:9px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">
+                  Join Code
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div style="text-align:center;margin-top:26px;">
             <button onclick="document.getElementById('overlayBody')?.scrollTo({top:0,behavior:'smooth'})" style="background:none;border:none;cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;gap:2px;">
               <span style="font-size:26px;">🚀</span>
@@ -806,6 +857,26 @@
               </div>
             `).join('')}
           </div>
+
+          ${room.visibility === 'private' ? (() => {
+            const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
+            return `
+              <div style="margin-top:14px;padding-top:12px;border-top:1px dashed rgba(255,255,255,0.18);text-align:left;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                  <span style="font-size:11px;font-weight:800;color:#fde047;">INVITE FRIENDS TO THIS ROOM</span>
+                  <button type="button" onclick="copyText('${esc(room.room_code || '')}','Room Code copied!')" style="background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.3);color:#fff;font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;cursor:pointer;">📋 ${esc(room.room_code || '')}</button>
+                </div>
+                ${friends.length === 0
+                  ? `<div style="font-size:11px;color:#94a3b8;">Share Room Code above with friends, or connect friends in Chat Hub!</div>`
+                  : `<div style="display:flex;flex-direction:column;gap:6px;max-height:130px;overflow-y:auto;">
+                      ${friends.map((fr) => `
+                        <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.06);border-radius:8px;padding:6px 10px;">
+                          <span style="font-size:12px;font-weight:700;color:#fff;">${fr.is_online ? '🟢 ' : ''}${esc(fr.full_name)}</span>
+                          <button type="button" onclick="inviteFriendToLudo('${room.id}','${fr.friend_id}')" style="background:#16a34a;color:#fff;border:none;border-radius:999px;padding:4px 10px;font-size:10.5px;font-weight:800;cursor:pointer;">Invite</button>
+                        </div>`).join('')}
+                     </div>`}
+              </div>`;
+          })() : ''}
 
           <button onclick="leaveWaitingLudoRoom('${room.id}')" style="margin-top:18px;width:100%;padding:12px;border-radius:999px;border:none;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#ffffff;font-size:13.5px;font-weight:900;cursor:pointer;box-shadow:0 4px 12px rgba(239,68,68,0.35);">
             ${isPaid ? `Cancel & Refund C ${fmt(room.entry_fee)}` : 'Leave Lobby'}
@@ -1646,6 +1717,65 @@
         _renderCurrentView();
       }
     }, 250);
+  };
+
+  window.setFriendLudoFee = function (f) { lState.friendFee = Number(f) || 0; _renderLobby(); };
+  window.setFriendLudoPlayers = function (n) { lState.friendPlayers = Number(n) === 4 ? 4 : 2; _renderLobby(); };
+
+  window.createFriendLudoRoom = async function () {
+    const { sb, uid, toast, openAuth } = _app();
+    if (!uid) { openAuth?.('login', 'Sign in to play Ludo with friends.'); return; }
+    try {
+      const fee = Number(lState.friendFee) || 0;
+      const maxP = Number(lState.friendPlayers) === 4 ? 4 : 2;
+      const { data, error } = await sb.rpc('create_friend_ludo_room', {
+        p_match_type: fee > 0 ? 'paid' : 'free',
+        p_entry_fee: fee,
+        p_max_players: maxP,
+        p_duration_sec: 150,
+      });
+      if (error) throw error;
+      const rid = data?.room_id;
+      if (!rid) throw new Error('Could not create room.');
+      await _fetchRoomState(rid, true);
+      _subscribeRoom(rid);
+      _renderCurrentView();
+      toast(`Friend Ludo Room ${data?.room_code || ''} ready!`, 'success');
+    } catch (e) { toast(e.message || 'Could not create Friend Ludo room.', 'error'); }
+  };
+
+  window.inviteFriendToLudo = async function (roomId, friendId) {
+    const { sb, toast } = _app();
+    if (!sb || !roomId || !friendId) return;
+    try {
+      const { error } = await sb.rpc('invite_friend_to_ludo_room', { p_room_id: roomId, p_friend_id: friendId });
+      if (error) throw error;
+      toast('Ludo invite sent to friend!', 'success');
+      if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
+    } catch (e) { toast(e.message || 'Could not send invite.', 'error'); }
+  };
+
+  window.joinFriendLudoByCode = async function (codeArg) {
+    const { sb, uid, st, toast, openAuth } = _app();
+    if (!uid) { openAuth?.('login', 'Sign in to join a Friend Ludo room.'); return; }
+    const code = String(codeArg || lState.friendCodeInput || document.getElementById('friendLudoCodeInp')?.value || '').trim().toUpperCase();
+    if (!code) return toast('Enter Room Code first.', 'error');
+    try {
+      if (!_ludoOverlayOpen()) {
+        const ludoCard = (st.gameCards || []).find((g) => String(g.game_type || '').toUpperCase() === 'LUDO');
+        if (ludoCard && typeof window.openLudoArena === 'function') {
+          await window.openLudoArena(ludoCard, true);
+        }
+      }
+      const { data, error } = await sb.rpc('join_friend_ludo_room', { p_room_code_or_id: code });
+      if (error) throw error;
+      const rid = data?.room_id;
+      if (!rid) throw new Error('Room not found.');
+      await _fetchRoomState(rid, true);
+      _subscribeRoom(rid);
+      _syncMusicLoop();
+      _renderCurrentView();
+    } catch (e) { toast(e.message || 'Could not join Friend Ludo room.', 'error'); }
   };
 
   window.leaveWaitingLudoRoom = async function (roomId) {

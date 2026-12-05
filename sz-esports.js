@@ -360,7 +360,7 @@
       renderJoinSlotModalBody();
     }
 
-    async function openJoinModal(tournamentId) {
+    async function openJoinModal(tournamentId, preselectSeat = '') {
       if (!requireLogin('Sign in to pick your custom room slot and join this match.')) return;
       const m = state.tournaments.find((t) => t.id === tournamentId);
       if (!m) return;
@@ -371,36 +371,71 @@
         `<div id="joinSlotModalContainer" style="text-align:center;padding:24px;" class="text-xs text-muted">Loading live slots...</div>`
       );
 
-      const { data, error } = await sb.rpc('get_booked_seats', { p_tournament_id: tournamentId });
-      if (error) {
-        closeModal();
-        return showToast('Could not load slots: ' + error.message, 'error');
+      let slotRows = [];
+      let slotStateRes = await sb.rpc('get_tournament_slot_state', { p_tournament_id: tournamentId }).then((r) => r).catch(() => ({ data: null, error: true }));
+      if (!slotStateRes?.error && Array.isArray(slotStateRes.data)) {
+        slotRows = slotStateRes.data.map((r) => ({
+          seat_id: r.seat_id,
+          slot_status: r.slot_status,
+          holder_name: r.holder_name || '',
+          expires_at: r.expires_at || null,
+          invite_id: r.invite_id || null,
+        }));
+      } else {
+        const { data, error } = await sb.rpc('get_booked_seats', { p_tournament_id: tournamentId });
+        if (error) {
+          closeModal();
+          return showToast('Could not load slots: ' + error.message, 'error');
+        }
+        slotRows = (data || []).map((r) => ({
+          seat_id: r.seat_id,
+          slot_status: r.is_mine ? 'mine' : 'booked',
+          holder_name: '',
+          expires_at: null,
+          invite_id: null,
+        }));
       }
 
-      const bookedSeats = (data || []).map((r) => r.seat_id);
-      const mySeats = (data || []).filter((r) => r.is_mine).map((r) => r.seat_id);
+      const bookedSeats = slotRows.filter((r) => r.slot_status === 'mine' || r.slot_status === 'booked').map((r) => r.seat_id);
+      const mySeats = slotRows.filter((r) => r.slot_status === 'mine').map((r) => r.seat_id);
+      const heldSeatsMap = {};
+      slotRows.filter((r) => ['held', 'held_by_me', 'held_for_me'].includes(r.slot_status)).forEach((r) => {
+        heldSeatsMap[r.seat_id] = r;
+      });
+
+      const canPreselect = Boolean(
+        !isUnlimited &&
+        preselectSeat &&
+        !bookedSeats.includes(preselectSeat) &&
+        (!heldSeatsMap[preselectSeat] || heldSeatsMap[preselectSeat].slot_status === 'held_for_me')
+      );
 
       state.joinSelection = {
         tournamentId,
         isUnlimited,
-        step: isUnlimited ? 2 : 1,
+        step: (isUnlimited || canPreselect) ? 2 : 1,
         bookedSeats,
         mySeats,
-        seats: isUnlimited ? ['AUTO-1'] : [],
+        heldSeatsMap,
+        seats: isUnlimited ? ['AUTO-1'] : (canPreselect ? [preselectSeat] : []),
         names: {},
+        holdSeatId: '',
+        holdFriendId: '',
         busy: false,
       };
 
       document.getElementById('modalTitle').textContent = isUnlimited
         ? `Join Mega Contest (${formatMatchIdTag(m)} • ${m.mode})`
-        : (mySeats.length > 0 ? `Book More Slots (${formatMatchIdTag(m)} • ${m.mode})` : `Select Slot (${formatMatchIdTag(m)} • ${m.mode})`);
+        : (canPreselect ? `Claim Held Slot (${preselectSeat})` : (mySeats.length > 0 ? `Book More Slots (${formatMatchIdTag(m)} • ${m.mode})` : `Select Slot (${formatMatchIdTag(m)} • ${m.mode})`));
       renderJoinSlotModalBody();
     }
 
     function toggleSlotSelection(seatId) {
       const sel = state.joinSelection;
       const m = state.tournaments.find((t) => t.id === sel.tournamentId);
-      if (!m || sel.bookedSeats.includes(seatId)) return;
+      const h = sel.heldSeatsMap?.[seatId];
+      const blockedByOtherHold = Boolean(h && h.slot_status !== 'held_for_me');
+      if (!m || sel.bookedSeats.includes(seatId) || blockedByOtherHold) return;
 
       const idx = sel.seats.indexOf(seatId);
       if (idx !== -1) {
@@ -569,6 +604,42 @@
               })()}
             </div>
 
+            ${(() => {
+              const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
+              const teamMode = String(m.mode || '').toUpperCase();
+              if (!['DUO', 'SQUAD'].includes(teamMode)) return '';
+              const letters = teamMode === 'DUO' ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
+              const teamPrefixes = new Set(sel.seats.filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, '')));
+              const openTeammateSeats = [];
+              teamPrefixes.forEach((tp) => {
+                letters.forEach((lt) => {
+                  const sid = `${tp}-${lt}`;
+                  if (!sel.seats.includes(sid) && !sel.bookedSeats.includes(sid) && !sel.heldSeatsMap?.[sid]) {
+                    openTeammateSeats.push(sid);
+                  }
+                });
+              });
+              if (!openTeammateSeats.length) return '';
+              return `
+                <div style="background:rgba(109,40,217,0.14);border:1px solid rgba(167,139,250,0.35);border-radius:11px;padding:10px 11px;display:flex;flex-direction:column;gap:8px;">
+                  <div class="text-xs font-bold" style="color:#ddd6fe;">🔒 Optional: Hold Teammate Seat for Friend (3m Lock)</div>
+                  ${friends.length === 0
+                    ? `<div class="text-xs text-muted">Add friends in <button type="button" style="color:#c4b5fd;font-weight:800;text-decoration:underline;" onclick="closeModal(true);openSocialHubModal('find')">Social Hub</button> to reserve teammate seats.</div>`
+                    : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+                         <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holdSeatId=this.value">
+                           <option value="">No Hold (Skip)</option>
+                           ${openTeammateSeats.map((sid) => `<option value="${esc(sid)}" ${sel.holdSeatId === sid ? 'selected' : ''}>Hold ${esc(formatSeatDisplay(m.mode, sid))}</option>`).join('')}
+                         </select>
+                         <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holdFriendId=this.value">
+                           <option value="">Select Friend...</option>
+                           ${friends.map((f) => `<option value="${esc(f.friend_id)}" ${sel.holdFriendId === f.friend_id ? 'selected' : ''}>${f.is_online ? '🟢 ' : ''}${esc(f.full_name)}</option>`).join('')}
+                         </select>
+                       </div>
+                       <div class="text-xs text-muted" style="font-size:10px;">Locks that seat for 3 mins while your friend pays &amp; joins (re-hold allowed after timer ends).</div>`
+                  }
+                </div>`;
+            })()}
+
             <button
               type="button"
               id="confirmJoinBtn"
@@ -611,13 +682,22 @@
             const seatId = `T${t}-${letter}`;
             const isMine = sel.mySeats.includes(seatId);
             const isBooked = sel.bookedSeats.includes(seatId);
+            const holdInfo = sel.heldSeatsMap?.[seatId];
+            const isHeldForMe = holdInfo?.slot_status === 'held_for_me';
+            const isHeldOther = Boolean(holdInfo && !isHeldForMe);
             const isSelected = sel.seats.includes(seatId);
+            const cls = isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : isHeldOther ? 'booked' : '';
+            const extraStyle = isHeldForMe
+              ? 'border-color:#10b981;background:rgba(16,185,129,0.22);color:#6ee7b7;'
+              : (isHeldOther ? 'border-color:rgba(251,191,36,0.5);background:rgba(245,158,11,0.16);color:#fde047;' : '');
             return `
               <button
                 type="button"
-                class="slot-btn ${isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : ''}"
-                ${isMine || isBooked ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
-              >${isMine ? SVG.check : isBooked ? SVG.lock : letter}</button>`;
+                class="slot-btn ${cls}"
+                style="${extraStyle}"
+                title="${isHeldOther ? `Held for ${esc(holdInfo.holder_name || 'friend')}` : (isHeldForMe ? 'Held for you! Tap to claim' : '')}"
+                ${isMine || isBooked || isHeldOther ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
+              >${isMine ? SVG.check : (isBooked || isHeldOther) ? SVG.lock : (isHeldForMe ? `🎁${letter}` : letter)}</button>`;
           }).join('');
           rows.push(`
             <div class="team-row ${isTeamActive ? 'team-active' : ''}">
@@ -708,11 +788,27 @@
         if (error) throw error;
 
         saveGameIgnHistoryLocalAndRemote(m.game_type, slotsPayload.map((s) => s.in_game_name));
+
+        let holdNotice = '';
+        if (sel.holdSeatId && sel.holdFriendId) {
+          try {
+            const hRes = await sb.rpc('hold_tournament_slot_for_friend', {
+              p_tournament_id: m.id,
+              p_seat_id: sel.holdSeatId,
+              p_friend_id: sel.holdFriendId,
+            });
+            if (!hRes.error) {
+              holdNotice = ` & held ${formatSeatDisplay(m.mode, sel.holdSeatId)} for 3 mins!`;
+              if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
+            }
+          } catch {}
+        }
+
         closeModal();
         const assignedLabel = Array.isArray(data?.assigned_slots) && data.assigned_slots.length > 0
           ? data.assigned_slots.join(', ')
           : formatSlotLabel(m.mode, sel.seats);
-        showToast(`Confirmed ${assignedLabel} in ${m.title}!`, 'success');
+        showToast(`Confirmed ${assignedLabel} in ${m.title}${holdNotice}`, 'success');
         await syncAllData();
       } catch (err) {
         sel.busy = false;
@@ -1115,8 +1211,11 @@
                 ? { text: 'MATCH CANCELLED', color: '#fca5a5', bg: 'rgba(239,68,68,0.14)', border: 'rgba(239,68,68,0.4)' }
                 : { text: 'UPCOMING MATCH', color: '#c4b5fd', bg: 'rgba(109,40,217,0.18)', border: 'rgba(167,139,250,0.4)' };
 
+        const slotHoldPanelHtml = _renderMatchHubSlotHoldHtml(tour, myMatchEntries, mh.slotStateRows || []);
+
         tabContentHtml = `
           ${headBoxHtml}
+          ${slotHoldPanelHtml}
           <div style="text-align:center;font-size:10px;font-weight:900;letter-spacing:0.5px;color:${bannerText.color};background:${bannerText.bg};border:1px solid ${bannerText.border};border-radius:9px;padding:6px 10px;">
             ${bannerText.text}
           </div>
@@ -1242,15 +1341,19 @@
       const tour = state.tournaments.find((t) => String(t.id) === String(tourId));
       if (!tour) return;
 
-      const [sbRes, msgRes] = await Promise.all([
+      const [sbRes, msgRes, slotStRes] = await Promise.all([
         sb.rpc('get_match_scoreboard', { p_tournament_id: tourId }).then((r) => r).catch(() => ({ data: [], error: true })),
         sb.rpc('get_match_messages', { p_tournament_id: tourId }).then((r) => r).catch(() => ({ data: null, error: true })),
+        state.session?.user?.id
+          ? sb.rpc('get_tournament_slot_state', { p_tournament_id: tourId }).then((r) => r).catch(() => ({ data: [], error: true }))
+          : Promise.resolve({ data: [], error: false }),
       ]);
 
       if (String(state.matchHub.tourId) !== String(tourId)) return;
 
       state.matchHub.loading = false;
       state.matchHub.scoreboard = (!sbRes?.error && Array.isArray(sbRes.data)) ? sbRes.data : [];
+      state.matchHub.slotStateRows = (!slotStRes?.error && Array.isArray(slotStRes.data)) ? slotStRes.data : [];
       state.matchHub.messages = (!msgRes?.error && msgRes?.data)
         ? msgRes.data
         : {
@@ -1300,6 +1403,85 @@
 
       if (state.matchHub.tab === 'support' && state.session?.user?.id) {
         await switchMatchHubTab('support');
+      }
+    }
+
+    function _renderMatchHubSlotHoldHtml(tour, myMatchEntries, slotRows) {
+      if (!state.session?.user?.id || !tour || tour.status !== 'Upcoming' || !myMatchEntries.length) return '';
+      const mode = String(tour.mode || '').toUpperCase();
+      if (!['DUO', 'SQUAD'].includes(mode) || Number(tour.total_slots) === 0) return '';
+
+      const letters = mode === 'DUO' ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
+      const myPrefixes = new Set(myMatchEntries.map((e) => String(e.seat_id || '')).filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, '')));
+      if (!myPrefixes.size) return '';
+
+      const occupied = new Set((slotRows || []).map((r) => r.seat_id));
+      const openSeats = [];
+      myPrefixes.forEach((tp) => {
+        letters.forEach((lt) => {
+          const sid = `${tp}-${lt}`;
+          if (!occupied.has(sid)) openSeats.push(sid);
+        });
+      });
+
+      const myHolds = (slotRows || []).filter((r) => r.slot_status === 'held_by_me');
+      const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
+      if (!openSeats.length && !myHolds.length) return '';
+
+      return `
+        <div class="card" style="background:rgba(109,40,217,0.14);border-color:rgba(167,139,250,0.38);padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
+          <div class="text-xs font-bold" style="color:#ddd6fe;">👥 Squad Teammate Slot Hold (3m Lock)</div>
+          ${myHolds.map((h) => `
+            <div class="flex-between gap-6" style="background:var(--bg-app);border-radius:8px;padding:6px 9px;">
+              <span class="text-xs text-gold font-bold">⏳ ${esc(formatSeatDisplay(mode, h.seat_id))} held for ${esc(h.holder_name || 'Friend')}</span>
+              <button type="button" class="btn-ghost" style="padding:3px 8px;font-size:10px;color:#fca5a5;" onclick="releaseMatchHubSlotHold('${escJs(h.invite_id)}')">Release</button>
+            </div>`).join('')}
+          ${openSeats.length > 0 ? (
+            friends.length === 0
+              ? `<div class="text-xs text-muted">Connect friends in <button type="button" style="color:#c4b5fd;font-weight:800;text-decoration:underline;" onclick="closeMatchHub();openSocialHubModal('find')">Social Hub</button> to hold open seats (${openSeats.map((s) => formatSeatDisplay(mode, s)).join(', ')}).</div>`
+              : `<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;">
+                   <select id="mhHoldSeatSel" class="form-input" style="margin-top:0;padding:7px;font-size:11px;">
+                     ${openSeats.map((s) => `<option value="${esc(s)}">${esc(formatSeatDisplay(mode, s))}</option>`).join('')}
+                   </select>
+                   <select id="mhHoldFriendSel" class="form-input" style="margin-top:0;padding:7px;font-size:11px;">
+                     <option value="">Pick friend...</option>
+                     ${friends.map((f) => `<option value="${esc(f.friend_id)}">${f.is_online ? '🟢 ' : ''}${esc(f.full_name)}</option>`).join('')}
+                   </select>
+                   <button type="button" class="btn-primary" style="padding:7px 10px;font-size:11px;white-space:nowrap;" onclick="holdMatchHubSeatNow('${escJs(tour.id)}')">Hold 3m</button>
+                 </div>`
+          ) : ''}
+        </div>`;
+    }
+
+    async function holdMatchHubSeatNow(tourId) {
+      const seat = document.getElementById('mhHoldSeatSel')?.value;
+      const fid = document.getElementById('mhHoldFriendSel')?.value;
+      if (!seat || !fid) return showToast('Select a teammate seat and friend.', 'error');
+      try {
+        const { error } = await sb.rpc('hold_tournament_slot_for_friend', {
+          p_tournament_id: tourId,
+          p_seat_id: seat,
+          p_friend_id: fid,
+        });
+        if (error) throw error;
+        showToast(`Held ${seat} for 3 mins & invited friend!`, 'success');
+        if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
+        await refreshMatchHubLive(true);
+      } catch (err) {
+        showToast(err.message || 'Could not hold slot.', 'error');
+      }
+    }
+
+    async function releaseMatchHubSlotHold(inviteId) {
+      if (!inviteId) return;
+      try {
+        const { error } = await sb.rpc('decline_or_cancel_game_invite', { p_invite_id: inviteId });
+        if (error) throw error;
+        showToast('Held seat released back to open.', 'info');
+        if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
+        await refreshMatchHubLive(true);
+      } catch (err) {
+        showToast(err.message || 'Could not release hold.', 'error');
       }
     }
 

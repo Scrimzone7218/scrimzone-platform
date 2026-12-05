@@ -27,6 +27,10 @@
       </div>
 
       <div class="header-actions">
+        <button class="icon-btn" onclick="openSocialHubModal('auto')" aria-label="Friends &amp; Chat" style="position:relative;">
+          <span id="socialIconSvg"></span>
+          <span id="socialDot" style="display:none;position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ef4444;color:#fff;font-size:9px;font-weight:900;align-items:center;justify-content:center;border:1.5px solid var(--bg-app);"></span>
+        </button>
         <button class="icon-btn" onclick="openNotificationsModal()" aria-label="Notifications">
           <span id="bellIconSvg"></span>
           <span class="notif-dot" id="notifDot"></span>
@@ -589,6 +593,7 @@
       if (closeBtn) closeBtn.style.display = 'flex';
       teardownSupportRealtime();
       teardownCommunityRealtime();
+      if (typeof szSocial !== 'undefined') szSocial.modalOpen = false;
       document.getElementById('modalBackdrop').classList.remove('open');
     }
 
@@ -811,6 +816,7 @@
         }
 
         renderCurrentView();
+        if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
       } catch (err) {
         console.error('Sync error:', err);
       } finally {
@@ -845,6 +851,11 @@
         .on('postgres_changes', { event: '*', schema: 'public', table: 'withdrawal_requests', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'wallet_transactions', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_players', filter: `user_id=eq.${uid}` }, scheduleRealtimeSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'friend_messages', filter: `receiver_id=eq.${uid}` }, () => { if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships', filter: `addressee_id=eq.${uid}` }, () => { if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships', filter: `requester_id=eq.${uid}` }, () => { if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'game_invites', filter: `invited_user_id=eq.${uid}` }, () => { if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'game_invites', filter: `requester_id=eq.${uid}` }, () => { if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true); })
         .subscribe();
     }
 
@@ -1422,6 +1433,8 @@
         </div>
 
         ${bannersHtml}
+
+        <div id="homeIncomingInvitesSlot">${typeof renderHomeIncomingInvitesHtml === 'function' ? renderHomeIncomingInvitesHtml() : ''}</div>
 
         ${matchAlertsHtml}
 
@@ -2019,8 +2032,8 @@
               ${SVG.arrowRight}
             </button>` : ''}
 
-          <button class="menu-item" onclick="openCommunityModal()">
-            <div class="menu-left"><span class="menu-icon-wrap">${SVG.chat}</span><span>Live Community Feed</span></div>
+          <button class="menu-item" onclick="state.profile ? openSocialHubModal('friends') : openCommunityModal()">
+            <div class="menu-left"><span class="menu-icon-wrap">${SVG.chat}</span><span>Community &amp; Friends Chat</span></div>
             ${SVG.arrowRight}
           </button>
           <button class="menu-item" onclick="openContactModal()">
@@ -3600,6 +3613,7 @@
     // =========================================================================
     async function initApp() {
       document.getElementById('brandLogoSvg').innerHTML = SVG.shieldSkull;
+      document.getElementById('socialIconSvg').innerHTML = SVG.chat;
       document.getElementById('bellIconSvg').innerHTML = SVG.bell;
       document.getElementById('navIconHome').innerHTML = SVG.home;
       document.getElementById('navIconEarn').innerHTML = SVG.earn;
@@ -3643,7 +3657,8 @@
   </script>
   <script src="/sz-core.js?v=1"></script>
   <script src="/sz-wallet.js?v=1"></script>
-  <script src="/sz-esports.js?v=1"></script>
-  <script src="/ludo-arena.js?v=19"></script>
+  <script src="/sz-esports.js?v=2"></script>
+  <script src="/sz-friends.js?v=1"></script>
+  <script src="/ludo-arena.js?v=20"></script>
 </body>
 </html>
