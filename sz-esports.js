@@ -305,38 +305,41 @@
     }
 
     function sortSeatIds(mode, seats) {
-      if (mode === 'SOLO') return [...seats].sort((a, b) => Number(a) - Number(b));
+      const modeUpper = String(mode || 'SOLO').toUpperCase();
+      if (modeUpper === 'SOLO') return [...seats].sort((a, b) => Number(a) - Number(b));
       return [...seats].sort((a, b) => {
-        const [ta, la] = a.split('-');
-        const [tb, lb] = b.split('-');
-        const diff = Number(ta.replace('T', '')) - Number(tb.replace('T', ''));
-        return diff !== 0 ? diff : la.localeCompare(lb);
+        const [ta, la] = String(a).split('-');
+        const [tb, lb] = String(b).split('-');
+        const diff = Number((ta || '').replace('T', '')) - Number((tb || '').replace('T', ''));
+        return diff !== 0 ? diff : String(la || '').localeCompare(String(lb || ''));
       });
     }
 
     function formatSeatDisplay(mode, seatId) {
+      const modeUpper = String(mode || 'SOLO').toUpperCase();
       if (String(seatId).startsWith('AUTO-')) {
         const idx = String(seatId).replace('AUTO-', '');
-        return mode === 'SOLO' ? `Player #${idx} (Auto Slot)` : `Member #${idx} (Auto Team Slot)`;
+        return modeUpper === 'SOLO' ? `Player #${idx} (Auto Slot)` : `Member #${idx} (Auto Team Slot)`;
       }
-      if (mode === 'SOLO') return `Slot ${seatId}`;
-      const [tPart, letter] = seatId.split('-');
-      return `Slot ${tPart.replace('T', '')} ${letter}`;
+      if (modeUpper === 'SOLO') return `Slot ${seatId}`;
+      const [tPart, letter] = String(seatId).split('-');
+      return `Slot ${(tPart || '').replace('T', '')} ${letter || ''}`.trim();
     }
 
     function formatSlotLabel(mode, seats) {
+      const modeUpper = String(mode || 'SOLO').toUpperCase();
       if (!seats.length) return '';
       if (seats.every((s) => String(s).startsWith('AUTO-'))) {
-        return `${seats.length} Auto-Assigned ${mode === 'SOLO' ? 'Slot' : 'Team Seat'}${seats.length === 1 ? '' : 's'}`;
+        return `${seats.length} Auto-Assigned ${modeUpper === 'SOLO' ? 'Slot' : 'Team Seat'}${seats.length === 1 ? '' : 's'}`;
       }
-      if (mode === 'SOLO') {
+      if (modeUpper === 'SOLO') {
         const nums = sortSeatIds('SOLO', seats);
         return nums.length === 1 ? `Slot ${nums[0]}` : `Slots ${nums.join(', ')}`;
       }
       const byTeam = {};
-      sortSeatIds(mode, seats).forEach((s) => {
-        const [tPart, letter] = s.split('-');
-        const tNum = Number(tPart.replace('T', ''));
+      sortSeatIds(modeUpper, seats).forEach((s) => {
+        const [tPart, letter] = String(s).split('-');
+        const tNum = Number((tPart || '').replace('T', ''));
         if (!byTeam[tNum]) byTeam[tNum] = [];
         byTeam[tNum].push(letter);
       });
@@ -351,7 +354,8 @@
       const sel = state.joinSelection;
       const m = state.tournaments.find((t) => t.id === sel.tournamentId);
       if (!m) return;
-      const maxPerJoin = m.mode === 'DUO' ? 2 : 4;
+      const modeUpper = String(m.mode || 'SOLO').toUpperCase();
+      const maxPerJoin = modeUpper === 'SOLO' ? 1 : (modeUpper === 'DUO' ? 2 : 4);
       const n = Math.min(maxPerJoin, Math.max(1, Number(count) || 1));
       const newSeats = [];
       for (let i = 1; i <= n; i++) newSeats.push(`AUTO-${i}`);
@@ -443,7 +447,19 @@
       } else {
         sel.seats.push(seatId);
         sel.seats = sortSeatIds(m.mode, sel.seats);
+      }
 
+      if (sel.holdSeatId) {
+        const modeUpper = String(m.mode || 'SOLO').toUpperCase();
+        if (sel.seats.includes(sel.holdSeatId)) {
+          sel.holdSeatId = '';
+        } else if (modeUpper !== 'SOLO') {
+          const holdTeam = String(sel.holdSeatId).replace(/-[A-D]$/, '');
+          const hasSameTeam = sel.seats.some((s) => String(s).startsWith(`${holdTeam}-`));
+          if (!hasSameTeam) sel.holdSeatId = '';
+        } else if (sel.seats.length === 0) {
+          sel.holdSeatId = '';
+        }
       }
 
       const box = document.getElementById('slotScrollBox');
@@ -485,11 +501,12 @@
       const selectedCount = sel.seats.length;
       const totalFee = (Number(m.entry_fee) || 0) * selectedCount;
       const gtUpper = String(m.game_type || '').toUpperCase();
+      const modeUpper = String(m.mode || 'SOLO').toUpperCase();
       const gameBadgeClass = gtUpper === 'BGMI' ? 'badge-bgmi' : gtUpper === 'LUDO' ? 'badge-ludo' : 'badge-ff';
 
       // MEGA CONTEST (total_slots === 0) AUTO-SLOT FLOW
       if (sel.isUnlimited) {
-        const maxPerJoin = m.mode === 'DUO' ? 2 : 4;
+        const maxPerJoin = modeUpper === 'SOLO' ? 1 : (modeUpper === 'DUO' ? 2 : 4);
         const countOpts = [];
         for (let i = 1; i <= maxPerJoin; i++) countOpts.push(i);
 
@@ -606,36 +623,47 @@
 
             ${(() => {
               const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
-              const teamMode = String(m.mode || '').toUpperCase();
-              if (!['DUO', 'SQUAD'].includes(teamMode)) return '';
-              const letters = teamMode === 'DUO' ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
-              const teamPrefixes = new Set(sel.seats.filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, '')));
-              const openTeammateSeats = [];
-              teamPrefixes.forEach((tp) => {
-                letters.forEach((lt) => {
-                  const sid = `${tp}-${lt}`;
+              const totalSlots = Number(m.total_slots) || 48;
+              const openHoldSeats = [];
+              if (modeUpper === 'SOLO') {
+                for (let i = 1; i <= totalSlots; i++) {
+                  const sid = String(i);
                   if (!sel.seats.includes(sid) && !sel.bookedSeats.includes(sid) && !sel.heldSeatsMap?.[sid]) {
-                    openTeammateSeats.push(sid);
+                    openHoldSeats.push(sid);
                   }
+                }
+              } else if (['DUO', 'SQUAD'].includes(modeUpper)) {
+                const teamSize = modeUpper === 'DUO' ? 2 : 4;
+                const letters = modeUpper === 'DUO' ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
+                const teamPrefixes = new Set(sel.seats.filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, '')));
+                teamPrefixes.forEach((tp) => {
+                  const tNum = Number(tp.replace('T', ''));
+                  letters.forEach((lt, lIdx) => {
+                    if (((tNum - 1) * teamSize + lIdx + 1) > totalSlots) return;
+                    const sid = `${tp}-${lt}`;
+                    if (!sel.seats.includes(sid) && !sel.bookedSeats.includes(sid) && !sel.heldSeatsMap?.[sid]) {
+                      openHoldSeats.push(sid);
+                    }
+                  });
                 });
-              });
-              if (!openTeammateSeats.length) return '';
+              }
+              if (!openHoldSeats.length) return '';
               return `
                 <div style="background:rgba(109,40,217,0.14);border:1px solid rgba(167,139,250,0.35);border-radius:11px;padding:10px 11px;display:flex;flex-direction:column;gap:8px;">
-                  <div class="text-xs font-bold" style="color:#ddd6fe;">🔒 Optional: Hold Teammate Seat for Friend (3m Lock)</div>
+                  <div class="text-xs font-bold" style="color:#ddd6fe;">🔒 Optional: Hold Seat for Friend (3m Lock • Max 2/Match)</div>
                   ${friends.length === 0
-                    ? `<div class="text-xs text-muted">Add friends in <button type="button" style="color:#c4b5fd;font-weight:800;text-decoration:underline;" onclick="closeModal(true);openSocialHubModal('find')">Social Hub</button> to reserve teammate seats.</div>`
+                    ? `<div class="text-xs text-muted">Add friends in <button type="button" style="color:#c4b5fd;font-weight:800;text-decoration:underline;" onclick="closeModal(true);openSocialHubModal('find')">Social Hub</button> to reserve ${modeUpper === 'SOLO' ? 'a Solo slot' : 'teammate seats'}.</div>`
                     : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
                          <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holdSeatId=this.value">
                            <option value="">No Hold (Skip)</option>
-                           ${openTeammateSeats.map((sid) => `<option value="${esc(sid)}" ${sel.holdSeatId === sid ? 'selected' : ''}>Hold ${esc(formatSeatDisplay(m.mode, sid))}</option>`).join('')}
+                           ${openHoldSeats.map((sid) => `<option value="${esc(sid)}" ${sel.holdSeatId === sid ? 'selected' : ''}>Hold ${esc(formatSeatDisplay(m.mode, sid))}</option>`).join('')}
                          </select>
                          <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holdFriendId=this.value">
                            <option value="">Select Friend...</option>
                            ${friends.map((f) => `<option value="${esc(f.friend_id)}" ${sel.holdFriendId === f.friend_id ? 'selected' : ''}>${f.is_online ? '🟢 ' : ''}${esc(f.full_name)}</option>`).join('')}
                          </select>
                        </div>
-                       <div class="text-xs text-muted" style="font-size:10px;">Locks that seat for 3 mins while your friend pays &amp; joins (re-hold allowed after timer ends).</div>`
+                       <div class="text-xs text-muted" style="font-size:10px;">Locks that seat for 3 mins while your friend pays &amp; joins (strictly max 2 holds per match).</div>`
                   }
                 </div>`;
             })()}
@@ -656,29 +684,40 @@
 
       let gridHtml = '';
       const totalSlots = Number(m.total_slots) || 48;
-      if (m.mode === 'SOLO') {
+      const myHeldRows = Object.values(sel.heldSeatsMap || {}).filter((h) => h.slot_status === 'held_by_me');
+      if (modeUpper === 'SOLO') {
         const btns = [];
         for (let i = 1; i <= totalSlots; i++) {
           const seatId = String(i);
           const isMine = sel.mySeats.includes(seatId);
           const isBooked = sel.bookedSeats.includes(seatId);
+          const holdInfo = sel.heldSeatsMap?.[seatId];
+          const isHeldForMe = holdInfo?.slot_status === 'held_for_me';
+          const isHeldOther = Boolean(holdInfo && !isHeldForMe);
           const isSelected = sel.seats.includes(seatId);
+          const cls = isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : isHeldOther ? 'booked' : '';
+          const extraStyle = isHeldForMe
+            ? 'border-color:#10b981;background:rgba(16,185,129,0.22);color:#6ee7b7;'
+            : (isHeldOther ? 'border-color:rgba(251,191,36,0.5);background:rgba(245,158,11,0.16);color:#fde047;' : '');
           btns.push(`
             <button
               type="button"
-              class="slot-btn ${isMine ? 'mine' : isBooked ? 'booked' : isSelected ? 'selected' : ''}"
-              ${isMine || isBooked ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
-            >${isMine ? SVG.check : isBooked ? SVG.lock : i}</button>`);
+              class="slot-btn ${cls}"
+              style="${extraStyle}"
+              title="${isHeldOther ? `Held for ${esc(holdInfo.holder_name || 'friend')}` : (isHeldForMe ? 'Held for you! Tap to claim' : '')}"
+              ${isMine || isBooked || isHeldOther ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
+            >${isMine ? SVG.check : (isBooked || isHeldOther) ? SVG.lock : (isHeldForMe ? `🎁${i}` : i)}</button>`);
         }
         gridHtml = `<div class="solo-slot-grid">${btns.join('')}</div>`;
       } else {
-        const teamSize = m.mode === 'DUO' ? 2 : 4;
+        const teamSize = modeUpper === 'DUO' ? 2 : 4;
         const letters = teamSize === 2 ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
-        const totalTeams = Math.max(1, Math.floor(totalSlots / teamSize));
+        const totalTeams = Math.max(1, Math.ceil(totalSlots / teamSize));
         const rows = [];
         for (let t = 1; t <= totalTeams; t++) {
           const isTeamActive = sel.seats.some((s) => s.startsWith(`T${t}-`));
-          const seatBtns = letters.map((letter) => {
+          const seatBtns = letters.map((letter, lIdx) => {
+            if (((t - 1) * teamSize + lIdx + 1) > totalSlots) return '';
             const seatId = `T${t}-${letter}`;
             const isMine = sel.mySeats.includes(seatId);
             const isBooked = sel.bookedSeats.includes(seatId);
@@ -699,37 +738,57 @@
                 ${isMine || isBooked || isHeldOther ? 'disabled' : `onclick="toggleSlotSelection('${seatId}')"`}
               >${isMine ? SVG.check : (isBooked || isHeldOther) ? SVG.lock : (isHeldForMe ? `🎁${letter}` : letter)}</button>`;
           }).join('');
+          if (!seatBtns) continue;
           rows.push(`
             <div class="team-row ${isTeamActive ? 'team-active' : ''}">
               <span class="team-label">Slot ${t}</span>
-              <div class="${m.mode === 'DUO' ? 'team-seats-duo' : 'team-seats-squad'}">${seatBtns}</div>
+              <div class="${modeUpper === 'DUO' ? 'team-seats-duo' : 'team-seats-squad'}">${seatBtns}</div>
             </div>`);
         }
         gridHtml = `<div class="team-slot-list">${rows.join('')}</div>`;
       }
+
+      const myHoldsStripHtml = myHeldRows.length > 0 ? `
+        <div style="background:rgba(245,158,11,0.12);border:1px solid rgba(251,191,36,0.4);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;">
+          <div class="text-xs font-bold text-gold">⏳ Your Locked Holds (${myHeldRows.length}/2 Max per Match)</div>
+          ${myHeldRows.map((h) => {
+            const rem = h.expires_at ? Math.max(0, Math.ceil((new Date(h.expires_at).getTime() - Date.now()) / 1000)) : 0;
+            const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+            const ss = String(rem % 60).padStart(2, '0');
+            return `
+              <div class="flex-between gap-6" style="font-size:11px;">
+                <span style="color:#fde68a;">${esc(formatSeatDisplay(m.mode, h.seat_id))} for <strong>${esc(h.holder_name || 'Friend')}</strong> (${mm}:${ss})</span>
+                <button type="button" class="btn-ghost" style="padding:2px 8px;font-size:10px;color:#fca5a5;" onclick="releaseJoinModalSlotHold('${escJs(h.invite_id)}','${escJs(m.id)}')">Release</button>
+              </div>`;
+          }).join('')}
+        </div>` : '';
+
+      const hasAnyHeld = Object.keys(sel.heldSeatsMap || {}).length > 0;
 
       container.innerHTML = `
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div class="slot-top-bar">
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="${gameBadgeClass}">${esc(m.game_type)}</span>
-              <span class="badge-mode">${esc(m.mode)}</span>
+              <span class="badge-mode">${esc(modeUpper)}</span>
               <span class="text-xs font-bold text-gold">${m.entry_fee === 0 ? 'FREE' : m.entry_fee + ' C / slot'}</span>
             </div>
             <span class="text-xs font-bold text-green">Bal: ${getTotalCoins()} C</span>
           </div>
 
           <div class="slot-legend-row">
-            <div class="slot-legend-items">
+            <div class="slot-legend-items" style="flex-wrap:wrap;">
               <span class="legend-item"><span class="legend-dot avail"></span>Open</span>
               <span class="legend-item"><span class="legend-dot selected"></span>Picked</span>
               ${sel.mySeats.length > 0 ? `<span class="legend-item"><span class="legend-dot mine"></span>Yours</span>` : ''}
+              ${hasAnyHeld ? `<span class="legend-item" style="color:#6ee7b7;">🎁 For You</span><span class="legend-item" style="color:#fde047;">🔒 Held</span>` : ''}
               <span class="legend-item"><span class="legend-dot booked"></span>Full</span>
             </div>
             <span class="text-xs font-bold" style="color:#c4b5fd;">Tap open slot(s)</span>
           </div>
 
           <div class="slot-scroll-box" id="slotScrollBox">${gridHtml}</div>
+          ${myHoldsStripHtml}
 
           <div class="slot-footer-bar">
             <div style="min-width:0;">
@@ -777,6 +836,11 @@
         });
       }
 
+      if ((sel.holdSeatId && !sel.holdFriendId) || (!sel.holdSeatId && sel.holdFriendId)) {
+        showToast('Pick BOTH a seat and a friend to hold, or clear both.', 'error');
+        return;
+      }
+
       sel.busy = true;
       renderJoinSlotModalBody();
 
@@ -790,6 +854,7 @@
         saveGameIgnHistoryLocalAndRemote(m.game_type, slotsPayload.map((s) => s.in_game_name));
 
         let holdNotice = '';
+        let holdErrMsg = '';
         if (sel.holdSeatId && sel.holdFriendId) {
           try {
             const hRes = await sb.rpc('hold_tournament_slot_for_friend', {
@@ -797,11 +862,15 @@
               p_seat_id: sel.holdSeatId,
               p_friend_id: sel.holdFriendId,
             });
-            if (!hRes.error) {
+            if (hRes.error) {
+              holdErrMsg = hRes.error.message || 'Could not hold friend seat.';
+            } else {
               holdNotice = ` & held ${formatSeatDisplay(m.mode, sel.holdSeatId)} for 3 mins!`;
               if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
             }
-          } catch {}
+          } catch (he) {
+            holdErrMsg = he?.message || 'Could not hold friend seat.';
+          }
         }
 
         closeModal();
@@ -809,6 +878,9 @@
           ? data.assigned_slots.join(', ')
           : formatSlotLabel(m.mode, sel.seats);
         showToast(`Confirmed ${assignedLabel} in ${m.title}${holdNotice}`, 'success');
+        if (holdErrMsg) {
+          setTimeout(() => showToast(`Slot booked, but hold failed: ${holdErrMsg}`, 'error'), 350);
+        }
         await syncAllData();
       } catch (err) {
         sel.busy = false;
@@ -1408,21 +1480,33 @@
 
     function _renderMatchHubSlotHoldHtml(tour, myMatchEntries, slotRows) {
       if (!state.session?.user?.id || !tour || tour.status !== 'Upcoming' || !myMatchEntries.length) return '';
-      const mode = String(tour.mode || '').toUpperCase();
-      if (!['DUO', 'SQUAD'].includes(mode) || Number(tour.total_slots) === 0) return '';
-
-      const letters = mode === 'DUO' ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
-      const myPrefixes = new Set(myMatchEntries.map((e) => String(e.seat_id || '')).filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, '')));
-      if (!myPrefixes.size) return '';
+      const mode = String(tour.mode || 'SOLO').toUpperCase();
+      const totalSlots = Number(tour.total_slots) || 0;
+      if (totalSlots <= 0) return '';
 
       const occupied = new Set((slotRows || []).map((r) => r.seat_id));
       const openSeats = [];
-      myPrefixes.forEach((tp) => {
-        letters.forEach((lt) => {
-          const sid = `${tp}-${lt}`;
+      if (mode === 'SOLO') {
+        for (let i = 1; i <= totalSlots; i++) {
+          const sid = String(i);
           if (!occupied.has(sid)) openSeats.push(sid);
+        }
+      } else if (['DUO', 'SQUAD'].includes(mode)) {
+        const teamSize = mode === 'DUO' ? 2 : 4;
+        const letters = mode === 'DUO' ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
+        const myPrefixes = new Set(myMatchEntries.map((e) => String(e.seat_id || '')).filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, '')));
+        if (!myPrefixes.size) return '';
+        myPrefixes.forEach((tp) => {
+          const tNum = Number(tp.replace('T', ''));
+          letters.forEach((lt, lIdx) => {
+            if (((tNum - 1) * teamSize + lIdx + 1) > totalSlots) return;
+            const sid = `${tp}-${lt}`;
+            if (!occupied.has(sid)) openSeats.push(sid);
+          });
         });
-      });
+      } else {
+        return '';
+      }
 
       const myHolds = (slotRows || []).filter((r) => r.slot_status === 'held_by_me');
       const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
@@ -1430,7 +1514,7 @@
 
       return `
         <div class="card" style="background:rgba(109,40,217,0.14);border-color:rgba(167,139,250,0.38);padding:10px 12px;display:flex;flex-direction:column;gap:8px;">
-          <div class="text-xs font-bold" style="color:#ddd6fe;">👥 Squad Teammate Slot Hold (3m Lock)</div>
+          <div class="text-xs font-bold" style="color:#ddd6fe;">👥 ${mode === 'SOLO' ? 'Friend Slot Hold' : 'Squad Teammate Slot Hold'} (3m Lock • Max 2/Match)</div>
           ${myHolds.map((h) => `
             <div class="flex-between gap-6" style="background:var(--bg-app);border-radius:8px;padding:6px 9px;">
               <span class="text-xs text-gold font-bold">⏳ ${esc(formatSeatDisplay(mode, h.seat_id))} held for ${esc(h.holder_name || 'Friend')}</span>
@@ -1438,7 +1522,7 @@
             </div>`).join('')}
           ${openSeats.length > 0 ? (
             friends.length === 0
-              ? `<div class="text-xs text-muted">Connect friends in <button type="button" style="color:#c4b5fd;font-weight:800;text-decoration:underline;" onclick="closeMatchHub();openSocialHubModal('find')">Social Hub</button> to hold open seats (${openSeats.map((s) => formatSeatDisplay(mode, s)).join(', ')}).</div>`
+              ? `<div class="text-xs text-muted">Connect friends in <button type="button" style="color:#c4b5fd;font-weight:800;text-decoration:underline;" onclick="closeMatchHub();openSocialHubModal('find')">Social Hub</button> to hold open seats.</div>`
               : `<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;">
                    <select id="mhHoldSeatSel" class="form-input" style="margin-top:0;padding:7px;font-size:11px;">
                      ${openSeats.map((s) => `<option value="${esc(s)}">${esc(formatSeatDisplay(mode, s))}</option>`).join('')}
@@ -1451,6 +1535,19 @@
                  </div>`
           ) : ''}
         </div>`;
+    }
+
+    async function releaseJoinModalSlotHold(inviteId, tourId) {
+      if (!inviteId) return;
+      try {
+        const { error } = await sb.rpc('decline_or_cancel_game_invite', { p_invite_id: inviteId });
+        if (error) throw error;
+        showToast('Held seat released back to open.', 'info');
+        if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
+        await openJoinModal(tourId);
+      } catch (err) {
+        showToast(err.message || 'Could not release hold.', 'error');
+      }
     }
 
     async function holdMatchHubSeatNow(tourId) {

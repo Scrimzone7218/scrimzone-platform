@@ -17,6 +17,9 @@ const szSocial = {
   searchBusy: false,
   lastPresenceAt: 0,
   inviteTimer: null,
+  _initialized: false,
+  _seenReqIds: new Set(),
+  _seenInvIds: new Set(),
 };
 
 function getSocialUnreadBadgeCount() {
@@ -44,6 +47,9 @@ async function refreshSocialHubState(silent = true) {
     szSocial.friends = [];
     szSocial.requests = [];
     szSocial.invites = [];
+    szSocial._initialized = false;
+    szSocial._seenReqIds = new Set();
+    szSocial._seenInvIds = new Set();
     updateSocialHeaderDot();
     return;
   }
@@ -53,17 +59,44 @@ async function refreshSocialHubState(silent = true) {
       sb.rpc('touch_player_presence').then(() => {}).catch(() => {});
     }
     const { data, error } = await sb.rpc('get_social_hub_state');
-    if (error || !data) return;
-    szSocial.friends = Array.isArray(data.friends) ? data.friends : [];
-    szSocial.requests = Array.isArray(data.requests) ? data.requests : [];
-    szSocial.invites = Array.isArray(data.invites) ? data.invites : [];
+    if (error || !data) {
+      if (!silent && error) showToast(error.message || 'Could not load Friends & Chat.', 'error');
+      return;
+    }
+    const newFriends = Array.isArray(data.friends) ? data.friends : [];
+    const newReqs = Array.isArray(data.requests) ? data.requests : [];
+    const newInvs = Array.isArray(data.invites) ? data.invites : [];
+
+    const incomingReqs = newReqs.filter((r) => r.direction === 'incoming');
+    const incomingInvs = newInvs.filter((i) => i.direction === 'incoming');
+    if (szSocial._initialized) {
+      const freshReq = incomingReqs.find((r) => !szSocial._seenReqIds.has(String(r.friendship_id)));
+      if (freshReq) {
+        showToast(`👥 ${freshReq.full_name || 'A player'} sent you a Friend Request! Tap 💬 to accept.`, 'info');
+      } else {
+        const freshInv = incomingInvs.find((i) => !szSocial._seenInvIds.has(String(i.id)));
+        if (freshInv) {
+          showToast(`🎮 ${freshInv.peer_name || 'Your friend'} invited you to ${freshInv.target_title || 'play'}!`, 'info');
+        }
+      }
+    }
+    szSocial._initialized = true;
+    szSocial._seenReqIds = new Set(incomingReqs.map((r) => String(r.friendship_id)));
+    szSocial._seenInvIds = new Set(incomingInvs.map((i) => String(i.id)));
+
+    szSocial.friends = newFriends;
+    szSocial.requests = newReqs;
+    szSocial.invites = newInvs;
     updateSocialHeaderDot();
 
     if (szSocial.modalOpen) {
       if (szSocial.tab === 'dm' && szSocial.activeFriend) {
+        const updatedFriend = newFriends.find((x) => String(x.friend_id) === String(szSocial.activeFriend.friend_id));
+        if (updatedFriend) szSocial.activeFriend = updatedFriend;
         await loadFriendDmMessages(szSocial.activeFriend.friend_id, true);
+      } else if (szSocial.tab !== 'community' && document.activeElement?.id !== 'socialSearchInput') {
+        renderSocialModalBody();
       }
-      renderSocialModalBody();
     }
     if (state.activeTab === 'home') {
       const strip = document.getElementById('homeIncomingInvitesSlot');
@@ -76,10 +109,11 @@ async function refreshSocialHubState(silent = true) {
 
 function renderHomeIncomingInvitesHtml() {
   if (!state.session?.user?.id) return '';
-  const incoming = (szSocial.invites || []).filter((i) => i.direction === 'incoming');
-  if (!incoming.length) return '';
+  const incomingInvs = (szSocial.invites || []).filter((i) => i.direction === 'incoming');
+  const incomingReqs = (szSocial.requests || []).filter((r) => r.direction === 'incoming');
+  if (!incomingInvs.length && !incomingReqs.length) return '';
 
-  return incoming.slice(0, 2).map((inv) => {
+  const invCards = incomingInvs.slice(0, 2).map((inv) => {
     const remSec = Math.max(0, Math.ceil((new Date(inv.hold_expires_at).getTime() - Date.now()) / 1000));
     if (remSec <= 0) return '';
     const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
@@ -92,7 +126,7 @@ function renderHomeIncomingInvitesHtml() {
           <span style="font-size:10px;font-weight:900;background:rgba(16,185,129,0.2);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45);padding:2px 8px;border-radius:999px;font-family:monospace;">⏳ ${mm}:${ss}</span>
         </div>
         <div class="font-bold mt-6" style="font-size:13px;color:#fff;">
-          ${esc(inv.peer_name)} invited you to ${esc(inv.target_title || (isLudo ? 'Friends Ludo' : 'Match'))}${inv.seat_id ? ` (${esc(inv.seat_id)})` : ''}
+          ${esc(inv.peer_name)} invited you to ${esc(inv.target_title || (isLudo ? 'Friends Ludo' : 'Match'))}${inv.seat_id ? ` (Slot ${esc(inv.seat_id)})` : ''}
         </div>
         <div style="display:flex;gap:8px;margin-top:9px;">
           ${isLudo
@@ -103,6 +137,23 @@ function renderHomeIncomingInvitesHtml() {
         </div>
       </div>`;
   }).join('');
+
+  const reqCards = incomingReqs.slice(0, 2).map((req) => `
+    <div class="card" style="background:linear-gradient(135deg,rgba(124,58,237,0.22),rgba(249,115,22,0.14));border-color:rgba(167,139,250,0.55);padding:11px 13px;">
+      <div class="flex-between gap-8">
+        <span class="text-xs font-black" style="color:#ddd6fe;">👥 FRIEND REQUEST</span>
+        <span style="font-size:10px;font-weight:800;color:#fde047;">#${esc(req.display_id || '')}</span>
+      </div>
+      <div class="font-bold mt-6" style="font-size:13px;color:#fff;">
+        ${esc(req.full_name || 'Player')} wants to connect &amp; team up!
+      </div>
+      <div style="display:flex;gap:8px;margin-top:9px;">
+        <button type="button" class="btn-primary" style="flex:1;padding:7px 10px;font-size:11.5px;" onclick="respondSocialRequest('${escJs(req.friendship_id)}','accept')">✓ Accept Friend</button>
+        <button type="button" class="btn-ghost" style="padding:7px 11px;font-size:11.5px;color:#fca5a5;" onclick="respondSocialRequest('${escJs(req.friendship_id)}','decline')">Decline</button>
+      </div>
+    </div>`).join('');
+
+  return `${invCards}${reqCards}`;
 }
 
 function openSocialHubModal(initialTab = 'friends') {
@@ -203,8 +254,26 @@ function renderSocialModalBody() {
 
 function _renderFriendsListTabHtml() {
   const list = szSocial.friends || [];
+  const incomingReqs = (szSocial.requests || []).filter((r) => r.direction === 'incoming');
+
+  const pendingBannerHtml = incomingReqs.length > 0 ? `
+    <div style="background:rgba(109,40,217,0.16);border:1px solid rgba(167,139,250,0.45);border-radius:11px;padding:9px 10px;margin-bottom:9px;display:flex;flex-direction:column;gap:6px;">
+      <div class="text-xs font-bold" style="color:#ddd6fe;">🔔 PENDING FRIEND REQUESTS (${incomingReqs.length})</div>
+      ${incomingReqs.map((r) => `
+        <div class="task-row" style="padding:7px 9px;background:var(--bg-app);">
+          <div style="min-width:0;">
+            <div class="font-bold" style="font-size:12px;color:#fff;">${esc(r.full_name)} <span class="text-xs text-muted">#${esc(r.display_id || '')}</span></div>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn-primary" style="padding:4px 9px;font-size:10.5px;" onclick="respondSocialRequest('${escJs(r.friendship_id)}','accept')">Accept</button>
+            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:10.5px;color:#fca5a5;" onclick="respondSocialRequest('${escJs(r.friendship_id)}','decline')">✕</button>
+          </div>
+        </div>`).join('')}
+    </div>` : '';
+
   if (!list.length) {
     return `
+      ${pendingBannerHtml}
       <div class="card" style="background:var(--bg-app);text-align:center;padding:24px 14px;">
         <div class="font-bold" style="font-size:13.5px;color:#fff;">No Friends Connected Yet</div>
         <p class="text-xs text-muted mt-6">Find players by Name, #ID, 10-digit Mobile, or Email to chat, play Ludo together, and hold BGMI/FF squad slots!</p>
@@ -213,6 +282,7 @@ function _renderFriendsListTabHtml() {
   }
 
   return `
+    ${pendingBannerHtml}
     <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
       ${list.map((f) => {
         const init = esc((f.full_name || 'P')[0].toUpperCase());
@@ -261,7 +331,10 @@ async function loadFriendDmMessages(friendId, silent = false) {
       .or(`and(sender_id.eq.${uid},receiver_id.eq.${friendId}),and(sender_id.eq.${friendId},receiver_id.eq.${uid})`)
       .order('created_at', { ascending: true })
       .limit(80);
-    if (error) return;
+    if (error) {
+      if (!silent) showToast(error.message || 'Could not load chat messages.', 'error');
+      return;
+    }
     szSocial.dmMessages = data || [];
     const hasUnread = szSocial.dmMessages.some((m) => m.sender_id === friendId && !m.is_read);
     if (hasUnread) {
@@ -296,7 +369,7 @@ function _renderFriendDmMessagesHtml() {
           border:1px solid ${isMine ? 'rgba(167,139,250,0.45)' : 'var(--border-subtle)'};
           color:#f8fafc;word-break:break-word;
         ">
-          <div>${esc(m.body)}</div>
+          <div>${esc(m.message || m.body || '')}</div>
           <div style="font-size:9px;color:#94a3b8;margin-top:3px;text-align:right;">${formatDateTime(m.created_at)}</div>
         </div>
       </div>`;
