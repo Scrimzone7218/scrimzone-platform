@@ -1,16 +1,149 @@
 // ============================================================================
-// SCRIMZONE ADMIN MODULE — DASHBOARD (14 KPIs + 7-DAY CHART + RECENT PLAYERS)
+// SCRIMZONE ADMIN MODULE — DASHBOARD (DAILY P&L + 15 KPIs + 7-DAY CHART)
 // ============================================================================
+
+function _istDateKey(isoOrDate) {
+  if (!isoOrDate) return '';
+  const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  if (isNaN(d.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+function _fmtDashInr(n) {
+  const v = Math.round(Number(n) || 0);
+  const abs = Math.abs(v).toLocaleString('en-IN');
+  return v < 0 ? `-₹${abs}` : `₹${abs}`;
+}
+
+function _computeDashPnlMetrics(period) {
+  const now = new Date();
+  const todayKey = _istDateKey(now);
+  const yestKey = _istDateKey(new Date(now.getTime() - 86400000));
+  const weekStartKey = _istDateKey(new Date(now.getTime() - 6 * 86400000));
+  const monthPrefix = todayKey.slice(0, 7); // YYYY-MM
+
+  const inPeriod = (iso) => {
+    const k = _istDateKey(iso);
+    if (!k) return false;
+    if (period === 'today') return k === todayKey;
+    if (period === 'yesterday') return k === yestKey;
+    if (period === '7d') return k >= weekStartKey;
+    if (period === 'month') return k.slice(0, 7) === monthPrefix;
+    return true;
+  };
+
+  let depApprovedAmt = 0;
+  let depApprovedCnt = 0;
+  let depPendingAmt = 0;
+  let depPendingCnt = 0;
+
+  (state.deposits || []).forEach((d) => {
+    const st = String(d.status || '').toLowerCase();
+    const amt = Number(d.amount) || 0;
+    if (st === 'pending') {
+      depPendingAmt += amt;
+      depPendingCnt += 1;
+    } else if ((st === 'approved' || st === 'completed') && inPeriod(d.reviewed_at || d.created_at)) {
+      depApprovedAmt += amt;
+      depApprovedCnt += 1;
+    }
+  });
+
+  let wdPaidAmt = 0;
+  let wdPaidCnt = 0;
+  let wdPendingAmt = 0;
+  let wdPendingCnt = 0;
+
+  (state.withdrawals || []).forEach((w) => {
+    const st = String(w.status || '').toLowerCase();
+    const amt = Number(w.amount) || 0;
+    if (st === 'pending') {
+      wdPendingAmt += amt;
+      wdPendingCnt += 1;
+    } else if ((st === 'approved' || st === 'completed' || st === 'paid') && inPeriod(w.reviewed_at || w.created_at)) {
+      wdPaidAmt += amt;
+      wdPaidCnt += 1;
+    }
+  });
+
+  const ludoCompleted = Array.isArray(state.ludoRooms) ? state.ludoRooms : [];
+  let ludoFee = 0;
+  let ludoGames = 0;
+  ludoCompleted.forEach((r) => {
+    if (inPeriod(r.completed_at || r.created_at)) {
+      ludoFee += Number(r.platform_fee) || 0;
+      ludoGames += 1;
+    }
+  });
+
+  const tourById = {};
+  (state.tournaments || []).forEach((t) => { tourById[t.id] = t; });
+  let esportsEntry = 0;
+  let esportsPrize = 0;
+  (state.entries || []).forEach((e) => {
+    const t = tourById[e.tournament_id];
+    if (t && String(t.status || '') === 'Cancelled') return;
+    if (!inPeriod(e.created_at)) return;
+    esportsEntry += Number(e.entry_fee_paid) || 0;
+    esportsPrize += Number(e.total_prize) || 0;
+  });
+
+  const esportsMargin = esportsEntry - esportsPrize;
+  const netCashflow = depApprovedAmt - wdPaidAmt;
+  const platformEarnings = ludoFee + esportsMargin;
+
+  return {
+    depApprovedAmt,
+    depApprovedCnt,
+    depPendingAmt,
+    depPendingCnt,
+    wdPaidAmt,
+    wdPaidCnt,
+    wdPendingAmt,
+    wdPendingCnt,
+    netCashflow,
+    ludoFee,
+    ludoGames,
+    esportsEntry,
+    esportsPrize,
+    esportsMargin,
+    platformEarnings,
+  };
+}
+
+function setDashPnlPeriod(period) {
+  state.dashPnlPeriod = period;
+  renderPage();
+}
 
 function renderDashboard(el) {
   const players = state.profiles.filter((p) => p.role === 'player');
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const weekCutoff = Date.now() - 7 * 86400000;
+  const todayKey = _istDateKey(new Date());
+  const yestKey = _istDateKey(new Date(Date.now() - 86400000));
+  const weekStartKey = _istDateKey(new Date(Date.now() - 6 * 86400000));
 
-  const todayUsers = players.filter((p) => (p.created_at || '').slice(0, 10) === todayKey).length;
-  const yestUsers = players.filter((p) => (p.created_at || '').slice(0, 10) === yest).length;
-  const weekUsers = players.filter((p) => new Date(p.created_at).getTime() >= weekCutoff).length;
+  const todayUsers = players.filter((p) => _istDateKey(p.created_at) === todayKey).length;
+  const yestUsers = players.filter((p) => _istDateKey(p.created_at) === yestKey).length;
+  const weekUsers = players.filter((p) => _istDateKey(p.created_at) >= weekStartKey).length;
+
+  const pnlPeriod = state.dashPnlPeriod || 'today';
+  const pnl = _computeDashPnlMetrics(pnlPeriod);
+  const periodTabs = [
+    { id: 'today', label: 'Today (IST)' },
+    { id: 'yesterday', label: 'Yesterday' },
+    { id: '7d', label: '7 Days' },
+    { id: 'month', label: 'This Month' },
+    { id: 'all', label: 'All Time' },
+  ];
 
   const ludoCompleted = Array.isArray(state.ludoRooms) ? state.ludoRooms : [];
   const ludoCommission = ludoCompleted.reduce((s, r) => s + (Number(r.platform_fee) || 0), 0);
@@ -38,8 +171,8 @@ function renderDashboard(el) {
   const days = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(Date.now() - i * 86400000);
-    const key = d.toISOString().slice(0, 10);
-    const count = players.filter((p) => (p.created_at || '').slice(0, 10) === key).length;
+    const key = _istDateKey(d);
+    const count = players.filter((p) => _istDateKey(p.created_at) === key).length;
     days.push({ label: dayNames[d.getDay()], count });
   }
   const maxVal = Math.max(4, ...days.map((d) => d.count));
@@ -54,6 +187,62 @@ function renderDashboard(el) {
   const areaPath = `${linePath} L ${pts[pts.length - 1].x} ${yBottom} L ${pts[0].x} ${yBottom} Z`;
 
   el.innerHTML = `
+    <div class="panel-card" style="margin-bottom:16px;padding:16px;background:linear-gradient(180deg,#ffffff,#faf8ff);border:1px solid #e9d5ff;">
+      <div class="panel-head" style="margin-bottom:12px;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div class="panel-title">💰 DAILY PROFIT &amp; LOSS (P&amp;L)</div>
+          <div style="font-size:11px;color:var(--text-muted);font-weight:600;margin-top:2px;">Real-time cashflow &amp; platform game revenue in IST</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${periodTabs.map((t) => `
+            <button type="button" onclick="setDashPnlPeriod('${t.id}')" style="
+              padding:5px 11px;border-radius:999px;font-size:11px;font-weight:800;cursor:pointer;
+              border:1px solid ${pnlPeriod === t.id ? '#7c3aed' : '#e2e8f0'};
+              background:${pnlPeriod === t.id ? 'linear-gradient(135deg,#7c3aed,#6366f1)' : '#fff'};
+              color:${pnlPeriod === t.id ? '#fff' : '#475569'};
+            ">${t.label}</button>`).join('')}
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+        <div style="background:#ecfdf5;border:1px solid #bbf7d0;border-radius:12px;padding:12px;">
+          <div style="font-size:10px;font-weight:800;color:#065f46;letter-spacing:0.4px;">APPROVED DEPOSITS</div>
+          <div style="font-size:20px;font-weight:900;color:#059669;margin-top:4px;">+${_fmtDashInr(pnl.depApprovedAmt)}</div>
+          <div style="font-size:10.5px;color:#047857;font-weight:700;margin-top:3px;">${pnl.depApprovedCnt} verified deposit${pnl.depApprovedCnt === 1 ? '' : 's'}</div>
+        </div>
+
+        <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px;">
+          <div style="font-size:10px;font-weight:800;color:#991b1b;letter-spacing:0.4px;">PAID WITHDRAWALS</div>
+          <div style="font-size:20px;font-weight:900;color:#dc2626;margin-top:4px;">-${_fmtDashInr(pnl.wdPaidAmt)}</div>
+          <div style="font-size:10.5px;color:#b91c1c;font-weight:700;margin-top:3px;">${pnl.wdPaidCnt} completed payout${pnl.wdPaidCnt === 1 ? '' : 's'}</div>
+        </div>
+
+        <div style="background:${pnl.netCashflow >= 0 ? '#eff6ff' : '#fff7ed'};border:1px solid ${pnl.netCashflow >= 0 ? '#bfdbfe' : '#fed7aa'};border-radius:12px;padding:12px;">
+          <div style="font-size:10px;font-weight:800;color:${pnl.netCashflow >= 0 ? '#1e40af' : '#9a3412'};letter-spacing:0.4px;">NET CASHFLOW (IN − OUT)</div>
+          <div style="font-size:20px;font-weight:900;color:${pnl.netCashflow >= 0 ? '#2563eb' : '#ea580c'};margin-top:4px;">${pnl.netCashflow > 0 ? '+' : ''}${_fmtDashInr(pnl.netCashflow)}</div>
+          <div style="font-size:10.5px;color:#475569;font-weight:700;margin-top:3px;">Bank / UPI net liquidity</div>
+        </div>
+
+        <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:12px;">
+          <div style="font-size:10px;font-weight:800;color:#5b21b6;letter-spacing:0.4px;">NET GAME REVENUE (P&amp;L)</div>
+          <div style="font-size:20px;font-weight:900;color:${pnl.platformEarnings >= 0 ? '#6d28d9' : '#dc2626'};margin-top:4px;">${pnl.platformEarnings > 0 ? '+' : ''}${_fmtDashInr(pnl.platformEarnings)}</div>
+          <div style="font-size:10.5px;color:#5b21b6;font-weight:700;margin-top:3px;">Ludo ${_fmtDashInr(pnl.ludoFee)} (${pnl.ludoGames}) • eSports ${_fmtDashInr(pnl.esportsMargin)}</div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;font-size:11px;font-weight:700;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <button type="button" onclick="navigatePage('deposits')" style="border:none;background:#fef3c7;color:#92400e;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
+            ⏳ Pending Deposits: ${_fmtDashInr(pnl.depPendingAmt)} (${pnl.depPendingCnt})
+          </button>
+          <button type="button" onclick="navigatePage('withdrawals')" style="border:none;background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
+            💸 Pending Payouts: ${_fmtDashInr(pnl.wdPendingAmt)} (${pnl.wdPendingCnt})
+          </button>
+        </div>
+        <span style="color:#64748b;">eSports Entry: ${_fmtDashInr(pnl.esportsEntry)} • Prizes: ${_fmtDashInr(pnl.esportsPrize)}</span>
+      </div>
+    </div>
+
     <div class="kpi-grid">
       ${kpis.map((k) => `
         <div class="kpi-card">

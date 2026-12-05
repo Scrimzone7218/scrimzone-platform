@@ -258,17 +258,54 @@ function _renderWdStatusPill(key, label, active) {
     >${label}</button>`;
 }
 
+function _getPayoutRiskKey(w) {
+  const upi = String(w?.upi_id || '').trim().toLowerCase();
+  if (upi) return `upi:${upi}`;
+  const bd = w?.bank_details;
+  if (bd && typeof bd === 'object' && bd.account_no) {
+    return `acc:${String(bd.account_no).replace(/\s+/g, '').trim()}`;
+  }
+  return '';
+}
+
+function _buildSharedPayoutMap(allRows) {
+  const map = {};
+  (allRows || []).forEach((w) => {
+    const k = _getPayoutRiskKey(w);
+    if (!k || !w.user_id) return;
+    if (!map[k]) map[k] = new Set();
+    map[k].add(w.user_id);
+  });
+  return map;
+}
+
+function _buildUserCashflowMap() {
+  const dep = {};
+  const wd = {};
+  (state.deposits || []).forEach((d) => {
+    const s = String(d.status || '').toLowerCase();
+    if (s === 'approved' || s === 'completed') dep[d.user_id] = (dep[d.user_id] || 0) + (Number(d.amount) || 0);
+  });
+  (state.withdrawals || []).forEach((w) => {
+    if (_normWdStatus(w.status) === 'completed') wd[w.user_id] = (wd[w.user_id] || 0) + (Number(w.amount) || 0);
+  });
+  return { dep, wd };
+}
+
 function _renderWithdrawalsTableOrEmptyHtml(rows, sFilter) {
   if (!rows.length) {
     const emptyMsg = state.withdrawSearch
       ? 'No matching withdrawal requests found'
-      : `No pending withdrawals`;
+      : `No ${sFilter} withdrawals`;
     return `
       <div style="text-align:center;padding:54px 20px;color:#64748b;">
         <div style="display:inline-flex;align-items:center;justify-content:center;color:#475569;margin-bottom:8px;">${SZ_SVG.wallet}</div>
         <div style="font-size:12.5px;font-weight:700;color:#64748b;">${emptyMsg}</div>
       </div>`;
   }
+
+  const sharedMap = _buildSharedPayoutMap(state.withdrawals || []);
+  const cashflow = _buildUserCashflowMap();
 
   return `
     <div class="table-wrap">
@@ -291,6 +328,10 @@ function _renderWithdrawalsTableOrEmptyHtml(rows, sFilter) {
             const method = _normWdMethod(w);
             const methodLabel = method === 'bank' ? 'BANK TRANSFER' : 'UPI PAYOUT';
             const payoutDetails = _getWdWdDetails(w);
+            const riskKey = _getPayoutRiskKey(w);
+            const sharedUsers = riskKey && sharedMap[riskKey] ? sharedMap[riskKey].size : 0;
+            const userDep = cashflow.dep[w.user_id] || 0;
+            const userPaid = cashflow.wd[w.user_id] || 0;
             const txnId = _getWdTxnId(w);
             const normStatus = _normWdStatus(w.status);
             const busy = _withdrawActionBusy.has(w.id);
@@ -306,7 +347,7 @@ function _renderWithdrawalsTableOrEmptyHtml(rows, sFilter) {
                 : `<span style="display:inline-block;margin-top:4px;background:#fffbeb;color:#d97706;font-size:9px;font-weight:800;padding:2.5px 8px;border-radius:6px;letter-spacing:0.4px;">PENDING</span>`;
 
             return `
-              <tr>
+              <tr style="${sharedUsers > 1 && normStatus === 'pending' ? 'background:#fff8f8;' : ''}">
                 <!-- USER -->
                 <td style="padding:12px 12px 12px 18px;">
                   <div style="display:flex;align-items:center;gap:10px;">
@@ -330,9 +371,10 @@ function _renderWithdrawalsTableOrEmptyHtml(rows, sFilter) {
                 <td>
                   <div style="font-size:12.5px;font-weight:900;color:#dc2626;">-${_fmtWdMoney(w.amount)}</div>
                   <div style="font-size:9px;font-weight:800;color:#94a3b8;letter-spacing:0.35px;margin-top:1px;">WINNINGS PAYOUT</div>
+                  <div style="font-size:9.5px;color:#64748b;font-weight:700;margin-top:2px;">Dep ₹${userDep} • Paid ₹${userPaid}</div>
                 </td>
 
-                <!-- PAYOUT DETAILS (1-Click Copy) -->
+                <!-- PAYOUT DETAILS (1-Click Copy + Shared Risk Flag) -->
                 <td>
                   ${payoutDetails ? `
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -343,6 +385,10 @@ function _renderWithdrawalsTableOrEmptyHtml(rows, sFilter) {
                         style="border:none;background:#f8fafc;border:1px solid #e2e8f0;color:#1e1b4b;font-size:11px;font-weight:700;padding:3px 9px;border-radius:7px;cursor:pointer;font-family:monospace;display:inline-flex;align-items:center;gap:5px;"
                       >📋 ${esc(payoutDetails)}</button>
                     </div>` : '<span style="color:#94a3b8;font-size:11px;">—</span>'}
+                  ${sharedUsers > 1 ? `
+                    <div style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;background:#fee2e2;color:#dc2626;font-size:9px;font-weight:800;padding:2px 7px;border-radius:6px;">
+                      ${SZ_SVG.alertTri} SHARED PAYOUT (${sharedUsers} accounts)
+                    </div>` : ''}
                 </td>
 
                 <!-- TRANSACTION & DATE -->
@@ -425,8 +471,15 @@ async function approveWithdrawalRequest(withdrawalId) {
   const prof = getProfileById(w.user_id);
   const uname = prof?.full_name || prof?.email || 'Player';
   const payoutDetails = _getWdWdDetails(w);
+  const sharedMap = _buildSharedPayoutMap(state.withdrawals || []);
+  const riskKey = _getPayoutRiskKey(w);
+  const sharedUsers = riskKey && sharedMap[riskKey] ? sharedMap[riskKey].size : 0;
 
-  if (!confirm(`Approve payout of ${_fmtWdMoney(w.amount)} for ${uname}?\n\nDetails: ${payoutDetails || 'UPI'}\n\nMake sure you have transferred the money via UPI/Bank before approving.`)) return;
+  const confirmText = sharedUsers > 1
+    ? `⚠ WARNING: This UPI / Bank account is shared across ${sharedUsers} different player accounts!\n\nStill approve payout of ${_fmtWdMoney(w.amount)} for ${uname} (${payoutDetails || 'UPI'})?`
+    : `Approve payout of ${_fmtWdMoney(w.amount)} for ${uname}?\n\nDetails: ${payoutDetails || 'UPI'}\n\nMake sure you have transferred the money via UPI/Bank before approving.`;
+
+  if (!confirm(confirmText)) return;
 
   _withdrawActionBusy.add(withdrawalId);
   renderPage();

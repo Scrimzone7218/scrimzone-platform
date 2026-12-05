@@ -310,6 +310,10 @@ function _renderDepositsTableOrEmptyHtml(rows, sFilter, dupMap) {
                     <div style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;background:#fee2e2;color:#dc2626;font-size:9px;font-weight:800;padding:2px 7px;border-radius:6px;">
                       ${SZ_SVG.alertTri} DUPLICATE UTR
                     </div>` : ''}
+                  ${proofUrl ? `
+                    <div style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;background:#ecfdf5;color:#059669;font-size:9px;font-weight:800;padding:2px 7px;border-radius:6px;">
+                      📸 SCREENSHOT ATTACHED
+                    </div>` : ''}
                 </td>
 
                 <!-- TRANSACTION -->
@@ -349,11 +353,18 @@ function _renderDepositsTableOrEmptyHtml(rows, sFilter, dupMap) {
                     ${proofUrl ? `
                       <button
                         type="button"
-                        onclick="openDepositProofModal('${escJs(proofUrl)}','${escJs(uname)}','${escJs(_fmtDepositMoney(d.amount))}','${escJs(utr)}')"
+                        onclick="openDepositReviewModal('${d.id}')"
                         class="act-pill act-edit"
                         style="padding:6px 10px;"
-                      >${SZ_SVG.image} Proof</button>
-                    ` : (normStatus !== 'pending' ? `<span style="color:#cbd5e1;font-size:11px;font-weight:700;">—</span>` : '')}
+                      >${SZ_SVG.image} Review &amp; Proof</button>
+                    ` : `
+                      <button
+                        type="button"
+                        onclick="openDepositReviewModal('${d.id}')"
+                        class="act-pill"
+                        style="padding:6px 10px;background:#f8fafc;border:1px solid #e2e8f0;color:#475569;"
+                      >🔍 Inspect</button>
+                    `}
                   </div>
                 </td>
               </tr>`;
@@ -395,7 +406,68 @@ function copyDepositUtr(utr) {
   navigator.clipboard.writeText(utr).then(() => showToast(`Copied UTR: ${utr}`));
 }
 
-// ==================== PROOF SCREENSHOT VIEWER ====================
+// ==================== SIDE-BY-SIDE DEPOSIT REVIEW & PROOF VIEWER ====================
+function openDepositReviewModal(depositId) {
+  const d = (state.deposits || []).find((x) => x.id === depositId);
+  if (!d) return;
+  const prof = getProfileById(d.user_id);
+  const uname = (prof?.full_name || prof?.username || (prof?.email ? prof.email.split('@')[0] : '') || 'Player').trim();
+  const uemail = prof?.email || '—';
+  const utr = _getDepositUtr(d);
+  const txnId = _getDepositTxnId(d);
+  const proofUrl = d.proof_url || d.screenshot_url || '';
+  const normStatus = _normalizeDepositStatus(d.status);
+  const dupCount = utr ? (state.deposits || []).filter((x) => _getDepositUtr(x).toLowerCase() === utr.toLowerCase()).length : 0;
+
+  openCustomModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #f1f5f9;background:#fff;">
+      <div>
+        <div style="font-size:14px;font-weight:900;color:#1e1b4b;">Deposit Review — ${esc(uname)}</div>
+        <div style="font-size:11px;color:#64748b;font-weight:600;">${esc(_fmtDepositMoney(d.amount))} • ${esc(txnId)} • ${_fmtDepositDate(d.created_at)}</div>
+      </div>
+      <button type="button" onclick="closeModal()" style="width:28px;height:28px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;color:#64748b;cursor:pointer;">✕</button>
+    </div>
+    <div class="modal-body" style="padding:16px;background:#f8fafc;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;align-items:start;">
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px;text-align:center;">
+        <div style="font-size:10px;font-weight:800;color:#64748b;letter-spacing:0.4px;margin-bottom:8px;text-align:left;">PAYMENT PROOF SCREENSHOT</div>
+        ${proofUrl
+          ? `<img src="${esc(proofUrl)}" alt="Payment Proof" style="max-width:100%;max-height:52vh;border-radius:10px;border:1px solid #e2e8f0;display:block;margin:0 auto;" />
+             <a href="${esc(proofUrl)}" target="_blank" rel="noopener" class="btn-purple btn-sm btn-outline" style="text-decoration:none;margin-top:10px;display:inline-flex;">↗ Open Full Image</a>`
+          : `<div style="padding:36px 14px;color:#94a3b8;font-size:12px;font-weight:600;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;">No screenshot attached (UTR-only deposit)</div>`}
+      </div>
+
+      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:10px;font-weight:800;color:#64748b;letter-spacing:0.4px;">VERIFICATION DETAILS</div>
+        <div>
+          <div style="font-size:12px;font-weight:800;color:#1e1b4b;">${esc(uname)}</div>
+          <div style="font-size:11px;color:#64748b;">${esc(uemail)}</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #bbf7d0;">
+          <span style="font-size:11px;font-weight:700;color:#065f46;">Deposit Amount</span>
+          <strong style="font-size:15px;font-weight:900;color:#059669;">${_fmtDepositMoney(d.amount)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;">
+          <span style="font-size:11px;font-weight:700;color:#475569;">UTR / Ref</span>
+          ${utr
+            ? `<button type="button" onclick="copyDepositUtr('${escJs(utr)}')" style="border:none;background:#f3e8ff;color:#7c3aed;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:6px;cursor:pointer;font-family:monospace;">📋 ${esc(utr)}</button>`
+            : `<span style="font-size:11px;color:#94a3b8;">—</span>`}
+        </div>
+        ${dupCount > 1 ? `
+          <div style="display:flex;align-items:center;gap:6px;background:#fee2e2;color:#dc2626;font-size:11px;font-weight:800;padding:8px 10px;border-radius:8px;">
+            ${SZ_SVG.alertTri} WARNING: Duplicate UTR appears ${dupCount} times!
+          </div>` : ''}
+        ${d.admin_note ? `<div style="font-size:11px;color:#64748b;"><strong>Note:</strong> ${esc(d.admin_note)}</div>` : ''}
+        ${normStatus === 'pending' && can('deposits_manage') ? `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+            <button type="button" onclick="closeModal();approveDepositRequest('${d.id}')" style="border:none;border-radius:9px;padding:9px 12px;font-size:12px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#10b981,#059669);color:#fff;">✓ Approve</button>
+            <button type="button" onclick="closeModal();openRejectDepositModal('${d.id}')" style="border:1px solid #fecaca;border-radius:9px;padding:9px 12px;font-size:12px;font-weight:800;cursor:pointer;background:#fff5f5;color:#dc2626;">✕ Reject</button>
+          </div>` : `
+          <div style="font-size:11px;font-weight:800;color:${normStatus === 'completed' ? '#059669' : '#dc2626'};padding-top:4px;">Status: ${normStatus.toUpperCase()}</div>`}
+      </div>
+    </div>
+  `);
+}
+
 function openDepositProofModal(url, uname, amtText, utr) {
   openCustomModal(`
     <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #f1f5f9;background:#fff;">

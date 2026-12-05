@@ -855,7 +855,7 @@ async function syncAllData(notify = false, opts = {}) {
       const [stRes, logRes, secRes] = await Promise.all([
         sb.from('staff_accounts').select('*').order('created_at', { ascending: false }),
         sb.from('staff_activity_logs').select('*').order('created_at', { ascending: false }).limit(150),
-        sb.from('app_secrets').select('auri_api_key,zapupi_api_key').eq('id', 1).maybeSingle().then((r) => r).catch(() => ({ data: null, error: true })),
+        sb.from('app_secrets').select('zapupi_api_key').eq('id', 1).maybeSingle().then((r) => r).catch(() => ({ data: null, error: true })),
       ]);
       if (!stRes.error) state.staffAccounts = stRes.data || [];
       if (!logRes.error) state.activityLogs = logRes.data || [];
@@ -863,7 +863,6 @@ async function syncAllData(notify = false, opts = {}) {
         state.secrets = secRes.data;
         state.settings = {
           ...(state.settings || {}),
-          auri_api_key: secRes.data.auri_api_key || state.settings?.auri_api_key || '',
           zapupi_api_key: secRes.data.zapupi_api_key || state.settings?.zapupi_api_key || '',
         };
       }
