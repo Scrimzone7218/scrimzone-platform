@@ -858,7 +858,7 @@
             `).join('')}
           </div>
 
-          ${room.visibility === 'private' ? (() => {
+          ${room.visibility === 'friends' ? (() => {
             const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
             return `
               <div style="margin-top:14px;padding-top:12px;border-top:1px dashed rgba(255,255,255,0.18);text-align:left;">
