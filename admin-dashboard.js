@@ -233,13 +233,13 @@ function renderDashboard(el) {
 
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;font-size:11px;font-weight:700;">
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-          <button type="button" onclick="navigatePage('deposits')" style="border:none;background:#fef3c7;color:#92400e;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
+          <button type="button" onclick="navigate('deposits')" style="border:none;background:#fef3c7;color:#92400e;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
             ⏳ Pending Deposits: ${_fmtDashInr(pnl.depPendingAmt)} (${pnl.depPendingCnt})
           </button>
-          <button type="button" onclick="navigatePage('withdrawals')" style="border:none;background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
+          <button type="button" onclick="navigate('withdrawals')" style="border:none;background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
             💸 Pending Payouts: ${_fmtDashInr(pnl.wdPendingAmt)} (${pnl.wdPendingCnt})
           </button>
-          <button type="button" onclick="state.usersRiskOnly=${riskSummary.flaggedCount > 0 ? 'true' : 'false'};navigatePage('users')" style="border:none;background:${riskSummary.flaggedCount > 0 ? '#fef2f2' : '#ecfdf5'};color:${riskSummary.flaggedCount > 0 ? '#dc2626' : '#059669'};padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ${riskSummary.flaggedCount > 0 ? '#fecaca' : '#bbf7d0'};">
+          <button type="button" onclick="state.usersRiskOnly=${riskSummary.flaggedCount > 0 ? 'true' : 'false'};navigate('users')" style="border:none;background:${riskSummary.flaggedCount > 0 ? '#fef2f2' : '#ecfdf5'};color:${riskSummary.flaggedCount > 0 ? '#dc2626' : '#059669'};padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ${riskSummary.flaggedCount > 0 ? '#fecaca' : '#bbf7d0'};">
             🛡️ Risk Radar: ${riskSummary.flaggedCount > 0 ? `${riskSummary.flaggedCount} Flagged` : '0 Alerts'}
           </button>
         </div>
