@@ -136,6 +136,91 @@ function _getUserAvatarHtml(u, size = 34, radius = 10, fontSize = 13) {
   return `<div style="width:${size}px;height:${size}px;border-radius:${radius}px;background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;font-weight:800;font-size:${fontSize}px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 10px rgba(109,40,217,0.22);">${esc(initial)}</div>`;
 }
 
+function _buildFraudRiskRadarMap() {
+  const profiles = state.profiles || [];
+  const withdrawals = state.withdrawals || [];
+  const deposits = state.deposits || [];
+
+  const payoutUsers = {};
+  const utrCounts = {};
+  const phoneUsers = {};
+  const depApprovedByUid = {};
+  const wdTotalByUid = {};
+
+  withdrawals.forEach((w) => {
+    const upi = String(w?.upi_id || '').trim().toLowerCase();
+    const acc = w?.bank_details && typeof w.bank_details === 'object' ? String(w.bank_details.account_no || '').replace(/\s+/g, '') : '';
+    const key = upi ? `upi:${upi}` : (acc ? `acc:${acc}` : '');
+    if (key && w.user_id) {
+      if (!payoutUsers[key]) payoutUsers[key] = new Set();
+      payoutUsers[key].add(w.user_id);
+    }
+    const st = String(w.status || '').toLowerCase();
+    if (st !== 'rejected' && w.user_id) {
+      wdTotalByUid[w.user_id] = (wdTotalByUid[w.user_id] || 0) + (Number(w.amount) || 0);
+    }
+  });
+
+  deposits.forEach((d) => {
+    const utr = String(d?.utr_number || d?.utr || '').trim().toLowerCase();
+    if (utr && utr.length >= 6) {
+      utrCounts[utr] = (utrCounts[utr] || 0) + 1;
+    }
+    const st = String(d.status || '').toLowerCase();
+    if ((st === 'approved' || st === 'completed') && d.user_id) {
+      depApprovedByUid[d.user_id] = (depApprovedByUid[d.user_id] || 0) + (Number(d.amount) || 0);
+    }
+  });
+
+  profiles.forEach((u) => {
+    const ph = String(u.phone || '').replace(/\D/g, '').slice(-10);
+    if (ph.length === 10) {
+      if (!phoneUsers[ph]) phoneUsers[ph] = new Set();
+      phoneUsers[ph].add(u.id);
+    }
+  });
+
+  const byUserId = {};
+  let flaggedCount = 0;
+
+  profiles.forEach((u) => {
+    if (u.role && u.role !== 'player') return;
+    const flags = [];
+
+    const myWds = withdrawals.filter((w) => w.user_id === u.id);
+    const sharedPayout = myWds.some((w) => {
+      const upi = String(w?.upi_id || '').trim().toLowerCase();
+      const acc = w?.bank_details && typeof w.bank_details === 'object' ? String(w.bank_details.account_no || '').replace(/\s+/g, '') : '';
+      const key = upi ? `upi:${upi}` : (acc ? `acc:${acc}` : '');
+      return key && payoutUsers[key] && payoutUsers[key].size > 1;
+    });
+    if (sharedPayout) flags.push({ label: 'SHARED PAYOUT', bg: '#fee2e2', color: '#dc2626', tip: 'Same UPI/Bank used by multiple accounts' });
+
+    const myDeps = deposits.filter((d) => d.user_id === u.id);
+    const hasDupUtr = myDeps.some((d) => {
+      const utr = String(d?.utr_number || d?.utr || '').trim().toLowerCase();
+      return utr && (utrCounts[utr] || 0) > 1;
+    });
+    if (hasDupUtr) flags.push({ label: 'DUP UTR', bg: '#fee2e2', color: '#b91c1c', tip: 'Submitted a duplicate/reused UTR' });
+
+    const ph = String(u.phone || '').replace(/\D/g, '').slice(-10);
+    if (ph.length === 10 && phoneUsers[ph] && phoneUsers[ph].size > 1) {
+      flags.push({ label: 'SHARED PHONE', bg: '#ffedd5', color: '#c2410c', tip: 'Duplicate 10-digit mobile number' });
+    }
+
+    if ((depApprovedByUid[u.id] || 0) === 0 && (wdTotalByUid[u.id] || 0) > 0 && u.referred_by) {
+      flags.push({ label: '0-DEP CASHOUT', bg: '#fef3c7', color: '#b45309', tip: 'Referred account withdrawing with ₹0 deposits' });
+    }
+
+    if (flags.length > 0) {
+      flaggedCount += 1;
+      byUserId[u.id] = { flags, score: flags.length };
+    }
+  });
+
+  return { byUserId, flaggedCount };
+}
+
 function _getFilteredUsers() {
   const list = state.profiles || [];
   const q = (state.usersSearch || '').trim().toLowerCase();
@@ -143,8 +228,11 @@ function _getFilteredUsers() {
   const balFilter = state.usersBalanceFilter || 'all';
   const stFilter = state.usersStatusFilter || 'all';
   const kycFilter = state.usersKycFilter || 'all';
+  const riskOnly = Boolean(state.usersRiskOnly);
+  const riskMap = riskOnly ? _buildFraudRiskRadarMap().byUserId : null;
 
   let filtered = list.filter((u) => {
+    if (riskOnly && !riskMap[u.id]) return false;
     const { total } = _getUserBalances(u);
     if (balFilter === 'zero' && total > 0) return false;
     if (balFilter === 'positive' && total <= 0) return false;
@@ -218,7 +306,9 @@ function renderUsersListView(el) {
   });
 
   const filtered = _getFilteredUsers();
-  const hasFilters = Boolean(state.usersSearch || state.usersDateFilter || state.usersBalanceFilter !== 'all' || state.usersStatusFilter !== 'all' || (state.usersKycFilter && state.usersKycFilter !== 'all'));
+  const riskData = _buildFraudRiskRadarMap();
+  const riskOnly = Boolean(state.usersRiskOnly);
+  const hasFilters = Boolean(riskOnly || state.usersSearch || state.usersDateFilter || state.usersBalanceFilter !== 'all' || state.usersStatusFilter !== 'all' || (state.usersKycFilter && state.usersKycFilter !== 'all'));
 
   el.innerHTML = `
     <!-- 4 Pastel Gradient KPI Cards (Exact Colors) -->
@@ -290,6 +380,12 @@ function renderUsersListView(el) {
 
         <button
           type="button"
+          onclick="state.usersRiskOnly=!state.usersRiskOnly;renderPage()"
+          style="padding:8px 13px;border-radius:10px;font-size:11.5px;font-weight:800;cursor:pointer;border:1px solid ${riskOnly ? '#dc2626' : (riskData.flaggedCount > 0 ? '#fecaca' : '#e2e8f0')};background:${riskOnly ? '#dc2626' : (riskData.flaggedCount > 0 ? '#fef2f2' : '#f8fafc')};color:${riskOnly ? '#fff' : (riskData.flaggedCount > 0 ? '#dc2626' : '#475569')};"
+        >🛡️ Risk Radar (${riskData.flaggedCount})</button>
+
+        <button
+          type="button"
           onclick="exportUsersCsv()"
           class="btn-purple btn-sm btn-outline"
           style="padding:8px 13px;border-radius:10px;"
@@ -346,6 +442,7 @@ function renderUsersListView(el) {
 
 function _renderUsersTableHtml(filtered) {
   const all = state.profiles || [];
+  const riskByUid = _buildFraudRiskRadarMap().byUserId;
   return `
     <table>
       <thead>
@@ -368,6 +465,7 @@ function _renderUsersTableHtml(filtered) {
               const autoId = getAutoId(u, all);
               const name = _getUserName(u);
               const { wallet, bonus, winnings } = _getUserBalances(u);
+              const uFlags = riskByUid[u.id]?.flags || [];
               return `
                 <tr>
                   <td style="padding-left:16px;white-space:nowrap;">
@@ -382,6 +480,7 @@ function _renderUsersTableHtml(filtered) {
                           ${u.is_banned ? `<span class="status-pill status-inactive" style="padding:1.5px 6px;font-size:8.5px;">BANNED</span>` : ''}
                           ${u.role === 'player' && (u.profile_completed === false || !u.phone) ? `<span style="background:#fef3c7;color:#b45309;font-size:8.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;">PENDING SETUP</span>` : ''}
                           ${Number(u.pending_recovery) > 0 ? `<span style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:8.5px;font-weight:900;padding:1.5px 6px;border-radius:5px;" title="${esc(u.pending_recovery_reason || 'Pending Recovery')}">DUE ₹${Number(u.pending_recovery)}</span>` : ''}
+                          ${uFlags.map((fl) => `<span title="${esc(fl.tip)}" style="background:${fl.bg};color:${fl.color};font-size:8.5px;font-weight:900;padding:1.5px 6px;border-radius:5px;">⚠ ${fl.label}</span>`).join('')}
                         </div>
                         <div style="font-size:10.5px;color:#94a3b8;font-weight:500;">${esc(u.email || '—')}</div>
                       </div>
@@ -431,6 +530,7 @@ function toggleUsersJoinSort() {
 }
 
 function resetUsersFilters() {
+  state.usersRiskOnly = false;
   state.usersSearch = '';
   state.usersDateFilter = '';
   state.usersBalanceFilter = 'all';
@@ -616,6 +716,15 @@ function renderUserProfileView(el, userId) {
               <span><strong>Auto-Recovery Pending (₹${Number(u.pending_recovery)}):</strong> ${esc(u.pending_recovery_reason || 'Will auto-deduct from next Deposit or Match Winning.')}</span>
               ${can('users_adjust_wallet') ? `<button type="button" class="act-pill" style="background:#fff;border:1px solid #fdba74;color:#c2410c;padding:2px 8px;font-size:10px;" onclick="openClearUserRecoveryModal('${u.id}')">✓ Clear Due</button>` : ''}
             </div>` : ''}
+          ${(() => {
+            const profFlags = _buildFraudRiskRadarMap().byUserId[u.id]?.flags || [];
+            if (!profFlags.length) return '';
+            return `
+              <div style="margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#fef2f2;border:1px solid #fecaca;padding:6px 10px;border-radius:8px;font-size:11px;color:#991b1b;">
+                <strong>🛡️ Risk Radar Alerts:</strong>
+                ${profFlags.map((fl) => `<span style="background:#fff;border:1px solid #fecaca;color:${fl.color};font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:6px;" title="${esc(fl.tip)}">⚠ ${fl.label}: ${esc(fl.tip)}</span>`).join('')}
+              </div>`;
+          })()}
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:#64748b;font-weight:600;">
             <span style="display:inline-flex;align-items:center;gap:5px;"><span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.mail}</span> ${esc(u.email || 'Not provided')}</span>
             <span style="display:inline-flex;align-items:center;gap:5px;"><span style="color:#7c3aed;display:inline-flex;">${SZ_SVG.phone}</span> ${esc(u.phone || 'Not provided')}</span>

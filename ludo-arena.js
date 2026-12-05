@@ -158,6 +158,8 @@
     reactions: {}, // { [seatIndex]: { emoji, expiresAt } }
     lastReactAt: 0,
     lastPlayedVariant: null,
+    connLost: false,
+    onlineBound: false,
     waitingUntil: 0,
     lastSeenEvent: '',
     lastSeenTurnKey: '',
@@ -936,9 +938,10 @@
             <button onclick="openSettingsDrawer()" aria-label="Settings" style="width:32px;height:32px;border-radius:999px;background:#0b4ea2;border:2px solid rgba(255,255,255,0.45);color:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,0.2);">
               <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
             </button>
-            <div style="width:32px;height:32px;border-radius:999px;background:#ffffff;border:2px solid #93c5fd;display:flex;align-items:center;justify-content:center;color:#16a34a;box-shadow:0 3px 8px rgba(0,0,0,0.12);" title="Connected">
+            <div style="width:32px;height:32px;border-radius:999px;background:#ffffff;border:2px solid ${lState.connLost ? '#f59e0b' : '#93c5fd'};display:flex;align-items:center;justify-content:center;color:${lState.connLost ? '#d97706' : '#16a34a'};box-shadow:0 3px 8px rgba(0,0,0,0.12);" title="${lState.connLost ? 'Reconnecting...' : 'Connected'}">
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>
             </div>
+            ${lState.connLost ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:10px;font-weight:900;padding:3px 9px;border-radius:999px;">Reconnecting...</span>` : ''}
           </div>
 
           <div id="psMatchTimer" style="background:#ffffff;border:2px solid #93c5fd;border-radius:999px;padding:3px 14px;font-family:ui-monospace,monospace;font-size:15px;font-weight:900;color:#0f3a96;display:inline-flex;align-items:center;gap:5px;box-shadow:0 3px 10px rgba(0,0,0,0.12);">
@@ -1217,12 +1220,23 @@
   async function _fetchRoomState(roomId, silent = false) {
     const { sb, uid } = _app();
     if (!sb || !roomId) return;
-    const [rRes, pRes, tRes] = await Promise.all([
-      sb.from('ludo_rooms').select('*').eq('id', roomId).maybeSingle(),
-      sb.from('ludo_players').select('*').eq('room_id', roomId).eq('round_no', 1).order('seat_index', { ascending: true }),
-      sb.from('ludo_tables').select('*').eq('room_id', roomId).eq('round_no', 1).order('table_no', { ascending: true }),
-    ]);
-    if (rRes.error || !rRes.data) return;
+    let rRes, pRes, tRes;
+    try {
+      [rRes, pRes, tRes] = await Promise.all([
+        sb.from('ludo_rooms').select('*').eq('id', roomId).maybeSingle(),
+        sb.from('ludo_players').select('*').eq('room_id', roomId).eq('round_no', 1).order('seat_index', { ascending: true }),
+        sb.from('ludo_tables').select('*').eq('room_id', roomId).eq('round_no', 1).order('table_no', { ascending: true }),
+      ]);
+    } catch {
+      lState.connLost = true;
+      if (!silent) _renderCurrentView();
+      return;
+    }
+    if (rRes.error || !rRes.data) {
+      if (rRes.error) { lState.connLost = true; if (!silent) _renderCurrentView(); }
+      return;
+    }
+    lState.connLost = false;
     const prevStatus = lState.activeRoom?.status;
     lState.activeRoom = rRes.data;
     const newPlayers = pRes.data || [];
@@ -1341,10 +1355,17 @@
     if (lState.pollTimer) clearInterval(lState.pollTimer);
     if (lState.tickTimer) clearInterval(lState.tickTimer);
 
+    if (!lState.onlineBound) {
+      lState.onlineBound = true;
+      window.addEventListener('offline', () => { lState.connLost = true; if (lState.activeRoom) _renderCurrentView(); });
+      window.addEventListener('online', () => { lState.connLost = false; if (lState.activeRoom?.id) _fetchRoomState(lState.activeRoom.id); });
+    }
+
     lState.channel = sb.channel(`sz-ps-ludo-${roomId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_rooms', filter: `id=eq.${roomId}` }, () => _fetchRoomState(roomId))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_tables', filter: `room_id=eq.${roomId}` }, () => _fetchRoomState(roomId))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ludo_players', filter: `room_id=eq.${roomId}` }, () => _fetchRoomState(roomId))
+      .on('broadcast', { event: 'sync' }, () => _fetchRoomState(roomId))
       .on('broadcast', { event: 'react' }, ({ payload }) => {
         if (!payload || payload.seat === undefined || !payload.emoji) return;
         lState.reactions = { ...(lState.reactions || {}), [payload.seat]: { emoji: String(payload.emoji).slice(0, 4), expiresAt: Date.now() + 2500 } };
@@ -1661,6 +1682,7 @@
       if (error) throw error;
       if (data?.triple_six) toast('Three 6s in a row — turn skipped!', 'info');
       else if (Number(data?.dice) === 6) _sfx.six();
+      try { if (lState.channel) lState.channel.send({ type: 'broadcast', event: 'sync', payload: { ts: Date.now() } }); } catch {}
       await _fetchRoomState(lState.activeRoom.id);
     } catch (e) { toast(e.message || 'Roll failed.', 'error'); }
     finally { lState.rolling = false; _renderCurrentView(); }
@@ -1677,6 +1699,7 @@
       if (error) throw error;
       if (data?.triple_six) toast('Three 6s in a row — turn skipped!', 'info');
       else if (Number(data?.dice) === 6) _sfx.six();
+      try { if (lState.channel) lState.channel.send({ type: 'broadcast', event: 'sync', payload: { ts: Date.now() } }); } catch {}
       await _fetchRoomState(lState.activeRoom.id);
     } catch (e) { toast(e.message || 'Re-roll failed.', 'error'); }
     finally { lState.rolling = false; _renderCurrentView(); }
@@ -1690,6 +1713,7 @@
       const { data, error } = await sb.rpc('move_ludo_token', { p_table_id: lState.selectedTableId, p_token_index: tokenIdx });
       if (error) throw error;
       if (data?.captured) _sfx.capture();
+      try { if (lState.channel) lState.channel.send({ type: 'broadcast', event: 'sync', payload: { ts: Date.now() } }); } catch {}
       await _fetchRoomState(lState.activeRoom.id);
     } catch (e) { toast(e.message || 'Invalid move.', 'error'); }
     finally { lState.moving = false; _renderCurrentView(); }

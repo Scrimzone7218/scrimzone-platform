@@ -137,6 +137,7 @@ function renderDashboard(el) {
 
   const pnlPeriod = state.dashPnlPeriod || 'today';
   const pnl = _computeDashPnlMetrics(pnlPeriod);
+  const riskSummary = typeof _buildFraudRiskRadarMap === 'function' ? _buildFraudRiskRadarMap() : { flaggedCount: 0 };
   const periodTabs = [
     { id: 'today', label: 'Today (IST)' },
     { id: 'yesterday', label: 'Yesterday' },
@@ -237,6 +238,9 @@ function renderDashboard(el) {
           </button>
           <button type="button" onclick="navigatePage('withdrawals')" style="border:none;background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;">
             💸 Pending Payouts: ${_fmtDashInr(pnl.wdPendingAmt)} (${pnl.wdPendingCnt})
+          </button>
+          <button type="button" onclick="state.usersRiskOnly=${riskSummary.flaggedCount > 0 ? 'true' : 'false'};navigatePage('users')" style="border:none;background:${riskSummary.flaggedCount > 0 ? '#fef2f2' : '#ecfdf5'};color:${riskSummary.flaggedCount > 0 ? '#dc2626' : '#059669'};padding:4px 10px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid ${riskSummary.flaggedCount > 0 ? '#fecaca' : '#bbf7d0'};">
+            🛡️ Risk Radar: ${riskSummary.flaggedCount > 0 ? `${riskSummary.flaggedCount} Flagged` : '0 Alerts'}
           </button>
         </div>
         <span style="color:#64748b;">eSports Entry: ${_fmtDashInr(pnl.esportsEntry)} • Prizes: ${_fmtDashInr(pnl.esportsPrize)}</span>
