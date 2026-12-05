@@ -423,8 +423,8 @@
         heldSeatsMap,
         seats: isUnlimited ? ['AUTO-1'] : (canPreselect ? [preselectSeat] : []),
         names: {},
-        holdSeatId: '',
-        holdFriendId: '',
+        assignedFriends: {},
+        holds: [{ seatId: '', friendId: '' }, { seatId: '', friendId: '' }],
         busy: false,
       };
 
@@ -449,17 +449,21 @@
         sel.seats = sortSeatIds(m.mode, sel.seats);
       }
 
-      if (sel.holdSeatId) {
+      if (Array.isArray(sel.holds)) {
         const modeUpper = String(m.mode || 'SOLO').toUpperCase();
-        if (sel.seats.includes(sel.holdSeatId)) {
-          sel.holdSeatId = '';
-        } else if (modeUpper !== 'SOLO') {
-          const holdTeam = String(sel.holdSeatId).replace(/-[A-D]$/, '');
-          const hasSameTeam = sel.seats.some((s) => String(s).startsWith(`${holdTeam}-`));
-          if (!hasSameTeam) sel.holdSeatId = '';
-        } else if (sel.seats.length === 0) {
-          sel.holdSeatId = '';
-        }
+        sel.holds.forEach((hold) => {
+          if (!hold?.seatId) return;
+          if (sel.seats.includes(hold.seatId)) {
+            hold.seatId = '';
+          } else if (modeUpper !== 'SOLO') {
+            const holdTeam = String(hold.seatId).replace(/-[A-D]$/, '');
+            const hasSameTeam = sel.seats.some((s) => String(s).startsWith(`${holdTeam}-`))
+              || sel.mySeats.some((s) => String(s).startsWith(`${holdTeam}-`));
+            if (!hasSameTeam) hold.seatId = '';
+          } else if (sel.seats.length === 0 && sel.mySeats.length === 0) {
+            hold.seatId = '';
+          }
+        });
       }
 
       const box = document.getElementById('slotScrollBox');
@@ -490,6 +494,50 @@
       state.joinSelection.names[seatId] = ign;
       const inp = document.getElementById(`joinIgnInput-${seatId}`);
       if (inp) inp.value = ign;
+    }
+
+    function pickFriendForPaidSeat(seatId, friendId) {
+      const sel = state.joinSelection;
+      if (!sel.assignedFriends) sel.assignedFriends = {};
+      sel.assignedFriends[seatId] = friendId || '';
+      if (!friendId) return;
+      const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
+      const fr = friends.find((f) => String(f.friend_id) === String(friendId));
+      if (fr) {
+        const ign = String(fr.in_game_name || fr.full_name || '').trim();
+        if (ign) pickSavedGameIgn(seatId, ign);
+      }
+    }
+
+    function convertSeatToFriendHold(seatId) {
+      const sel = state.joinSelection;
+      const m = state.tournaments.find((t) => t.id === sel.tournamentId);
+      if (!m || !sel.seats || sel.seats.length <= 1) return;
+      if (!Array.isArray(sel.holds)) sel.holds = [{ seatId: '', friendId: '' }, { seatId: '', friendId: '' }];
+      const emptyHold = sel.holds.find((h) => !h.seatId);
+      if (!emptyHold) {
+        showToast('Max 2 seat holds allowed per match.', 'error');
+        return;
+      }
+      const idx = sel.seats.indexOf(seatId);
+      if (idx === -1) return;
+      sel.seats.splice(idx, 1);
+      delete sel.names[seatId];
+      if (sel.assignedFriends) delete sel.assignedFriends[seatId];
+      emptyHold.seatId = seatId;
+      renderJoinSlotModalBody();
+    }
+
+    function _renderStep2FriendIgnPickerHtml(seatId, index, sel, friends) {
+      if (index === 0 || !friends.length) return '';
+      const chosenFid = sel.assignedFriends?.[seatId] || '';
+      return `
+        <div style="margin-top:6px;">
+          <select class="form-input" style="margin-top:0;padding:7px 9px;font-size:11px;" onchange="pickFriendForPaidSeat('${escJs(seatId)}', this.value)">
+            <option value="">👥 Auto-fill &amp; notify friend (optional)...</option>
+            ${friends.map((f) => `<option value="${esc(f.friend_id)}" ${String(chosenFid) === String(f.friend_id) ? 'selected' : ''}>${f.is_online ? '🟢 ' : ''}${esc(f.full_name)}${f.in_game_name ? ` (IGN: ${esc(f.in_game_name)})` : ''}</option>`).join('')}
+          </select>
+        </div>`;
     }
 
     function renderJoinSlotModalBody() {
@@ -541,6 +589,7 @@
             <div style="display:flex;flex-direction:column;gap:9px;">
               ${(() => {
                 const savedIgns = getGameIgnHistory(m.game_type);
+                const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
                 return sel.seats.map((seatId, index) => {
                   if (index === 0 && sel.names[seatId] === undefined && savedIgns[0]) {
                     sel.names[seatId] = savedIgns[0];
@@ -557,6 +606,7 @@
                         oninput="updateJoinPlayerName('${esc(seatId)}', this.value)"
                         placeholder="Paste exact ${esc(m.game_type)} In-Game Name (NOT UID)"
                       />
+                      ${_renderStep2FriendIgnPickerHtml(seatId, index, sel, friends)}
                       ${savedIgns.length > 0 ? `
                         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
                           ${savedIgns.map((ign) => `<button type="button" class="ign-chip" onclick="pickSavedGameIgn('${escJs(seatId)}','${escJs(ign)}')">${esc(ign)}</button>`).join('')}
@@ -596,14 +646,28 @@
             <div style="display:flex;flex-direction:column;gap:10px;">
               ${(() => {
                 const savedIgns = getGameIgnHistory(m.game_type);
+                const friends = typeof szSocial !== 'undefined' ? (szSocial.friends || []) : [];
+                const activeHoldsUsed = Object.values(sel.heldSeatsMap || {}).filter((h) => h.slot_status === 'held_by_me').length
+                  + (Array.isArray(sel.holds) ? sel.holds.filter((h) => Boolean(h.seatId)).length : 0);
                 return sel.seats.map((seatId, index) => {
                   if (index === 0 && sel.names[seatId] === undefined && savedIgns[0]) {
                     sel.names[seatId] = savedIgns[0];
                   }
                   const val = sel.names[seatId] ?? '';
+                  const seatPrefix = String(seatId).replace(/-[A-D]$/, '-');
+                  const hasOtherSameTeam = sel.seats.some((s) => s !== seatId && String(s).startsWith(seatPrefix))
+                    || sel.mySeats.some((s) => String(s).startsWith(seatPrefix));
+                  const canConvertHold = sel.seats.length > 1
+                    && activeHoldsUsed < 2
+                    && (modeUpper === 'SOLO' || hasOtherSameTeam);
                   return `
                     <div>
-                      <label class="text-xs font-bold text-muted">${esc(formatSeatDisplay(m.mode, seatId))} (${esc(m.game_type)} IGN)</label>
+                      <div class="flex-between gap-6">
+                        <label class="text-xs font-bold text-muted">${esc(formatSeatDisplay(m.mode, seatId))} (${esc(m.game_type)} IGN)</label>
+                        ${canConvertHold
+                          ? `<button type="button" class="btn-ghost" style="padding:2px 8px;font-size:10px;color:#c4b5fd;border-color:rgba(167,139,250,0.4);" onclick="convertSeatToFriendHold('${escJs(seatId)}')">🔒 Hold Instead (3m)</button>`
+                          : ''}
+                      </div>
                       <input
                         id="joinIgnInput-${esc(seatId)}"
                         class="form-input"
@@ -612,6 +676,7 @@
                         oninput="updateJoinPlayerName('${esc(seatId)}', this.value)"
                         placeholder="Paste exact ${esc(m.game_type)} In-Game Name (NOT UID)"
                       />
+                      ${_renderStep2FriendIgnPickerHtml(seatId, index, sel, friends)}
                       ${savedIgns.length > 0 ? `
                         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
                           ${savedIgns.map((ign) => `<button type="button" class="ign-chip" onclick="pickSavedGameIgn('${escJs(seatId)}','${escJs(ign)}')">${esc(ign)}</button>`).join('')}
@@ -635,7 +700,9 @@
               } else if (['DUO', 'SQUAD'].includes(modeUpper)) {
                 const teamSize = modeUpper === 'DUO' ? 2 : 4;
                 const letters = modeUpper === 'DUO' ? ['A', 'B'] : ['A', 'B', 'C', 'D'];
-                const teamPrefixes = new Set(sel.seats.filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, '')));
+                const teamPrefixes = new Set(
+                  [...sel.seats, ...sel.mySeats].filter((s) => /^T\d+-[A-D]$/.test(s)).map((s) => s.replace(/-[A-D]$/, ''))
+                );
                 teamPrefixes.forEach((tp) => {
                   const tNum = Number(tp.replace('T', ''));
                   letters.forEach((lt, lIdx) => {
@@ -647,23 +714,39 @@
                   });
                 });
               }
-              if (!openHoldSeats.length) return '';
+              if (!Array.isArray(sel.holds)) sel.holds = [{ seatId: '', friendId: '' }, { seatId: '', friendId: '' }];
+              const existingMyHolds = Object.values(sel.heldSeatsMap || {}).filter((h) => h.slot_status === 'held_by_me').length;
+              const maxNewHolds = Math.max(0, 2 - existingMyHolds);
+              const holdRowsToShow = Math.min(maxNewHolds, openHoldSeats.length, 2);
+
               return `
                 <div style="background:rgba(109,40,217,0.14);border:1px solid rgba(167,139,250,0.35);border-radius:11px;padding:10px 11px;display:flex;flex-direction:column;gap:8px;">
-                  <div class="text-xs font-bold" style="color:#ddd6fe;">🔒 Optional: Hold Seat for Friend (3m Lock • Max 2/Match)</div>
+                  <div class="text-xs font-bold" style="color:#ddd6fe;">🔒 Invite &amp; Hold Teammate Seats (3m Lock • Max 2/Match)</div>
                   ${friends.length === 0
                     ? `<div class="text-xs text-muted">Add friends in <button type="button" style="color:#c4b5fd;font-weight:800;text-decoration:underline;" onclick="closeModal(true);openSocialHubModal('find')">Social Hub</button> to reserve ${modeUpper === 'SOLO' ? 'a Solo slot' : 'teammate seats'}.</div>`
-                    : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-                         <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holdSeatId=this.value">
-                           <option value="">No Hold (Skip)</option>
-                           ${openHoldSeats.map((sid) => `<option value="${esc(sid)}" ${sel.holdSeatId === sid ? 'selected' : ''}>Hold ${esc(formatSeatDisplay(m.mode, sid))}</option>`).join('')}
-                         </select>
-                         <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holdFriendId=this.value">
-                           <option value="">Select Friend...</option>
-                           ${friends.map((f) => `<option value="${esc(f.friend_id)}" ${sel.holdFriendId === f.friend_id ? 'selected' : ''}>${f.is_online ? '🟢 ' : ''}${esc(f.full_name)}</option>`).join('')}
-                         </select>
-                       </div>
-                       <div class="text-xs text-muted" style="font-size:10px;">Locks that seat for 3 mins while your friend pays &amp; joins (strictly max 2 holds per match).</div>`
+                    : (maxNewHolds <= 0
+                        ? `<div class="text-xs text-gold">You already used your 2/2 holds in this match.</div>`
+                        : (openHoldSeats.length === 0
+                            ? `<div class="text-xs text-muted">All seats in this ${esc(modeUpper === 'SOLO' ? 'match' : 'team')} are already selected for you to pay. Tap <strong>🔒 Hold Instead (3m)</strong> on any extra slot above if you want your friend to pay &amp; claim it.</div>`
+                            : `${Array.from({ length: holdRowsToShow }, (_, hIdx) => {
+                                const h = sel.holds[hIdx] || { seatId: '', friendId: '' };
+                                const otherSeat = sel.holds[hIdx === 0 ? 1 : 0]?.seatId || '';
+                                const avail = openHoldSeats.filter((sid) => sid !== otherSeat);
+                                return `
+                                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+                                    <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holds[${hIdx}].seatId=this.value">
+                                      <option value="">Hold #${hIdx + 1} (Skip)</option>
+                                      ${avail.map((sid) => `<option value="${esc(sid)}" ${h.seatId === sid ? 'selected' : ''}>Hold ${esc(formatSeatDisplay(m.mode, sid))}</option>`).join('')}
+                                    </select>
+                                    <select class="form-input" style="margin-top:0;padding:8px;font-size:11.5px;" onchange="state.joinSelection.holds[${hIdx}].friendId=this.value">
+                                      <option value="">Select Friend...</option>
+                                      ${friends.map((f) => `<option value="${esc(f.friend_id)}" ${h.friendId === f.friend_id ? 'selected' : ''}>${f.is_online ? '🟢 ' : ''}${esc(f.full_name)}</option>`).join('')}
+                                    </select>
+                                  </div>`;
+                              }).join('')}
+                               <div class="text-xs text-muted" style="font-size:10px;">Locks selected seat(s) for 3 mins so your friend(s) can pay &amp; join (strictly max 2 holds per match).</div>`
+                          )
+                      )
                   }
                 </div>`;
             })()}
@@ -836,8 +919,15 @@
         });
       }
 
-      if ((sel.holdSeatId && !sel.holdFriendId) || (!sel.holdSeatId && sel.holdFriendId)) {
-        showToast('Pick BOTH a seat and a friend to hold, or clear both.', 'error');
+      const pendingHolds = (Array.isArray(sel.holds) ? sel.holds : []).filter((h) => h && (h.seatId || h.friendId));
+      for (const h of pendingHolds) {
+        if ((h.seatId && !h.friendId) || (!h.seatId && h.friendId)) {
+          showToast('Pick BOTH a seat and a friend for each hold, or clear it.', 'error');
+          return;
+        }
+      }
+      if (pendingHolds.length === 2 && pendingHolds[0].seatId === pendingHolds[1].seatId) {
+        showToast('Pick two different seats for Hold #1 and Hold #2.', 'error');
         return;
       }
 
@@ -853,25 +943,41 @@
 
         saveGameIgnHistoryLocalAndRemote(m.game_type, slotsPayload.map((s) => s.in_game_name));
 
-        let holdNotice = '';
-        let holdErrMsg = '';
-        if (sel.holdSeatId && sel.holdFriendId) {
+        const heldLabels = [];
+        const holdErrors = [];
+        for (const h of pendingHolds) {
+          if (!h.seatId || !h.friendId) continue;
           try {
             const hRes = await sb.rpc('hold_tournament_slot_for_friend', {
               p_tournament_id: m.id,
-              p_seat_id: sel.holdSeatId,
-              p_friend_id: sel.holdFriendId,
+              p_seat_id: h.seatId,
+              p_friend_id: h.friendId,
             });
             if (hRes.error) {
-              holdErrMsg = hRes.error.message || 'Could not hold friend seat.';
+              holdErrors.push(hRes.error.message || `Could not hold ${h.seatId}`);
             } else {
-              holdNotice = ` & held ${formatSeatDisplay(m.mode, sel.holdSeatId)} for 3 mins!`;
-              if (typeof refreshSocialHubState === 'function') refreshSocialHubState(true);
+              heldLabels.push(formatSeatDisplay(m.mode, h.seatId));
             }
           } catch (he) {
-            holdErrMsg = he?.message || 'Could not hold friend seat.';
+            holdErrors.push(he?.message || `Could not hold ${h.seatId}`);
           }
         }
+        if (heldLabels.length > 0 && typeof refreshSocialHubState === 'function') {
+          refreshSocialHubState(true);
+        }
+
+        const assignedEntries = Object.entries(sel.assignedFriends || {}).filter(([, fid]) => Boolean(fid));
+        for (const [seatId, fid] of assignedEntries) {
+          if (!sel.seats.includes(seatId)) continue;
+          const label = formatSeatDisplay(m.mode, seatId);
+          sb.rpc('send_friend_message', {
+            p_friend_id: fid,
+            p_body: `🎮 I booked ${label} for you in ${m.title} (${formatMatchIdTag(m)})! Check Match Hub before start.`,
+          }).then(() => {}).catch(() => {});
+        }
+
+        const holdNotice = heldLabels.length > 0 ? ` & held ${heldLabels.join(', ')} for 3 mins!` : '';
+        const holdErrMsg = holdErrors.join(' | ');
 
         closeModal();
         const assignedLabel = Array.isArray(data?.assigned_slots) && data.assigned_slots.length > 0
